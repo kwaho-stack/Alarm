@@ -1,0 +1,5 @@
+# 윈도우 데스크톱 실행/빌드용
+pywebview>=5.0
+pystray>=0.19
+pillow>=10.0
+pyinstaller>=6.0

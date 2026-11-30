@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OVERDRIVE · 초과근무 알리미</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="pedal" id="pedal">
+    <i class="screw screw--tl"></i><i class="screw screw--tr"></i>
+    <i class="screw screw--bl"></i><i class="screw screw--br"></i>
+
+    <!-- ===== 헤드: 브랜드 + 전원 LED ===== -->
+    <header class="head">
+      <div class="brand">
+        <span class="brand__name">OVER<b>DRIVE</b></span>
+        <span class="brand__sub">초과근무 알리미 · OT-1</span>
+      </div>
+      <div class="power" title="오늘 예약된 알람이 있으면 켜집니다">
+        <span class="led led--red" id="power-led"></span>
+        <span class="silk">ACTIVE</span>
+      </div>
+    </header>
+
+    <!-- ===== LCD ===== -->
+    <section class="lcd" aria-live="polite">
+      <div class="lcd__row">
+        <span id="lcd-date">--.-- ---</span>
+        <span class="lcd__tag" id="lcd-mode">----</span>
+      </div>
+      <div class="lcd__clock"><span class="lcd__ghost">88:88:88</span><span id="lcd-clock">--:--:--</span></div>
+      <div class="lcd__row">
+        <span>NEXT</span>
+        <span id="lcd-next">예약 없음</span>
+      </div>
+    </section>
+
+    <!-- ===== 채널 선택 ===== -->
+    <nav class="channels" role="tablist">
+      <button class="ch is-on" data-ch="1" role="tab" type="button">
+        <span class="led led--amber"></span>
+        <span class="ch__num">CH 1</span>
+        <span class="ch__name">야근 알람</span>
+      </button>
+      <button class="ch" data-ch="2" role="tab" type="button">
+        <span class="led led--amber"></span>
+        <span class="ch__num">CH 2</span>
+        <span class="ch__name">키 비활성화</span>
+      </button>
+    </nav>
+
+    <!-- ===== CH1: 야근 알람 ===== -->
+    <main class="panel" id="panel-1">
+      <div class="ab">
+        <button class="ab__side" data-side="weekday" type="button">
+          <span class="ab__name">평일</span><span class="ab__sub">MON–FRI · 18–23시</span>
+          <span class="ab__today" hidden>TODAY</span>
+        </button>
+        <button class="slide" id="ab-switch" type="button" role="switch" aria-label="평일/주말 편집 전환">
+          <span class="slide__knob"></span>
+        </button>
+        <button class="ab__side" data-side="weekend" type="button">
+          <span class="ab__name">주말</span><span class="ab__sub">SAT–SUN · 켜져 있을 때</span>
+          <span class="ab__today" hidden>TODAY</span>
+        </button>
+      </div>
+
+      <div class="deck">
+        <div class="unit">
+          <div class="knob" id="knob" tabindex="0" role="slider" aria-label="알람 분" aria-valuemin="0" aria-valuemax="59">
+            <div class="knob__ticks" id="knob-ticks"></div>
+            <div class="knob__skirt" id="knob-skirt"><div class="knob__cap"><i class="knob__mark"></i></div></div>
+          </div>
+          <div class="readout">
+            <button class="nudge" data-d="-1" type="button" aria-label="1분 빼기">−</button>
+            <span class="readout__lcd">:<input id="minute-input" inputmode="numeric" maxlength="2" value="05" aria-label="분 직접 입력" /></span>
+            <button class="nudge" data-d="1" type="button" aria-label="1분 더하기">+</button>
+          </div>
+          <span class="silk">MINUTE · 매 시 몇 분</span>
+        </div>
+
+        <div class="unit">
+          <span class="led led--red led--lg" id="engage-led"></span>
+          <div class="stomp-nut">
+            <button class="stomp" id="engage" type="button" role="switch" aria-label="선택한 요일 알람 켜기/끄기">
+              <span class="stomp__face"></span>
+            </button>
+          </div>
+          <span class="silk" id="engage-label">평일 · ON</span>
+        </div>
+      </div>
+
+      <div class="bank-head">
+        <span class="silk">HOURS · 위로 올리면 ON</span>
+        <span class="bank-head__btns">
+          <button class="push push--xs" id="hours-all" type="button">ALL</button>
+          <button class="push push--xs" id="hours-clr" type="button">CLR</button>
+        </span>
+      </div>
+      <div class="bank" id="hour-bank"></div>
+
+      <p class="howto" id="howto"></p>
+
+    </main>
+
+    <!-- ===== CH2: 키 비활성화 (for-officer 기능 그대로) ===== -->
+    <main class="panel" id="panel-2" hidden>
+      <p class="panel__hint">특수키 동작을 강제합니다. 토글하면 즉시 적용됩니다. (Windows 데스크톱 전용)</p>
+      <div class="kl-note" id="keylock-unavail" hidden>
+        브라우저 미리보기에서는 동작하지 않습니다. 설치형(Overdrive.exe)에서 사용하세요.
+      </div>
+      <div class="kl-list">
+        <div class="kl-row">
+          <div class="kl-text"><span class="kl-name">NumLock 항상 켜짐</span><span class="kl-desc">숫자패드가 항상 숫자를 입력</span></div>
+          <button class="bat" id="kl-numlock" type="button" role="switch"></button>
+        </div>
+        <div class="kl-row">
+          <div class="kl-text"><span class="kl-name">CapsLock 항상 꺼짐</span><span class="kl-desc">캡스락 키 비활성화</span></div>
+          <button class="bat" id="kl-capslock" type="button" role="switch"></button>
+        </div>
+        <div class="kl-row">
+          <div class="kl-text"><span class="kl-name">ScrollLock 항상 꺼짐</span><span class="kl-desc">스크롤락 키 비활성화</span></div>
+          <button class="bat" id="kl-scrolllock" type="button" role="switch"></button>
+        </div>
+        <div class="kl-row">
+          <div class="kl-text"><span class="kl-name">Insert 비활성화</span><span class="kl-desc">전용 Insert 키만 차단(숫자패드 0 영향 없음)</span></div>
+          <button class="bat" id="kl-insert" type="button" role="switch"></button>
+        </div>
+        <div class="kl-row">
+          <div class="kl-text"><span class="kl-name">F1 비활성화</span><span class="kl-desc">실수로 누르는 F1(도움말) 키 차단</span></div>
+          <button class="bat" id="kl-f1" type="button" role="switch"></button>
+        </div>
+      </div>
+      <p class="kl-status" id="keylock-status"></p>
+    </main>
+
+    <!-- ===== 하단: 자동 실행 · 소리 · URL ===== -->
+    <footer class="foot">
+      <button class="mini" id="opt-autostart" type="button" role="switch">
+        <span class="led led--green"></span><span class="silk">AUTO START</span>
+      </button>
+      <button class="mini" id="opt-sound" type="button" role="switch">
+        <span class="led led--green"></span><span class="silk">CLICK SFX</span>
+      </button>
+      <button class="push push--xs push--hot" id="btn-test" type="button" title="지금 바로 알림 + 페이지 열기">TEST</button>
+      <button class="push push--xs" id="btn-url" type="button" title="알람 때 열 페이지 주소">URL</button>
+    </footer>
+
+    <div class="drawer" id="url-drawer" hidden>
+      <label class="silk" for="url-input">알람 때 열 페이지</label>
+      <textarea id="url-input" rows="3" spellcheck="false"></textarea>
+      <div class="drawer__btns">
+        <button class="push push--xs" id="url-reset" type="button">기본값</button>
+        <button class="push push--xs" id="url-cancel" type="button">닫기</button>
+        <button class="push push--xs push--hot" id="url-save" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
