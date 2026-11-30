@@ -41,9 +41,9 @@
     const today = $("#today");
     today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    $("#lead").textContent = st.holiday
+    $("#lead").innerHTML = st.holiday
       ? "매 시각 자동으로 인사랑 페이지를 오픈합니다."
-      : "18시부터 23시까지 매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+      : "18시부터 23시까지<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.";
     $("#next").textContent = st.next ? "다음 알람 · " + st.next : "";
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);

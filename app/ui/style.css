@@ -56,7 +56,7 @@ button { font-family: inherit; cursor: pointer; }
 .sidebar__brand {
   padding: 6px 12px 20px;
   font-family: var(--font-display);
-  font-size: 19px; font-weight: 800; line-height: 1.12; letter-spacing: 0.02em;
+  font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -86,7 +86,7 @@ button { font-family: inherit; cursor: pointer; }
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center;
-  height: 60px; flex: none; padding: 0 22px;
+  height: 60px; flex: none; padding: 0 40px;   /* 본문 카드와 시작점 맞춤 */
   background: rgba(251, 251, 253, 0.78);
   backdrop-filter: saturate(180%) blur(20px);
 }
@@ -140,7 +140,7 @@ button { font-family: inherit; cursor: pointer; }
 .btn:active { transform: scale(0.97); }
 .btn--primary { background: var(--accent); color: #fff; }
 .btn--primary:hover { background: var(--accent-press); }
-.btn--block { display: block; width: 100%; padding: 13px 16px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
+.btn--block { display: block; width: 100%; padding: 9px 16px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
 
 .alarm__row {
   display: flex; align-items: center; justify-content: space-between;

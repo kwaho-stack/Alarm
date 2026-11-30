@@ -30,7 +30,7 @@ import scheduler  # noqa: E402
 from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
-APP_TITLE = "INSARANG HELPER"
+APP_TITLE = "인사랑 스케줄러"
 WIN_W, WIN_H = 880, 800      # for-officer 창과 비슷한 크기
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
