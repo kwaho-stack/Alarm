@@ -1,15 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller 스펙 — OVERDRIVE 윈도우 단일 실행파일
+# PyInstaller 스펙 — 초과근무 알리미(OTAlarm) 윈도우 단일 실행파일
 #
-#   python app/icon.py build/overdrive.ico     # (선택) exe 아이콘 생성
-#   pyinstaller --noconfirm overdrive.spec      # → dist/Overdrive.exe
+#   python app/icon.py build/otalarm.ico     # (선택) exe 아이콘 생성
+#   pyinstaller --noconfirm otalarm.spec        # → dist/OTAlarm.exe
 
 import os
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = SPECPATH
 APP_DIR = os.path.join(ROOT, "app")
-ICO = os.path.join(ROOT, "build", "overdrive.ico")
+ICO = os.path.join(ROOT, "build", "otalarm.ico")
 
 datas = [(os.path.join(APP_DIR, "ui"), "ui")]
 binaries = []
@@ -44,7 +44,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Overdrive",
+    name="OTAlarm",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

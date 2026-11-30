@@ -24,7 +24,7 @@ _IS_WIN = sys.platform.startswith("win")
 def _config_path():
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") \
         or os.path.join(os.path.expanduser("~"), ".local", "share")
-    d = os.path.join(base, "Overdrive")
+    d = os.path.join(base, "OTAlarm")
     try:
         os.makedirs(d, exist_ok=True)
     except Exception:

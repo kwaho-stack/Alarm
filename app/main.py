@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-OVERDRIVE — 초과근무 알리미 (Windows 데스크톱, pywebview)
-=========================================================
+초과근무 알리미 (OTAlarm) — Windows 데스크톱, pywebview
+======================================================
 
 - 메신저 크기의 세로 창(최대화 불가), X 로 닫으면 트레이로 내려감
 - 로그인 시 자동 실행(--background: 창 없이 트레이로 시작)
@@ -30,8 +30,8 @@ import keylock  # noqa: E402
 import scheduler  # noqa: E402
 from icon import make_icon  # noqa: E402
 
-APP_NAME = "Overdrive"
-APP_TITLE = "OVERDRIVE · 초과근무 알리미"
+APP_NAME = "OTAlarm"
+APP_TITLE = "초과근무 알리미"
 WIN_W, WIN_H = 420, 800      # 메신저 정도의 세로 창
 SINGLE_PORT = 17656          # 단일 인스턴스 제어 포트
 
@@ -139,7 +139,7 @@ class App:
             pass
         if not self.hidden_hint_shown:
             self.hidden_hint_shown = True
-            self.notify("OVERDRIVE", "트레이에서 계속 실행 중입니다. 아이콘을 눌러 다시 열 수 있어요.")
+            self.notify("초과근무 알리미", "트레이에서 계속 실행 중입니다. 아이콘을 눌러 다시 열 수 있어요.")
         return False
 
     def quit(self):
@@ -170,7 +170,7 @@ class App:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("종료", lambda icon, item: self.quit()),
         )
-        self.tray = pystray.Icon(APP_NAME, img, "OVERDRIVE · 초과근무 알리미", menu)
+        self.tray = pystray.Icon(APP_NAME, img, "초과근무 알리미", menu)
         threading.Thread(target=self.tray.run, daemon=True).start()
         return self.tray
 
@@ -191,7 +191,7 @@ class App:
             webbrowser.open(cfg.get("url") or scheduler.DEFAULT_URL)
         except Exception:
             pass
-        # 열려 있는 화면에 발화 표시(LED 깜빡임)
+        # 열려 있는 화면에 발화 표시
         try:
             if self.window:
                 self.window.evaluate_js(f"window.onAlarmFired && window.onAlarmFired({stamp!r})")
@@ -269,7 +269,7 @@ def main():
         resizable=False,        # 크기 고정 → 최대화 버튼 비활성
         maximized=False,
         hidden=background,
-        background_color="#14121b",
+        background_color="#ffffff",
         text_select=False,
     )
     app.window = window

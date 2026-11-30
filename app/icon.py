@@ -1,46 +1,53 @@
 #!/usr/bin/env python3
 """
-앱 아이콘(이펙터 페달 모양)을 PIL 로 직접 그린다 — 바이너리 에셋 없이
-트레이 아이콘과 exe 아이콘(.ico)을 같은 그림으로 만든다.
+앱 아이콘(보라 그라데이션 + 알람시계, for-officer 로고 톤)을 PIL 로 직접 그린다.
+바이너리 에셋 없이 트레이 아이콘과 exe 아이콘(.ico)을 같은 그림으로 만든다.
 
-    python app/icon.py build/overdrive.ico   # exe 빌드용 ico 생성
+    python app/icon.py build/otalarm.ico   # exe 빌드용 ico 생성
 """
 
 import sys
 
 
-def make_icon(size=256, lit=True):
+def make_icon(size=256):
     from PIL import Image, ImageDraw
 
-    s = size / 256.0
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    S = 4 * size                      # 크게 그린 뒤 축소(안티에일리어싱)
+    k = S / 128.0
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+
+    # 배경: 대각선 그라데이션(#c9bcfb → #9b7cf2) 둥근 사각형
+    grad = Image.new("RGBA", (S, S))
+    gp = grad.load()
+    c0, c1 = (201, 188, 251), (155, 124, 242)
+    for y in range(S):
+        for x in range(0, S, 4):
+            t = (x + y) / (2 * S)
+            col = tuple(round(c0[i] + (c1[i] - c0[i]) * t) for i in range(3)) + (255,)
+            for dx in range(4):
+                if x + dx < S:
+                    gp[x + dx, y] = col
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([4 * k, 4 * k, 124 * k, 124 * k], radius=30 * k, fill=255)
+    img.paste(grad, (0, 0), mask)
+
     d = ImageDraw.Draw(img)
-
-    def box(x0, y0, x1, y1):
-        return [round(x0 * s), round(y0 * s), round(x1 * s), round(y1 * s)]
-
-    # 몸체(보라 아노다이징) + 아래 그림자
-    d.rounded_rectangle(box(34, 16, 222, 246), radius=round(30 * s), fill=(42, 26, 92, 255))
-    d.rounded_rectangle(box(30, 10, 226, 238), radius=round(30 * s), fill=(120, 87, 245, 255))
-    d.rounded_rectangle(box(42, 22, 214, 226), radius=round(22 * s), fill=(139, 109, 255, 255))
-
-    # 노브 두 개
-    for cx in (88, 168):
-        d.ellipse(box(cx - 24, 46, cx + 24, 94), fill=(24, 22, 32, 255))
-        d.ellipse(box(cx - 18, 52, cx + 18, 88), fill=(48, 45, 60, 255))
-        d.line(box(cx, 70, cx, 52), fill=(245, 242, 255, 255), width=max(1, round(5 * s)))
-
-    # LED
-    led = (255, 64, 64, 255) if lit else (90, 30, 40, 255)
-    if lit:
-        d.ellipse(box(112, 106, 144, 138), fill=(255, 90, 90, 90))
-    d.ellipse(box(118, 112, 138, 132), fill=led)
-
-    # 풋스위치(크롬)
-    d.ellipse(box(84, 148, 172, 236 - 6), fill=(70, 70, 82, 255))
-    d.ellipse(box(92, 154, 164, 222), fill=(205, 208, 218, 255))
-    d.ellipse(box(104, 166, 152, 210), fill=(238, 240, 246, 255))
-    return img
+    white = (246, 242, 255, 255)
+    # 종
+    d.pieslice([24 * k, 18 * k, 58 * k, 52 * k], 180, 270, fill=white)
+    d.pieslice([70 * k, 18 * k, 104 * k, 52 * k], 270, 360, fill=white)
+    # 다리
+    d.line([42 * k, 100 * k, 34 * k, 110 * k], fill=white, width=round(7 * k))
+    d.line([86 * k, 100 * k, 94 * k, 110 * k], fill=white, width=round(7 * k))
+    # 시계 몸체
+    d.ellipse([28 * k, 34 * k, 100 * k, 106 * k], fill=(255, 255, 255, 255))
+    # 바늘
+    purple = (120, 87, 245, 255)
+    w = round(6.5 * k)
+    d.line([64 * k, 70 * k, 64 * k, 48 * k], fill=purple, width=w)
+    d.line([64 * k, 70 * k, 80 * k, 78 * k], fill=purple, width=w)
+    d.ellipse([59 * k, 65 * k, 69 * k, 75 * k], fill=purple)
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def save_ico(path):
@@ -49,6 +56,6 @@ def save_ico(path):
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "overdrive.ico"
+    out = sys.argv[1] if len(sys.argv) > 1 else "otalarm.ico"
     save_ico(out)
     print("saved", out)

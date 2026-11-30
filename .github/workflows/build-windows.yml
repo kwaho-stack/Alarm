@@ -1,14 +1,14 @@
 name: Build Windows EXE
 
 # main 또는 claude/* 브랜치에 푸시되거나 수동 실행 시 윈도우 단일 실행파일을 빌드해
-# 워크플로 아티팩트(Overdrive-windows)로 올린다.
+# 워크플로 아티팩트(OTAlarm-windows)로 올린다.
 
 on:
   push:
     branches: [main, "claude/**"]
     paths:
       - "app/**"
-      - "overdrive.spec"
+      - "otalarm.spec"
       - ".github/workflows/build-windows.yml"
   workflow_dispatch: {}
 
@@ -38,20 +38,20 @@ jobs:
       - name: 아이콘 생성
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
-          python app/icon.py build/overdrive.ico
+          python app/icon.py build/otalarm.ico
 
       - name: EXE 빌드
-        run: pyinstaller --noconfirm overdrive.spec
+        run: pyinstaller --noconfirm otalarm.spec
 
       - name: 산출물 확인
         run: |
           dir dist
-          if (-not (Test-Path "dist/Overdrive.exe")) { throw "Overdrive.exe 가 생성되지 않았습니다" }
+          if (-not (Test-Path "dist/OTAlarm.exe")) { throw "OTAlarm.exe 가 생성되지 않았습니다" }
 
       - name: 아티팩트 업로드
         uses: actions/upload-artifact@v4
         with:
-          name: Overdrive-windows
-          path: dist/Overdrive.exe
+          name: OTAlarm-windows
+          path: dist/OTAlarm.exe
           if-no-files-found: error
           retention-days: 90

@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-APP_DIR_NAME = "Overdrive"
+APP_DIR_NAME = "OTAlarm"
 DEFAULT_URL = "http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin"
 MESSAGE = "초과근무 기록 할 시간입니다!"
 TITLE = "초과근무 알림"
