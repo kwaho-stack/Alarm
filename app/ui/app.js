@@ -38,12 +38,12 @@
   function render(st) {
     minute = st.minute;
     $("#date").textContent = st.date + (st.holiday && st.reason && !/요일$/.test(st.reason) ? " · " + st.reason : "");
-    const badge = $("#today");
-    badge.textContent = st.holiday ? "오늘은 휴일입니다" : "오늘은 평일입니다";
-    badge.classList.toggle("is-holiday", !!st.holiday);
-    $("#lead").innerHTML = st.holiday
-      ? "매 시각 알람이 울립니다"
-      : "저녁 6시부터 11시까지<br />매 시각 알람이 울립니다";
+    const today = $("#today");
+    today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
+    today.classList.toggle("is-holiday", !!st.holiday);
+    $("#lead").textContent = st.holiday
+      ? "매 시각 자동으로 인사랑 페이지를 오픈합니다."
+      : "18시부터 23시까지 매 시각 자동으로 인사랑 페이지를 오픈합니다.";
     $("#next").textContent = st.next ? "다음 알람 · " + st.next : "";
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
@@ -70,6 +70,11 @@
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#topbar-title").textContent = b.textContent.trim();
     }));
+
+    $("#open-page").addEventListener("click", async () => {
+      if (preview) { window.open("http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin", "_blank"); return; }
+      try { await api().open_page(); } catch (e) { /* 무시 */ }
+    });
 
     $$(".stepper__btn").forEach((b) => b.addEventListener("click", () => setMinute(minute + +b.dataset.d)));
     const inp = $("#minute");

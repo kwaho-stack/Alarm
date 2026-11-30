@@ -3,19 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>초과근무 알리미</title>
+  <title>INSARANG HELPER</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="app">
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">
-    <div class="sidebar__brand">
-      <img class="sidebar__logo" src="logo-mark.svg" alt="" />
-      <div class="sidebar__brandtext">
-        <span class="sidebar__name">알리미<span class="sidebar__name-en">OT Alarm</span></span>
-        <span class="sidebar__tag">초과근무 기록 도우미</span>
-      </div>
-    </div>
+    <div class="sidebar__brand">INSARANG<br />HELPER</div>
 
     <nav class="sidebar__nav">
       <span class="sidebar__group">알람</span>
@@ -29,7 +23,7 @@
     </nav>
 
     <div class="sidebar__foot">
-      <span class="sidebar__metaname">알리미 (OT Alarm)</span>
+      <span class="sidebar__metaname">INSARANG HELPER</span>
       <span class="sidebar__metasub">v1.0</span>
     </div>
   </aside>
@@ -46,19 +40,20 @@
         <div class="home-hero__main">
           <h1 class="home-hero__greet">안녕하세요 👋</h1>
           <p class="home-hero__date" id="date">&nbsp;</p>
-          <span class="home-hero__badge" id="today">오늘은 평일입니다</span>
+          <p class="home-hero__today" id="today">오늘은 <strong>평일</strong>입니다</p>
         </div>
-        <img class="home-hero__art" src="logo-mark.svg" alt="" aria-hidden="true" />
+        <img class="home-hero__art" src="hero-doc.png" alt="" aria-hidden="true" />
       </div>
 
       <div class="card alarm">
         <div class="alarm__top">
           <span class="alarm__icon" aria-hidden="true">⏰</span>
           <div>
-            <p class="alarm__lead" id="lead">저녁 6시부터 11시까지<br />매 시각 알람이 울립니다</p>
+            <p class="alarm__lead" id="lead">18시부터 23시까지 매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
             <p class="alarm__next" id="next">&nbsp;</p>
           </div>
         </div>
+        <button class="btn btn--primary btn--block" id="open-page" type="button">인사랑 열기</button>
         <div class="alarm__row">
           <span class="alarm__label">울리는 분</span>
           <div class="stepper">
@@ -73,8 +68,7 @@
     <!-- 키 비활성화 (for-officer 그대로) -->
     <section class="keylock-panel" id="panel-keylock" hidden>
       <div class="keylock-head">
-        <h2 class="card__title">⌨️ 키 비활성화</h2>
-        <p class="card__hint">특수키 동작을 강제합니다. 토글하면 즉시 적용됩니다. (Windows 데스크톱 전용)</p>
+        <p class="card__hint">특수키 동작을 강제합니다. 토글하면 즉시 적용됩니다.<br />(Windows 데스크톱 전용)</p>
       </div>
       <div id="keylock-unavail" class="keylock-note" hidden>
         웹 미리보기에서는 동작하지 않습니다. 설치형(OTAlarm.exe)에서 사용하세요.

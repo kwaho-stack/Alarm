@@ -30,8 +30,8 @@ import scheduler  # noqa: E402
 from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
-APP_TITLE = "초과근무 알리미"
-WIN_W, WIN_H = 580, 720
+APP_TITLE = "INSARANG HELPER"
+WIN_W, WIN_H = 880, 800      # for-officer 창과 비슷한 크기
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -218,6 +218,13 @@ class JsApi:
     def set_minute(self, minute):
         self._app.store.set_minute(minute)
         return self._app.status()
+
+    def open_page(self):
+        try:
+            webbrowser.open(scheduler.URL)
+            return True
+        except Exception:
+            return False
 
     def keylock_set(self, config):
         try:

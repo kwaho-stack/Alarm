@@ -53,16 +53,12 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; flex-direction: column;
   padding: 20px 10px 16px;
 }
-.sidebar__brand { display: flex; align-items: center; gap: 8px; padding: 4px 6px 18px; }
-.sidebar__logo { width: 30px; height: 30px; border-radius: 9px; display: block; flex: 0 0 auto; }
-.sidebar__brandtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sidebar__name {
+.sidebar__brand {
+  padding: 6px 12px 20px;
   font-family: var(--font-display);
-  font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1;
-  display: flex; align-items: baseline; gap: 5px; white-space: nowrap;
+  font-size: 19px; font-weight: 800; line-height: 1.12; letter-spacing: 0.02em;
+  color: var(--ink);
 }
-.sidebar__name-en { font-size: 11px; font-weight: 600; color: var(--ink-faint); letter-spacing: 0; }
-.sidebar__tag { font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
 
 .sidebar__nav { display: flex; flex-direction: column; gap: 1px; flex: 1; }
 .sidebar__group {
@@ -97,29 +93,26 @@ button { font-family: inherit; cursor: pointer; }
 .topbar__title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
-.home { padding: 28px 22px 40px; }
+.home { padding: 32px 40px 48px; }
 .home-hero {
   position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: space-between;
   background: linear-gradient(115deg, #efe9ff 0%, #f5f1ff 55%, #ffffff 100%);
   border-radius: var(--radius-lg);
-  padding: 34px 30px; margin-bottom: 18px;
+  padding: 40px 44px; margin-bottom: 24px;
   box-shadow: var(--shadow-sm);
 }
 .home-hero__main { position: relative; z-index: 1; }
 .home-hero__greet {
   font-family: var(--font-display);
-  font-size: 31px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 8px;
+  font-size: 33px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 8px;
 }
-.home-hero__date { font-size: 15px; color: var(--ink-soft); margin: 0 0 22px; }
-.home-hero__badge {
-  display: inline-flex; align-items: center;
-  border-radius: var(--radius); padding: 12px 20px;
-  background: var(--accent); color: #fff;
-  font-size: 15px; font-weight: 700; letter-spacing: 0.0145em;
-}
-.home-hero__badge.is-holiday { background: #ff8a65; }
+.home-hero__date { font-size: 15px; color: var(--ink-soft); margin: 0 0 18px; }
+.home-hero__today { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.home-hero__today strong { color: var(--accent); font-weight: 800; }
+.home-hero__today.is-holiday strong { color: #ff6b6b; }
 .home-hero__art {
-  position: absolute; right: -10px; bottom: -30px; width: 132px; height: 132px;
+  position: absolute; right: 30px; bottom: -26px; width: 176px; height: 176px;
   opacity: 0.5; pointer-events: none;
 }
 
@@ -128,7 +121,7 @@ button { font-family: inherit; cursor: pointer; }
   background: var(--surface); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
-.alarm { padding: 22px 22px 0; }
+.alarm { padding: 24px 24px 0; }
 .alarm__top { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 20px; }
 .alarm__icon {
   flex: none; width: 38px; height: 38px; border-radius: 11px;
@@ -137,6 +130,18 @@ button { font-family: inherit; cursor: pointer; }
 }
 .alarm__lead { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.45; letter-spacing: -0.02em; word-break: keep-all; }
 .alarm__next { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: var(--accent); }
+/* 버튼 (for-officer 와 동일) */
+.btn {
+  border: none; border-radius: var(--radius);
+  font-family: var(--font); font-size: 14px; font-weight: 600; letter-spacing: 0.0145em;
+  padding: 9px 16px;
+  transition: transform 0.12s var(--ease), background 0.2s var(--ease);
+}
+.btn:active { transform: scale(0.97); }
+.btn--primary { background: var(--accent); color: #fff; }
+.btn--primary:hover { background: var(--accent-press); }
+.btn--block { display: block; width: 100%; padding: 13px 16px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
+
 .alarm__row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 0 16px; border-top: 1px solid var(--line);
@@ -178,7 +183,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 28px 22px 40px; }
+.keylock-panel { padding: 28px 40px 48px; }
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
