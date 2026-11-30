@@ -2,5 +2,5 @@
 pywebview>=5.0
 pystray>=0.19
 pillow>=10.0
-holidays>=0.60   # 한국 공휴일 판단
+holidays>=0.60   # 빌드 때 공휴일 표(app/kr_holidays.json) 생성용 — exe 에는 안 들어감
 pyinstaller>=6.0

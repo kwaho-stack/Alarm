@@ -13,6 +13,7 @@
 """
 
 import datetime as _dt
+import os
 import socket
 import sys
 import threading
@@ -257,7 +258,58 @@ class JsApi:
             return {"ok": False, "error": str(e)}
 
 
+def selftest(out_path):
+    """빌드 검증용: 용량을 줄이며 빼 버린 것 때문에 실제 기능이 깨지지 않았는지 확인.
+    창은 띄우지 않고, 결과를 파일에 쓴 뒤 종료 코드(0=정상)로 알린다."""
+    import tempfile
+    import traceback
+    lines, ok = [], True
+
+    def check(name, fn):
+        nonlocal ok
+        try:
+            r = fn()
+            lines.append(f"OK   {name}: {r}")
+        except Exception:
+            ok = False
+            lines.append(f"FAIL {name}:\n{traceback.format_exc()}")
+
+    def _webview():
+        import webview  # noqa: F401
+        if sys.platform.startswith("win"):
+            from webview.platforms import winforms  # noqa: F401  (pythonnet·WinForms·WebView2 로딩)
+        return "imported"
+
+    def _tray_icon():
+        import pystray
+        img = make_icon(64)
+        p = os.path.join(tempfile.gettempdir(), "otalarm_selftest.ico")
+        img.save(p, format="ICO")          # pystray 가 윈도우에서 하는 것과 같은 저장
+        pystray.Icon("selftest", img, "selftest")
+        return f"{os.path.getsize(p)} bytes ico"
+
+    def _holiday():
+        d = scheduler.day_info(_dt.datetime(2026, 12, 25))
+        assert d["holiday"], d
+        return d["reason"]
+
+    check("webview", _webview)
+    check("tray icon", _tray_icon)
+    check("holiday table", _holiday)
+    check("ui files", lambda: [f for f in ("index.html", "style.css", "app.js", "hero-doc.png")
+                               if (ROOT / "ui" / f).exists()])
+    check("keylock", lambda: keylock.is_active() in (True, False))
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
+    return 0 if ok else 1
+
+
 def main():
+    if "--selftest" in sys.argv:
+        i = sys.argv.index("--selftest")
+        out = sys.argv[i + 1] if len(sys.argv) > i + 1 else "selftest.txt"
+        sys.exit(selftest(out))
+
     try:
         import webview
     except ImportError:

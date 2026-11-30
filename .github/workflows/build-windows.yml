@@ -8,6 +8,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - "app/**"
+      - "tools/**"
       - "otalarm.spec"
       - ".github/workflows/build-windows.yml"
   workflow_dispatch: {}
@@ -32,6 +33,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install pywebview pyinstaller pystray pillow holidays
 
+      - name: 공휴일 표 갱신
+        run: python tools/gen_holidays.py
+
       - name: 스케줄러 테스트
         run: python -m unittest discover -s tests -v
 
@@ -43,10 +47,18 @@ jobs:
       - name: EXE 빌드
         run: pyinstaller --noconfirm otalarm.spec
 
-      - name: 산출물 확인
+      - name: 산출물 확인(용량)
         run: |
-          dir dist
           if (-not (Test-Path "dist/OTAlarm.exe")) { throw "OTAlarm.exe 가 생성되지 않았습니다" }
+          $mb = (Get-Item dist/OTAlarm.exe).Length / 1MB
+          "OTAlarm.exe 크기: {0:N1} MB" -f $mb
+
+      - name: 셀프 테스트(창 없이 기능 점검)
+        run: |
+          $out = Join-Path $PWD "selftest.txt"
+          $p = Start-Process -FilePath "dist/OTAlarm.exe" -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out } else { "결과 파일 없음" }
+          if ($p.ExitCode -ne 0) { throw "셀프 테스트 실패 (exit $($p.ExitCode))" }
 
       - name: 아티팩트 업로드
         uses: actions/upload-artifact@v4

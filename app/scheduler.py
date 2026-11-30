@@ -31,28 +31,26 @@ GRACE_MIN = 10
 # 공무원은 노동절(근로자의 날)에 출근하므로 휴일로 보지 않는다.
 _NOT_OFF = ("노동절", "근로자")
 
-try:
-    import holidays as _holidays_lib
-except Exception:  # 라이브러리 없으면 주말만 휴일로 판단
-    _holidays_lib = None
+# 한국 공휴일 표 — 빌드 때 tools/gen_holidays.py 가 holidays 라이브러리로 미리 계산해 둔 것.
+# (라이브러리를 exe 에 넣지 않아 용량 절약. 표 범위 밖이면 주말만 휴일로 판단)
+_HOLIDAY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kr_holidays.json")
+_kr_table = None
 
-_kr_cache = {}
+
+def _load_table():
+    global _kr_table
+    if _kr_table is None:
+        try:
+            with open(_HOLIDAY_FILE, "r", encoding="utf-8") as f:
+                _kr_table = dict(json.load(f).get("holidays", {}))
+        except Exception:
+            _kr_table = {}
+    return _kr_table
 
 
 def holiday_name(day):
     """공휴일이면 이름, 아니면 None (주말 제외)."""
-    if _holidays_lib is None:
-        return None
-    y = day.year
-    if y not in _kr_cache:
-        try:
-            _kr_cache[y] = _holidays_lib.KR(years=[y], language="ko")
-        except Exception:
-            try:
-                _kr_cache[y] = _holidays_lib.KR(years=[y])
-            except Exception:
-                _kr_cache[y] = {}
-    name = _kr_cache[y].get(_dt.date(day.year, day.month, day.day))
+    name = _load_table().get(f"{day.year:04d}-{day.month:02d}-{day.day:02d}")
     if not name or any(k in name for k in _NOT_OFF):
         return None
     return name

@@ -17,7 +17,6 @@ class T(unittest.TestCase):
         self.assertFalse(sc.day_info(MON)["holiday"])
         self.assertEqual(sc.day_info(SAT), {"holiday": True, "reason": "토요일"})
 
-    @unittest.skipIf(sc._holidays_lib is None, "holidays 라이브러리 없음")
     def test_public_holiday(self):
         self.assertTrue(sc.day_info(XMAS)["holiday"])
         self.assertTrue(sc.day_info(XMAS)["reason"])
