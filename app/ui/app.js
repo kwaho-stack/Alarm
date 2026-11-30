@@ -30,7 +30,7 @@
     }
     return {
       date: now.getFullYear() + "년 " + (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일",
-      holiday, reason: holiday ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next,
+      holiday, reason: holiday ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next, last_done: previewDone,
     };
   }
 
@@ -41,9 +41,9 @@
     const today = $("#today");
     today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    // 오늘 해당하지 않는 쪽은 흐리게
-    $("#sched-weekday").classList.toggle("is-other", !!st.holiday);
-    $("#sched-holiday").classList.toggle("is-other", !st.holiday);
+    $("#lead").innerHTML = (st.holiday ? "(휴일) 항상" : "(평일) 18시부터 23시까지") +
+      "<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+    showDone(st.last_done);
     $("#next").textContent = st.next ? "다음 알람 · " + st.next : "";
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
@@ -61,6 +61,16 @@
     if (preview) { try { localStorage.setItem("otalarm.minute", String(v)); } catch (e) { /* 무시 */ } render(previewStatus()); return; }
     try { render(await api().set_minute(v)); } catch (e) { /* 무시 */ }
   }
+
+  // ---------- 작동 완료 표시(두 번째 박스 아래 글자만) ----------
+  function showDone(hhmm) {
+    const el = $("#done");
+    el.hidden = !hhmm;
+    el.textContent = hhmm ? hhmm + " 작동 완료" : "";
+  }
+  // 파이썬에서 알람이 작동하면 호출
+  let previewDone = null;
+  window.onAlarmFired = function (hhmm) { previewDone = hhmm; showDone(hhmm); refresh(); };
 
   // ---------- 인사말(트레이에서 열 때마다 바뀜, 처음엔 '안녕하세요') ----------
   const GREETINGS = [

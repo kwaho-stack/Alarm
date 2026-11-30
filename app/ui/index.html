@@ -49,11 +49,7 @@
         <div class="alarm__top">
           <span class="alarm__icon" aria-hidden="true">⏰</span>
           <div>
-            <dl class="sched">
-              <div class="sched__row" id="sched-weekday"><dt class="sched__tag">평일</dt><dd class="sched__time">18:00 ~ 24:00</dd></div>
-              <div class="sched__row sched__row--holiday" id="sched-holiday"><dt class="sched__tag">휴일</dt><dd class="sched__time">항상</dd></div>
-            </dl>
-            <p class="alarm__lead">매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
+            <p class="alarm__lead" id="lead">(평일) 18시부터 23시까지<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
             <p class="alarm__next" id="next">&nbsp;</p>
           </div>
         </div>
@@ -67,6 +63,7 @@
           </div>
         </div>
       </div>
+      <p class="alarm__done" id="done" hidden></p>
     </section>
 
     <!-- 키 비활성화 (for-officer 그대로) -->

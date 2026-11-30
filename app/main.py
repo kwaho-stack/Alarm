@@ -104,6 +104,7 @@ class App:
         self.seen = False   # 창이 한 번이라도 보였는지(처음 보일 땐 '안녕하세요' 고정)
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
+        self.last_done = self.store.last_fired()   # 마지막 자동 작동 시각
 
     def show(self):
         w = self.window
@@ -182,6 +183,13 @@ class App:
             webbrowser.open(scheduler.URL)
         except Exception:
             pass
+        self.last_done = at or _dt.datetime.now()
+        try:
+            if self.window:
+                stamp = self.last_done.strftime("%H:%M")
+                self.window.evaluate_js(f"window.onAlarmFired && window.onAlarmFired({stamp!r})")
+        except Exception:
+            pass
 
     def status(self):
         now = _dt.datetime.now()
@@ -203,6 +211,8 @@ class App:
             "reason": info["reason"],
             "minute": minute,
             "next": nxt,
+            "last_done": (f"{self.last_done:%H:%M}"
+                          if self.last_done and self.last_done.date() == now.date() else None),
         }
 
 

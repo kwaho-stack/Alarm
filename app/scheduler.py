@@ -165,6 +165,17 @@ class Store:
             data = {"fired": sorted(self.fired)}
         self._write("state.json", data)
 
+    def last_fired(self):
+        """기록된 마지막 작동 시각(datetime) 또는 None."""
+        with self.lock:
+            keys = sorted(self.fired)
+        for k in reversed(keys):
+            try:
+                return _dt.datetime.strptime(k, "%Y-%m-%d %H:%M")
+            except ValueError:
+                continue
+        return None
+
     def fired_snapshot(self):
         with self.lock:
             return set(self.fired)
