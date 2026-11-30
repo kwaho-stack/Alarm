@@ -134,6 +134,27 @@
     });
   }
 
+  // ---------- 최초 1회 비밀번호 ----------
+  function waitForUnlock() {
+    return new Promise((resolve) => {
+      const lock = $("#lock"), form = $("#lock-form"), pw = $("#lock-pw"), err = $("#lock-err"), btn = $("#lock-btn");
+      lock.hidden = false;
+      setTimeout(() => pw.focus(), 50);
+      pw.addEventListener("input", () => { err.textContent = ""; pw.classList.remove("is-error"); });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!pw.value) { pw.focus(); return; }
+        btn.disabled = true; btn.textContent = "확인 중…";
+        let ok = false;
+        try { ok = preview ? true : !!(await api().unlock(pw.value)).ok; } catch (x) { ok = false; }
+        btn.disabled = false; btn.textContent = "확인";
+        if (ok) { lock.hidden = true; pw.value = ""; resolve(); return; }
+        err.textContent = "비밀번호가 올바르지 않습니다";
+        pw.classList.add("is-error"); pw.select();
+      });
+    });
+  }
+
   // ---------- 시작 ----------
   let booted = false;
   async function boot(isPreview) {
@@ -149,7 +170,11 @@
       render(previewStatus());
     } else {
       try {
-        const st = await api().get_state();
+        let st = await api().get_state();
+        if (st && st.locked) {
+          await waitForUnlock();          // 최초 1회 비밀번호
+          st = await api().get_state();
+        }
         kl = st.keylock || {};
         desktop = !!st.desktop;
         render(st);

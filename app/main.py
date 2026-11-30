@@ -17,6 +17,7 @@ import os
 import socket
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -26,6 +27,7 @@ else:
     ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+import auth  # noqa: E402
 import keylock  # noqa: E402
 import scheduler  # noqa: E402
 from icon import make_icon  # noqa: E402
@@ -112,6 +114,31 @@ class App:
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
         self.last_done = self.store.last_fired()   # 마지막 자동 작동 시각
+        self.activated = auth.is_activated()        # 최초 1회 비밀번호 인증 여부
+        self._services_started = False
+
+    def start_services(self):
+        """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
+        if self._services_started:
+            return
+        self._services_started = True
+        try:
+            keylock.load_and_apply()
+        except Exception:
+            pass
+        register_autostart()
+        self.start_tray()
+        self.scheduler.start()
+
+    def unlock(self, password):
+        if self.activated:
+            return True
+        if not auth.activate(password):
+            time.sleep(1.0)   # 마구 대입 방지용 지연
+            return False
+        self.activated = True
+        self.start_services()
+        return True
 
     def show(self):
         w = self.window
@@ -129,7 +156,7 @@ class App:
             pass
 
     def on_closing(self):
-        if self.quitting or self.tray is None:
+        if self.quitting or self.tray is None or not self.activated:
             return True
         try:
             self.window.hide()
@@ -228,7 +255,12 @@ class JsApi:
     def __init__(self, app):
         self._app = app
 
+    def unlock(self, password):
+        return {"ok": self._app.unlock(password)}
+
     def get_state(self):
+        if not self._app.activated:
+            return {"locked": True}
         try:
             kl = keylock._load() or {}
         except Exception:
@@ -238,13 +270,19 @@ class JsApi:
         return st
 
     def get_status(self):
+        if not self._app.activated:
+            return {"locked": True}
         return self._app.status()
 
     def set_minute(self, minute):
+        if not self._app.activated:
+            return {"locked": True}
         self._app.store.set_minute(minute)
         return self._app.status()
 
     def open_page(self):
+        if not self._app.activated:
+            return False
         try:
             webbrowser.open(scheduler.URL)
             return True
@@ -252,6 +290,8 @@ class JsApi:
             return False
 
     def keylock_set(self, config):
+        if not self._app.activated:
+            return {"ok": False, "error": "locked"}
         try:
             return {"ok": bool(keylock.apply(config or {}))}
         except Exception as e:  # noqa: BLE001
@@ -299,6 +339,7 @@ def selftest(out_path):
     check("ui files", lambda: [f for f in ("index.html", "style.css", "app.js", "hero-doc.png")
                                if (ROOT / "ui" / f).exists()])
     check("keylock", lambda: keylock.is_active() in (True, False))
+    check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
     return 0 if ok else 1
@@ -320,11 +361,8 @@ def main():
         return
 
     app = App()
-    try:
-        keylock.load_and_apply()
-    except Exception:
-        pass
-    register_autostart()
+    # 인증 전이면 자동 실행(--background)이라도 비밀번호 화면을 띄운다
+    background = "--background" in sys.argv and app.activated
 
     window = webview.create_window(
         APP_TITLE,
@@ -333,14 +371,14 @@ def main():
         width=WIN_W,
         height=WIN_H,
         resizable=False,     # 크기 고정 → 최대화 불가
-        hidden="--background" in sys.argv,
+        hidden=background,
         background_color="#ffffff",
     )
     app.window = window
     window.events.closing += app.on_closing
 
-    app.start_tray()
-    app.scheduler.start()
+    if app.activated:
+        app.start_services()
     _start_single_listener(app.show)
     webview.start(private_mode=False)
 
