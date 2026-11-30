@@ -75,26 +75,18 @@
   // ---------- 인사말(트레이에서 열 때마다 바뀜, 처음엔 '안녕하세요') ----------
   const GREETINGS = [
     "안녕하세요 👋",
-    "반갑습니다",
-    "얼른 퇴근하세요!",
-    "밥 챙겨드세요(건강식)",
-    "기지개 한번 켜봐요",
-    "영광입니다, 공주님",
-    "무엇이든 시켜보세요",
-    "물 한 잔 마셔요",
-    "비상, 거북목 단속중",
-    "침대가 기다려요",
-    "어깨 한 바퀴 돌리기",
-    "난 잘생겼어",
+    "반갑습니다 👋",
+    "기지개 한번 켜봐요 👋",
+    "무엇이든 시켜보세요 👋",
+    "물 한 잔 마셔요 👋",
   ];
   let greetIdx = 0;
-  window.onShown = function () {
+  // 창이 트레이로 내려갈 때 호출 — 안 보이는 동안 바꿔 두어 다시 열면 이미 바뀌어 있음
+  window.onHidden = function () {
     let i = greetIdx;
     while (i === greetIdx) i = Math.floor(Math.random() * GREETINGS.length);
     greetIdx = i;
-    const g = $("#greet");
-    g.textContent = GREETINGS[i];
-    g.classList.remove("is-swap"); void g.offsetWidth; g.classList.add("is-swap");
+    $("#greet").textContent = GREETINGS[i];
     refresh();
   };
 

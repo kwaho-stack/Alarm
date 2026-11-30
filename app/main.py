@@ -94,6 +94,13 @@ def register_autostart():
         pass
 
 
+def _safe(fn):
+    try:
+        fn()
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- 앱
 class App:
     def __init__(self):
@@ -101,7 +108,6 @@ class App:
         self.tray = None
         self.quitting = False
         self.hint_shown = False
-        self.seen = False   # 창이 한 번이라도 보였는지(처음 보일 땐 '안녕하세요' 고정)
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
         self.last_done = self.store.last_fired()   # 마지막 자동 작동 시각
@@ -120,12 +126,6 @@ class App:
             w.on_top = False
         except Exception:
             pass
-        if self.seen:
-            try:
-                w.evaluate_js("window.onShown && window.onShown()")
-            except Exception:
-                pass
-        self.seen = True
 
     def on_closing(self):
         if self.quitting or self.tray is None:
@@ -134,6 +134,13 @@ class App:
             self.window.hide()
         except Exception:
             pass
+        # 숨긴 상태에서 다음 인사말로 미리 바꿔 둠 → 다시 열면 이미 바뀌어 있음.
+        # (closing 핸들러 안에서 evaluate_js 를 직접 부르면 막힐 수 있어 별도 스레드)
+        w = self.window
+        threading.Thread(
+            target=lambda: _safe(lambda: w.evaluate_js("window.onHidden && window.onHidden()")),
+            daemon=True,
+        ).start()
         if not self.hint_shown:
             self.hint_shown = True
             self.notify(APP_TITLE, "트레이에서 계속 실행 중입니다.")
@@ -278,7 +285,6 @@ def main():
         background_color="#ffffff",
     )
     app.window = window
-    app.seen = "--background" not in sys.argv
     window.events.closing += app.on_closing
 
     app.start_tray()
