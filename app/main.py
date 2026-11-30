@@ -3,13 +3,12 @@
 초과근무 알리미 (OTAlarm) — Windows 데스크톱, pywebview
 ======================================================
 
-- 메신저 크기의 세로 창(최대화 불가), X 로 닫으면 트레이로 내려감
-- 로그인 시 자동 실행(--background: 창 없이 트레이로 시작)
-- CH1 야근 알람: 평일 18~23시 / 주말 지정 시각에 알림 + 페이지 열기
-- CH2 키 잠금: NumLock/CapsLock/ScrollLock/Insert/F1 (for-officer 와 동일)
+- 세로 창(크기 고정·최대화 불가), X 로 닫으면 트레이로 내려감
+- Windows 로그인 시 트레이로 자동 실행
+- 초과근무 기록 알람 / 키 비활성화(for-officer 와 동일)
 
 개발 실행:
-    pip install pywebview pystray pillow
+    pip install -r requirements.txt
     python app/main.py
 """
 
@@ -32,13 +31,13 @@ from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
 APP_TITLE = "초과근무 알리미"
-WIN_W, WIN_H = 420, 800      # 메신저 정도의 세로 창
-SINGLE_PORT = 17656          # 단일 인스턴스 제어 포트
+WIN_W, WIN_H = 580, 720
+SINGLE_PORT = 17656
+DAYS_KO = "월화수목금토일"
 
 
 # ---------------------------------------------------------------- 단일 인스턴스
 def _notify_existing():
-    """이미 실행 중이면 '창 표시' 신호를 보내고 True."""
     try:
         s = socket.create_connection(("127.0.0.1", SINGLE_PORT), timeout=0.7)
     except OSError:
@@ -58,7 +57,7 @@ def _notify_existing():
 def _start_single_listener(show):
     try:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        srv.bind(("127.0.0.1", SINGLE_PORT))   # SO_REUSEADDR 없이 배타 점유
+        srv.bind(("127.0.0.1", SINGLE_PORT))
         srv.listen(5)
     except OSError:
         return None
@@ -81,39 +80,30 @@ def _start_single_listener(show):
 
 
 # ---------------------------------------------------------------- 자동 실행
-def set_autostart(on):
-    """로그인 시 자동 실행 등록/해제(HKCU Run). 빌드된 exe 에서만 등록."""
-    if not sys.platform.startswith("win"):
-        return False
+def register_autostart():
+    """로그인 시 트레이로 자동 실행(HKCU Run). 빌드된 exe 에서만."""
+    if not (sys.platform.startswith("win") and getattr(sys, "frozen", False)):
+        return
     try:
         import winreg
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                            r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
-        if on and getattr(sys, "frozen", False):
-            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{sys.executable}" --background')
-        else:
-            try:
-                winreg.DeleteValue(k, APP_NAME)
-            except FileNotFoundError:
-                pass
+        winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{sys.executable}" --background')
         winreg.CloseKey(k)
-        return True
     except Exception:
-        return False
+        pass
 
 
 # ---------------------------------------------------------------- 앱
 class App:
-    def __init__(self, webview):
-        self.webview = webview
+    def __init__(self):
         self.window = None
         self.tray = None
         self.quitting = False
-        self.hidden_hint_shown = False
+        self.hint_shown = False
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
 
-    # ---- 창
     def show(self):
         w = self.window
         if not w:
@@ -130,16 +120,15 @@ class App:
             pass
 
     def on_closing(self):
-        """X 로 닫으면 종료 대신 트레이로 내림(트레이가 있을 때)."""
         if self.quitting or self.tray is None:
             return True
         try:
             self.window.hide()
         except Exception:
             pass
-        if not self.hidden_hint_shown:
-            self.hidden_hint_shown = True
-            self.notify("초과근무 알리미", "트레이에서 계속 실행 중입니다. 아이콘을 눌러 다시 열 수 있어요.")
+        if not self.hint_shown:
+            self.hint_shown = True
+            self.notify(APP_TITLE, "트레이에서 계속 실행 중입니다.")
         return False
 
     def quit(self):
@@ -154,23 +143,19 @@ class App:
         except Exception:
             pass
 
-    # ---- 트레이·알림
     def start_tray(self):
         try:
             import pystray
-        except Exception:
-            return None
-        try:
             img = make_icon(64)
         except Exception:
             return None
         menu = pystray.Menu(
             pystray.MenuItem("열기", lambda icon, item: self.show(), default=True),
-            pystray.MenuItem("알람 테스트", lambda icon, item: self.fire(None, self.store.get())),
+            pystray.MenuItem("알람 테스트", lambda icon, item: self.fire(None)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("종료", lambda icon, item: self.quit()),
         )
-        self.tray = pystray.Icon(APP_NAME, img, "초과근무 알리미", menu)
+        self.tray = pystray.Icon(APP_NAME, img, APP_TITLE, menu)
         threading.Thread(target=self.tray.run, daemon=True).start()
         return self.tray
 
@@ -183,25 +168,38 @@ class App:
             pass
         return False
 
-    def fire(self, at, cfg):
-        """알람 발화: 윈도우 알림 + 페이지 열기."""
-        stamp = (at or _dt.datetime.now()).strftime("%H:%M")
-        self.notify(scheduler.TITLE, f"{scheduler.MESSAGE}  ({stamp})")
+    def fire(self, at):
+        """알람: 윈도우 알림 + 초과근무 페이지 열기."""
+        self.notify(scheduler.TITLE, scheduler.MESSAGE)
         try:
-            webbrowser.open(cfg.get("url") or scheduler.DEFAULT_URL)
+            webbrowser.open(scheduler.URL)
         except Exception:
             pass
-        # 열려 있는 화면에 발화 표시
-        try:
-            if self.window:
-                self.window.evaluate_js(f"window.onAlarmFired && window.onAlarmFired({stamp!r})")
-        except Exception:
-            pass
+
+    def status(self):
+        now = _dt.datetime.now()
+        info = scheduler.day_info(now)
+        minute = self.store.get_minute()
+        nx = scheduler.next_slot(minute, now)
+        nxt = None
+        if nx:
+            if nx.date() == now.date():
+                day = "오늘"
+            elif nx.date() == (now + _dt.timedelta(days=1)).date():
+                day = "내일"
+            else:
+                day = DAYS_KO[nx.weekday()] + "요일"
+            nxt = f"{day} {nx:%H:%M}"
+        return {
+            "date": f"{now.year}년 {now.month}월 {now.day}일 {DAYS_KO[now.weekday()]}요일",
+            "holiday": info["holiday"],
+            "reason": info["reason"],
+            "minute": minute,
+            "next": nxt,
+        }
 
 
 class JsApi:
-    """프론트엔드(window.pywebview.api)에서 호출."""
-
     def __init__(self, app):
         self._app = app
 
@@ -210,30 +208,20 @@ class JsApi:
             kl = keylock._load() or {}
         except Exception:
             kl = {}
-        return {
-            "config": self._app.store.get(),
-            "keylock": kl,
-            "desktop": sys.platform.startswith("win"),
-            "frozen": bool(getattr(sys, "frozen", False)),
-            "weekday_hours": scheduler.WEEKDAY_HOURS,
-            "weekend_hours": scheduler.WEEKEND_HOURS,
-        }
+        st = self._app.status()
+        st.update({"keylock": kl, "desktop": sys.platform.startswith("win")})
+        return st
 
-    def save_config(self, cfg):
-        old = self._app.store.get()
-        new = self._app.store.set(cfg)
-        if new["autostart"] != old["autostart"]:
-            set_autostart(new["autostart"])
-        return {"ok": True, "config": new}
+    def get_status(self):
+        return self._app.status()
 
-    def test_alarm(self):
-        self._app.fire(None, self._app.store.get())
-        return {"ok": True}
+    def set_minute(self, minute):
+        self._app.store.set_minute(minute)
+        return self._app.status()
 
     def keylock_set(self, config):
         try:
-            ok = keylock.apply(config or {})
-            return {"ok": bool(ok)}
+            return {"ok": bool(keylock.apply(config or {}))}
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": str(e)}
 
@@ -242,23 +230,18 @@ def main():
     try:
         import webview
     except ImportError:
-        sys.stderr.write("pywebview 가 필요합니다: pip install pywebview pystray pillow\n")
+        sys.stderr.write("pywebview 가 필요합니다: pip install -r requirements.txt\n")
         sys.exit(1)
 
     if _notify_existing():
         return
 
-    background = "--background" in sys.argv
-    app = App(webview)
-
-    # 키 잠금: 저장된 설정 즉시 재적용
+    app = App()
     try:
         keylock.load_and_apply()
     except Exception:
         pass
-
-    # 자동 실행 등록 상태를 설정과 맞춤
-    set_autostart(app.store.get()["autostart"])
+    register_autostart()
 
     window = webview.create_window(
         APP_TITLE,
@@ -266,11 +249,9 @@ def main():
         js_api=JsApi(app),
         width=WIN_W,
         height=WIN_H,
-        resizable=False,        # 크기 고정 → 최대화 버튼 비활성
-        maximized=False,
-        hidden=background,
+        resizable=False,     # 크기 고정 → 최대화 불가
+        hidden="--background" in sys.argv,
         background_color="#ffffff",
-        text_select=False,
     )
     app.window = window
     window.events.closing += app.on_closing
@@ -278,7 +259,6 @@ def main():
     app.start_tray()
     app.scheduler.start()
     _start_single_listener(app.show)
-
     webview.start(private_mode=False)
 
 

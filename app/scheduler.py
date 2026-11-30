@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-초과근무 알람 스케줄러
-======================
+초과근무 기록 알람 스케줄러
+==========================
 
-- 평일(월~금): 저녁 18~23시 중 켜 둔 시각의 지정 분(기본 05분)에 발화
-- 주말(토·일): 프로그램이 켜져 있으면 주말용으로 정해 둔 시각(0~23시)에 발화
-- 발화 = 윈도우 알림 '초과근무 기록 할 시간입니다!' + 지정 페이지 열기
+- 평일: 저녁 6시~11시(18~23시) 매 시각 지정 분에 알람
+- 휴일(토·일·공휴일): 프로그램이 켜져 있으면 매 시각(0~23시) 지정 분에 알람
+- 알람 = 윈도우 알림 '초과근무 기록 할 시간입니다!' + 초과근무 페이지 열기
+- 사용자가 바꿀 수 있는 건 '울리는 분'(기본 05분) 하나뿐
 
-PC 가 잠자기/꺼져 있다가 깨어난 경우를 위해 지정 시각 이후 GRACE_MIN 분
-이내면 늦게라도 한 번 발화한다. 같은 시각은 하루 한 번만(재시작해도 유지).
+PC 가 잠자기였다가 깨어나도 지정 시각 후 GRACE_MIN 분 안이면 한 번 울린다.
+같은 시각은 한 번만(재시작해도 유지).
 """
 
 import datetime as _dt
@@ -18,13 +19,53 @@ import threading
 import time
 
 APP_DIR_NAME = "OTAlarm"
-DEFAULT_URL = "http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin"
+URL = "http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin"
 MESSAGE = "초과근무 기록 할 시간입니다!"
-TITLE = "초과근무 알림"
+TITLE = "초과근무 기록 알람"
 
-WEEKDAY_HOURS = list(range(18, 24))   # 평일 선택 가능 시각: 18~23시
-WEEKEND_HOURS = list(range(0, 24))    # 주말 선택 가능 시각: 0~23시
-GRACE_MIN = 10                        # 지정 시각 이후 이 시간(분) 안이면 늦게라도 발화
+WEEKDAY_HOURS = tuple(range(18, 24))   # 평일: 18~23시
+HOLIDAY_HOURS = tuple(range(0, 24))    # 휴일: 매 시각
+DEFAULT_MINUTE = 5
+GRACE_MIN = 10
+
+# 공무원은 노동절(근로자의 날)에 출근하므로 휴일로 보지 않는다.
+_NOT_OFF = ("노동절", "근로자")
+
+try:
+    import holidays as _holidays_lib
+except Exception:  # 라이브러리 없으면 주말만 휴일로 판단
+    _holidays_lib = None
+
+_kr_cache = {}
+
+
+def holiday_name(day):
+    """공휴일이면 이름, 아니면 None (주말 제외)."""
+    if _holidays_lib is None:
+        return None
+    y = day.year
+    if y not in _kr_cache:
+        try:
+            _kr_cache[y] = _holidays_lib.KR(years=[y], language="ko")
+        except Exception:
+            try:
+                _kr_cache[y] = _holidays_lib.KR(years=[y])
+            except Exception:
+                _kr_cache[y] = {}
+    name = _kr_cache[y].get(_dt.date(day.year, day.month, day.day))
+    if not name or any(k in name for k in _NOT_OFF):
+        return None
+    return name
+
+
+def day_info(day):
+    """{'holiday': bool, 'reason': '토요일'|'설날'|None}"""
+    name = holiday_name(day)
+    if name:
+        return {"holiday": True, "reason": name}
+    if day.weekday() >= 5:
+        return {"holiday": True, "reason": "토요일" if day.weekday() == 5 else "일요일"}
+    return {"holiday": False, "reason": None}
 
 
 def data_dir():
@@ -38,77 +79,29 @@ def data_dir():
     return d
 
 
-def default_config():
-    return {
-        "url": DEFAULT_URL,
-        "autostart": True,
-        "weekday": {"enabled": True, "minute": 5, "hours": list(WEEKDAY_HOURS)},
-        "weekend": {"enabled": True, "minute": 5, "hours": list(WEEKDAY_HOURS)},
-    }
-
-
-def _norm_mode(raw, allowed, fallback):
-    raw = raw if isinstance(raw, dict) else {}
+def clamp_minute(v):
     try:
-        minute = int(raw.get("minute", fallback["minute"]))
+        v = int(v)
     except (TypeError, ValueError):
-        minute = fallback["minute"]
-    minute = max(0, min(59, minute))
-    hours = raw.get("hours", fallback["hours"])
-    if not isinstance(hours, (list, tuple)):
-        hours = fallback["hours"]
-    clean = set()
-    for h in hours:
-        try:
-            h = int(h)
-        except (TypeError, ValueError):
-            continue
-        if h in allowed:
-            clean.add(h)
-    return {"enabled": bool(raw.get("enabled", fallback["enabled"])),
-            "minute": minute, "hours": sorted(clean)}
+        return DEFAULT_MINUTE
+    return max(0, min(59, v))
 
 
-def normalize(cfg):
-    """외부(JS·파일) 입력을 안전한 설정 dict 로 정규화."""
-    d = default_config()
-    cfg = cfg if isinstance(cfg, dict) else {}
-    url = str(cfg.get("url") or "").strip()
-    return {
-        "url": url or d["url"],
-        "autostart": bool(cfg.get("autostart", d["autostart"])),
-        "weekday": _norm_mode(cfg.get("weekday"), set(WEEKDAY_HOURS), d["weekday"]),
-        "weekend": _norm_mode(cfg.get("weekend"), set(WEEKEND_HOURS), d["weekend"]),
-    }
-
-
-def is_weekend(day):
-    return day.weekday() >= 5
-
-
-def mode_for(day):
-    return "weekend" if is_weekend(day) else "weekday"
-
-
-def slots_on(cfg, day):
-    """해당 날짜에 발화할 시각(datetime) 목록."""
-    m = cfg[mode_for(day)]
-    if not m["enabled"]:
-        return []
+def slots_on(day, minute):
+    hours = HOLIDAY_HOURS if day_info(day)["holiday"] else WEEKDAY_HOURS
     base = _dt.datetime(day.year, day.month, day.day)
-    return [base.replace(hour=h, minute=m["minute"]) for h in m["hours"]]
+    return [base.replace(hour=h, minute=minute) for h in hours]
 
 
 def slot_key(at):
     return at.strftime("%Y-%m-%d %H:%M")
 
 
-def due_slot(cfg, now, fired):
-    """지금 발화해야 할 시각(가장 최근 것 하나) 또는 None."""
+def due_slot(minute, now, fired):
+    """지금 울려야 할 시각(가장 최근 것) 또는 None."""
     due = None
-    # 자정 직후를 위해 어제 것도 확인(23:05 + 유예가 0시를 넘는 경우)
     for day in (now - _dt.timedelta(days=1), now):
-        for at in slots_on(cfg, day):
+        for at in slots_on(day, minute):
             delta = (now - at).total_seconds()
             if 0 <= delta < GRACE_MIN * 60 and slot_key(at) not in fired:
                 if due is None or at > due:
@@ -116,24 +109,24 @@ def due_slot(cfg, now, fired):
     return due
 
 
-def next_slot(cfg, now):
-    """다음 발화 예정 시각(datetime) 또는 None. 최대 8일 앞까지 탐색."""
-    for i in range(8):
+def next_slot(minute, now):
+    for i in range(3):
         day = now + _dt.timedelta(days=i)
-        for at in slots_on(cfg, day):
+        for at in slots_on(day, minute):
             if at > now:
                 return at
     return None
 
 
 class Store:
-    """설정(config.json)·발화 기록(state.json) 파일 저장소."""
+    """설정(config.json: 울리는 분) · 발화 기록(state.json)."""
 
     def __init__(self, directory=None):
         self.dir = directory or data_dir()
         self.lock = threading.Lock()
-        self.config = normalize(self._read("config.json"))
-        st = self._read("state.json") or {}
+        cfg = self._read("config.json")
+        self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE) if isinstance(cfg, dict) else DEFAULT_MINUTE)
+        st = self._read("state.json")
         self.fired = set(st.get("fired", [])) if isinstance(st, dict) else set()
 
     def _read(self, name):
@@ -148,26 +141,25 @@ class Store:
             path = os.path.join(self.dir, name)
             tmp = path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=1)
+                json.dump(data, f, ensure_ascii=False)
             os.replace(tmp, path)
         except Exception:
             pass
 
-    def get(self):
+    def get_minute(self):
         with self.lock:
-            return json.loads(json.dumps(self.config))
+            return self.minute
 
-    def set(self, cfg):
+    def set_minute(self, v):
         with self.lock:
-            self.config = normalize(cfg)
-            snap = json.loads(json.dumps(self.config))
-        self._write("config.json", snap)
-        return snap
+            self.minute = clamp_minute(v)
+            m = self.minute
+        self._write("config.json", {"minute": m})
+        return m
 
     def mark_fired(self, key, now):
         with self.lock:
             self.fired.add(key)
-            # 3일 지난 기록은 정리
             cutoff = (now - _dt.timedelta(days=3)).strftime("%Y-%m-%d")
             self.fired = {k for k in self.fired if k[:10] >= cutoff}
             data = {"fired": sorted(self.fired)}
@@ -179,7 +171,7 @@ class Store:
 
 
 class Scheduler:
-    """백그라운드 스레드. 지정 시각이 되면 on_fire(at, cfg) 호출."""
+    """백그라운드 스레드. 시각이 되면 on_fire(at) 호출."""
 
     def __init__(self, store, on_fire, interval=5.0):
         self.store = store
@@ -189,13 +181,12 @@ class Scheduler:
 
     def tick(self, now=None):
         now = now or _dt.datetime.now()
-        cfg = self.store.get()
-        at = due_slot(cfg, now, self.store.fired_snapshot())
+        at = due_slot(self.store.get_minute(), now, self.store.fired_snapshot())
         if at is None:
             return None
         self.store.mark_fired(slot_key(at), now)
         try:
-            self.on_fire(at, cfg)
+            self.on_fire(at)
         except Exception:
             pass
         return at

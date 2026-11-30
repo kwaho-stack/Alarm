@@ -1,33 +1,29 @@
-# 초과근무 알리미 (OTAlarm)
+# 알리미 (OT Alarm) — 초과근무 기록 알람
 
-평일 저녁 초과근무 기록 시간을 알려 주는 윈도우 상주 프로그램입니다.
+초과근무 기록 시간을 알려 주는 윈도우 상주 프로그램입니다.
 [for-officer(폼이)](https://github.com/kwaho-stack/for-officer)와 같은 구조(pywebview + 트레이 + 자동시작)와
-같은 디자인(순백 바탕 · 보라 #8b6dff · Pretendard · 그림자 카드 · 토글)을 사용합니다.
+같은 디자인(사이드바 · 홈 히어로 · 보라 #8b6dff · Pretendard)을 사용합니다.
+
+## 화면
+
+- **왼쪽 메뉴**: `초과근무 기록 알람`, `키 비활성화` 두 개뿐
+- **초과근무 기록 알람**
+  - `안녕하세요 👋` + 오늘 날짜 + **오늘은 평일입니다 / 오늘은 휴일입니다**
+  - 평일: *저녁 6시부터 11시까지 매 시각 알람이 울립니다*
+  - 휴일(토·일·공휴일): *매 시각 알람이 울립니다*
+  - 설정은 **울리는 분** 하나(기본 05분, `− / +` 또는 직접 입력)
+- **키 비활성화**: for-officer 그대로 (NumLock 항상 켜짐 / CapsLock·ScrollLock 항상 꺼짐 / Insert·F1 비활성화)
 
 ## 동작
 
 | 항목 | 내용 |
 |------|------|
-| 창 | 420×800 세로 창(메신저 크기). 크기 고정이라 **최대화 불가** |
-| 닫기(X) | 종료되지 않고 **트레이로 내려감**. 트레이 아이콘 클릭 → 다시 열기, 우클릭 → 알람 테스트/종료 |
-| 자동 실행 | 로그인 시 트레이로 자동 시작(`HKCU\…\Run`). 설정 카드에서 끄고 켬(exe 에서만 등록) |
-| 중복 실행 | 이미 켜져 있으면 새로 뜨지 않고 기존 창을 띄움 |
-
-### 탭 1 · 야근 알람
-
-- **평일(월~금)**: 18~23시 중 **켜 둔 시각**의 지정 분(기본 **05분**)에
-  - 윈도우 알림 **'초과근무 기록 할 시간입니다!'**
-  - `http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin` 페이지 열기(기본 브라우저)
-- **주말(토·일)**: 프로그램이 켜져 있으면 주말용으로 정해 둔 시각(0~23시 선택, 기본 18~23시 05분)에 똑같이 동작
-- 상단 카드에 **다음 알람 시각** 표시
-- 평일/주말 카드: 토글로 전체 켜기·끄기, `−/+` 또는 직접 입력으로 **분** 변경, 시각 칩을 눌러 켜고 끄기
-- 설정 카드: 자동 실행, 알람 때 열 페이지 주소, **지금 알람 테스트**
-- PC 가 잠자기였다가 깨어나도 지정 시각 후 10분 안이면 한 번 울림. 같은 시각은 하루 한 번만
-
-### 탭 2 · 키 비활성화
-
-for-officer 의 키 비활성화 기능을 그대로 옮겼습니다(`app/keylock.py`).
-NumLock 항상 켜짐 / CapsLock·ScrollLock 항상 꺼짐 / Insert·F1 비활성화.
+| 알람 | 윈도우 알림 **'초과근무 기록 할 시간입니다!'** + 초과근무 페이지 열기(기본 브라우저) |
+| 휴일 판단 | 토·일 + 한국 공휴일(대체공휴일 포함). 노동절은 공무원 근무일이라 평일로 봄 |
+| 창 | 580×720, 크기 고정이라 **최대화 불가** |
+| 닫기(X) | 종료되지 않고 **트레이로 내려감**. 트레이 아이콘 → 열기 / 알람 테스트 / 종료 |
+| 자동 실행 | Windows 로그인 시 트레이로 자동 시작 |
+| 놓친 알람 | PC 가 잠자기였다가 깨어나도 지정 시각 후 10분 안이면 한 번 울림 |
 
 ## 받기 (빌드 없이)
 
@@ -39,25 +35,23 @@ NumLock 항상 켜짐 / CapsLock·ScrollLock 항상 꺼짐 / Insert·F1 비활�
 
 ```powershell
 py -m pip install -r requirements.txt
-py app\main.py                                  # 개발 실행
-py app\icon.py build\otalarm.ico              # exe 아이콘 생성(선택)
-py -m PyInstaller --noconfirm otalarm.spec      # → dist\OTAlarm.exe
+py app\main.py                                 # 개발 실행
+py app\icon.py build\otalarm.ico               # exe 아이콘 생성(선택)
+py -m PyInstaller --noconfirm otalarm.spec     # → dist\OTAlarm.exe
 ```
-
-`app/ui/index.html` 을 브라우저로 직접 열면 화면만 미리 볼 수 있습니다(알림·키 잠금은 동작 안 함).
 
 ## 구조
 
 ```
 app/
 ├── main.py         # 창·트레이·자동시작·단일 인스턴스·JS API
-├── scheduler.py    # 평일/주말 알람 시각 계산 + 백그라운드 스레드
+├── scheduler.py    # 평일/휴일 판단 + 알람 시각 계산 + 백그라운드 스레드
 ├── keylock.py      # 특수키 잠금(for-officer 동일)
-├── icon.py         # 알람시계 아이콘(PIL로 그림, 트레이 + exe)
+├── icon.py         # 알람시계 아이콘(트레이 + exe)
 └── ui/             # index.html · style.css · app.js · logo-mark.svg
 tests/test_scheduler.py
 otalarm.spec
 .github/workflows/build-windows.yml
 ```
 
-설정은 `%LOCALAPPDATA%\OTAlarm\` 의 `config.json`(알람), `keylock.json`(키 잠금)에 저장됩니다.
+설정은 `%LOCALAPPDATA%\OTAlarm\` 에 저장됩니다(`config.json` 울리는 분, `keylock.json` 키 잠금).

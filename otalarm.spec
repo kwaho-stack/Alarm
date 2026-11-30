@@ -15,7 +15,7 @@ datas = [(os.path.join(APP_DIR, "ui"), "ui")]
 binaries = []
 hiddenimports = ["keylock", "scheduler", "icon"]
 
-for pkg in ("webview", "clr_loader", "pythonnet", "pystray", "PIL"):
+for pkg in ("webview", "clr_loader", "pythonnet", "pystray", "PIL", "holidays"):
     try:
         d, b, h = collect_all(pkg)
         datas += d
