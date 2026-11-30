@@ -41,9 +41,9 @@
     const today = $("#today");
     today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    $("#lead").innerHTML = st.holiday
-      ? "매 시각 자동으로 인사랑 페이지를 오픈합니다."
-      : "18시부터 23시까지<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+    // 오늘 해당하지 않는 쪽은 흐리게
+    $("#sched-weekday").classList.toggle("is-other", !!st.holiday);
+    $("#sched-holiday").classList.toggle("is-other", !st.holiday);
     $("#next").textContent = st.next ? "다음 알람 · " + st.next : "";
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
@@ -61,6 +61,32 @@
     if (preview) { try { localStorage.setItem("otalarm.minute", String(v)); } catch (e) { /* 무시 */ } render(previewStatus()); return; }
     try { render(await api().set_minute(v)); } catch (e) { /* 무시 */ }
   }
+
+  // ---------- 인사말(트레이에서 열 때마다 바뀜, 처음엔 '안녕하세요') ----------
+  const GREETINGS = [
+    "안녕하세요 👋",
+    "반갑습니다",
+    "얼른 퇴근하세요!",
+    "밥 챙겨드세요(건강식)",
+    "기지개 한번 켜봐요",
+    "영광입니다, 공주님",
+    "무엇이든 시켜보세요",
+    "물 한 잔 마셔요",
+    "비상, 거북목 단속중",
+    "침대가 기다려요",
+    "어깨 한 바퀴 돌리기",
+    "난 잘생겼어",
+  ];
+  let greetIdx = 0;
+  window.onShown = function () {
+    let i = greetIdx;
+    while (i === greetIdx) i = Math.floor(Math.random() * GREETINGS.length);
+    greetIdx = i;
+    const g = $("#greet");
+    g.textContent = GREETINGS[i];
+    g.classList.remove("is-swap"); void g.offsetWidth; g.classList.add("is-swap");
+    refresh();
+  };
 
   // ---------- 조작 ----------
   function wire() {

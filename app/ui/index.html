@@ -38,7 +38,7 @@
     <section class="home" id="panel-alarm">
       <div class="home-hero">
         <div class="home-hero__main">
-          <h1 class="home-hero__greet">안녕하세요 👋</h1>
+          <h1 class="home-hero__greet" id="greet">안녕하세요 👋</h1>
           <p class="home-hero__date" id="date">&nbsp;</p>
           <p class="home-hero__today" id="today">오늘은 <strong>평일</strong>입니다</p>
         </div>
@@ -49,7 +49,11 @@
         <div class="alarm__top">
           <span class="alarm__icon" aria-hidden="true">⏰</span>
           <div>
-            <p class="alarm__lead" id="lead">18시부터 23시까지<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
+            <dl class="sched">
+              <div class="sched__row" id="sched-weekday"><dt class="sched__tag">평일</dt><dd class="sched__time">18:00 ~ 24:00</dd></div>
+              <div class="sched__row sched__row--holiday" id="sched-holiday"><dt class="sched__tag">휴일</dt><dd class="sched__time">항상</dd></div>
+            </dl>
+            <p class="alarm__lead">매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
             <p class="alarm__next" id="next">&nbsp;</p>
           </div>
         </div>

@@ -101,6 +101,7 @@ class App:
         self.tray = None
         self.quitting = False
         self.hint_shown = False
+        self.seen = False   # 창이 한 번이라도 보였는지(처음 보일 땐 '안녕하세요' 고정)
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
 
@@ -118,6 +119,12 @@ class App:
             w.on_top = False
         except Exception:
             pass
+        if self.seen:
+            try:
+                w.evaluate_js("window.onShown && window.onShown()")
+            except Exception:
+                pass
+        self.seen = True
 
     def on_closing(self):
         if self.quitting or self.tray is None:
@@ -261,6 +268,7 @@ def main():
         background_color="#ffffff",
     )
     app.window = window
+    app.seen = "--background" not in sys.argv
     window.events.closing += app.on_closing
 
     app.start_tray()
