@@ -107,12 +107,43 @@ def style_titlebar(window):
         dwm(36, 0x00171717)   # DWMWA_TEXT_COLOR: 거의 검정
         dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리
 
-        class WTA_OPTIONS(ctypes.Structure):
-            _fields_ = [("dwFlags", ctypes.c_uint), ("dwMask", ctypes.c_uint)]
+    except Exception:
+        pass
+    hide_caption_icon(window)
 
-        WTNCA_NODRAWICON = 0x2
-        opts = WTA_OPTIONS(WTNCA_NODRAWICON, WTNCA_NODRAWICON)
-        ctypes.windll.uxtheme.SetWindowThemeAttribute(h, 1, ctypes.byref(opts), ctypes.sizeof(opts))  # WTA_NONCLIENT
+
+def hide_caption_icon(window):
+    """제목줄 왼쪽 아이콘 제거. Windows 11 에서는 SetWindowThemeAttribute(NODRAWICON)가
+    무시되므로 WinForms 의 ShowIcon=False(=WS_EX_DLGMODALFRAME + 작은 아이콘 제거)를
+    UI 스레드에서 적용한다. 작업표시줄 아이콘은 큰 아이콘/exe 아이콘으로 유지된다."""
+    form = getattr(window, "native", None)
+    if form is not None:
+        try:
+            from System import Action  # pythonnet
+
+            def _apply():
+                form.ShowIcon = False
+
+            if form.InvokeRequired:
+                form.Invoke(Action(_apply))
+            else:
+                _apply()
+            return
+        except Exception:
+            pass
+    # 대체 경로: Win32 로 직접 적용
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        hwnd = u.FindWindowW(None, APP_TITLE)
+        if not hwnd:
+            return
+        GWL_EXSTYLE, WS_EX_DLGMODALFRAME = -20, 0x1
+        ex = u.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        u.SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_DLGMODALFRAME)
+        u.SendMessageW(hwnd, 0x0080, 0, 0)  # WM_SETICON, ICON_SMALL, NULL
+        # SWP_NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
+        u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
     except Exception:
         pass
 
