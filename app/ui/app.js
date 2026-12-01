@@ -54,7 +54,7 @@
     const today = $("#today");
     today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    $("#lead").textContent = (st.holiday ? "(휴일)" : "(평일)") + " 매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+    $("#lead").textContent = "매 시각 자동으로 인사랑 페이지를 오픈합니다.";
     if (st.ot) {
       $("#ot-title").textContent = st.ot.month + "월 초과근무 가능 시간";
       $("#ot-hours").textContent = st.ot.hours;
