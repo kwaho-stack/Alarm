@@ -56,15 +56,13 @@
             <input type="checkbox" id="alarm-on" checked aria-label="자동 알람 켜기" /><span class="toggle__track"></span>
           </label>
         </div>
-        <div class="alarm__actions">
-          <button class="btn btn--primary alarm__open" id="open-page" type="button">인사랑 열기</button>
-          <div class="alarm__setting">
-            <span class="alarm__label">작동 시간(분) 설정</span>
-            <div class="stepper">
-              <button class="stepper__btn" data-d="-1" type="button" aria-label="1분 빼기">−</button>
-              <span class="stepper__val">매 시 <input id="minute" inputmode="numeric" maxlength="2" value="05" aria-label="작동 시간(분)" />분</span>
-              <button class="stepper__btn" data-d="1" type="button" aria-label="1분 더하기">+</button>
-            </div>
+        <button class="btn btn--primary alarm__open" id="open-page" type="button">인사랑 열기</button>
+        <div class="alarm__row">
+          <span class="alarm__label">작동 시간(분) 설정</span>
+          <div class="stepper">
+            <button class="stepper__btn" data-d="-1" type="button" aria-label="1분 빼기">−</button>
+            <span class="stepper__val">매 시 <input id="minute" inputmode="numeric" maxlength="2" value="05" aria-label="작동 시간(분)" />분</span>
+            <button class="stepper__btn" data-d="1" type="button" aria-label="1분 더하기">+</button>
           </div>
         </div>
       </div>
