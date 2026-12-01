@@ -48,22 +48,36 @@
       <div class="card alarm">
         <div class="alarm__top">
           <span class="alarm__icon" aria-hidden="true">⏰</span>
-          <div>
-            <p class="alarm__lead" id="lead">(평일) 18시부터 23시까지<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
+          <div class="alarm__text">
+            <p class="alarm__lead" id="lead">(평일) 매 시각 자동으로 인사랑 페이지를 오픈합니다.</p>
             <p class="alarm__next" id="next">&nbsp;</p>
           </div>
+          <label class="toggle alarm__switch" title="자동 알람 켜기/끄기">
+            <input type="checkbox" id="alarm-on" checked aria-label="자동 알람 켜기" /><span class="toggle__track"></span>
+          </label>
         </div>
-        <button class="btn btn--primary btn--block" id="open-page" type="button">인사랑 열기</button>
-        <div class="alarm__row">
-          <span class="alarm__label">작동 시간(분) 설정</span>
-          <div class="stepper">
-            <button class="stepper__btn" data-d="-1" type="button" aria-label="1분 빼기">−</button>
-            <span class="stepper__val">매 시 <input id="minute" inputmode="numeric" maxlength="2" value="05" aria-label="작동 시간(분)" />분</span>
-            <button class="stepper__btn" data-d="1" type="button" aria-label="1분 더하기">+</button>
+        <div class="alarm__actions">
+          <button class="btn btn--primary alarm__open" id="open-page" type="button">인사랑 열기</button>
+          <div class="alarm__setting">
+            <span class="alarm__label">작동 시간(분) 설정</span>
+            <div class="stepper">
+              <button class="stepper__btn" data-d="-1" type="button" aria-label="1분 빼기">−</button>
+              <span class="stepper__val">매 시 <input id="minute" inputmode="numeric" maxlength="2" value="05" aria-label="작동 시간(분)" />분</span>
+              <button class="stepper__btn" data-d="1" type="button" aria-label="1분 더하기">+</button>
+            </div>
           </div>
         </div>
       </div>
       <p class="alarm__done" id="done" hidden></p>
+
+      <div class="card ot">
+        <div class="ot__head">
+          <span class="alarm__icon" aria-hidden="true">🗓️</span>
+          <span class="ot__title" id="ot-title">이번 달 초과근무 가능 시간</span>
+        </div>
+        <div class="ot__num"><span id="ot-hours">0</span><span class="ot__unit">시간</span></div>
+        <p class="ot__sub" id="ot-sub">&nbsp;</p>
+      </div>
     </section>
 
     <!-- 키 비활성화 (for-officer 그대로) -->

@@ -65,6 +65,31 @@ class T(unittest.TestCase):
             self.assertIsNone(sc.Scheduler(sc.Store(d), fired.append).tick(now))
             self.assertEqual(len(fired), 1)
 
+    def test_enable_toggle(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = sc.Store(d)
+            fired = []
+            s = sc.Scheduler(st, fired.append)
+            s.set_enabled(False)
+            self.assertIsNone(s.tick(MON.replace(hour=18, minute=6)))
+            # 18:07 에 다시 켜도 18:05 알람이 뒤늦게 울리지 않음
+            s.set_enabled(True, MON.replace(hour=18, minute=7))
+            self.assertIsNone(s.tick(MON.replace(hour=18, minute=8)))
+            self.assertEqual(s.tick(MON.replace(hour=19, minute=5, second=2)), MON.replace(hour=19, minute=5))
+            s.set_enabled(False)
+            self.assertFalse(sc.Store(d).get_enabled())
+            self.assertEqual(fired, [MON.replace(hour=19, minute=5)])
+
+    def test_ot_capacity(self):
+        # 2026-12: 둘째 금요일 11일, 넷째 금요일 25일
+        self.assertEqual(sc.ot_capacity(dt.date(2026, 12, 1))["hours"], (31 - 2) * 4)
+        self.assertEqual(sc.ot_capacity(dt.date(2026, 12, 12)), {"days": 20, "excluded": 1, "usable": 19,
+                                                                "hours": 76, "month": 12, "last_day": 31})
+        self.assertEqual(sc.ot_capacity(dt.date(2026, 12, 31))["hours"], 4)
+        self.assertEqual(sc.ot_capacity(dt.date(2027, 2, 1))["last_day"], 28)
+        self.assertFalse(sc.is_2nd_or_4th_friday(dt.date(2026, 12, 4)))   # 첫째 금요일
+        self.assertTrue(sc.is_2nd_or_4th_friday(dt.date(2026, 12, 25)))
+
 
 if __name__ == "__main__":
     unittest.main()

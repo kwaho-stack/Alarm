@@ -34,7 +34,7 @@ from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
 APP_TITLE = "인사랑 스케줄러"
-WIN_W, WIN_H = 880, 800      # for-officer 창과 비슷한 크기
+WIN_W, WIN_H = 890, 800      # 오른쪽 여백 = 왼쪽(사이드바~카드) 간격
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -80,6 +80,41 @@ def _start_single_listener(show):
 
     threading.Thread(target=_loop, daemon=True).start()
     return srv
+
+
+# ---------------------------------------------------------------- 제목줄
+def style_titlebar(window):
+    """제목줄을 흰 배경 + 검은 글씨로, 왼쪽 아이콘은 숨김(작업표시줄 아이콘은 유지).
+    색 지정은 Windows 11 에서만 적용되고, Windows 10 에서는 기본 모양 그대로."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        hwnd = 0
+        try:
+            hwnd = int(window.native.Handle.ToInt64())
+        except Exception:
+            hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE) or 0
+        if not hwnd:
+            return
+        h = ctypes.c_void_p(hwnd)
+
+        def dwm(attr, colorref):
+            v = ctypes.c_uint(colorref)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, attr, ctypes.byref(v), ctypes.sizeof(v))
+
+        dwm(35, 0x00FFFFFF)   # DWMWA_CAPTION_COLOR: 흰색
+        dwm(36, 0x00171717)   # DWMWA_TEXT_COLOR: 거의 검정
+        dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리
+
+        class WTA_OPTIONS(ctypes.Structure):
+            _fields_ = [("dwFlags", ctypes.c_uint), ("dwMask", ctypes.c_uint)]
+
+        WTNCA_NODRAWICON = 0x2
+        opts = WTA_OPTIONS(WTNCA_NODRAWICON, WTNCA_NODRAWICON)
+        ctypes.windll.uxtheme.SetWindowThemeAttribute(h, 1, ctypes.byref(opts), ctypes.sizeof(opts))  # WTA_NONCLIENT
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- 자동 실행
@@ -230,7 +265,8 @@ class App:
         now = _dt.datetime.now()
         info = scheduler.day_info(now)
         minute = self.store.get_minute()
-        nx = scheduler.next_slot(minute, now)
+        enabled = self.store.get_enabled()
+        nx = scheduler.next_slot(minute, now) if enabled else None
         nxt = None
         if nx:
             if nx.date() == now.date():
@@ -245,6 +281,8 @@ class App:
             "holiday": info["holiday"],
             "reason": info["reason"],
             "minute": minute,
+            "enabled": enabled,
+            "ot": scheduler.ot_capacity(now),
             "next": nxt,
             "last_done": (f"{self.last_done:%H:%M}"
                           if self.last_done and self.last_done.date() == now.date() else None),
@@ -278,6 +316,12 @@ class JsApi:
         if not self._app.activated:
             return {"locked": True}
         self._app.store.set_minute(minute)
+        return self._app.status()
+
+    def set_enabled(self, on):
+        if not self._app.activated:
+            return {"locked": True}
+        self._app.scheduler.set_enabled(bool(on))
         return self._app.status()
 
     def open_page(self):
@@ -376,6 +420,7 @@ def main():
     )
     app.window = window
     window.events.closing += app.on_closing
+    window.events.loaded += lambda: style_titlebar(window)
 
     if app.activated:
         app.start_services()

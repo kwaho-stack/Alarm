@@ -96,13 +96,14 @@ button { font-family: inherit; cursor: pointer; }
 .topbar__title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
-.home { padding: 32px 40px 48px; }
+/* 오른쪽 여백 50px = 왼쪽(사이드바 메뉴 끝 ~ 카드) 간격 10+40px */
+.home { padding: 32px 50px 40px 40px; }
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
   background: linear-gradient(115deg, #efe9ff 0%, #f5f1ff 55%, #ffffff 100%);
   border-radius: var(--radius-lg);
-  padding: 40px 44px; margin-bottom: 24px;
+  padding: 0 44px; margin-bottom: 24px;
   box-shadow: var(--shadow-sm);
 }
 .home-hero__main { position: relative; z-index: 1; }
@@ -124,14 +125,21 @@ button { font-family: inherit; cursor: pointer; }
   background: var(--surface); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
-.alarm { padding: 24px 24px 0; }
-.alarm__top { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 20px; }
+/* 세 박스 같은 높이(첫 박스 192px 의 7/8) */
+.home-hero, .alarm, .ot { height: 168px; }
+.alarm { padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; }
+.alarm__top { display: flex; gap: 14px; align-items: flex-start; }
 .alarm__icon {
   flex: none; width: 38px; height: 38px; border-radius: 11px;
   display: inline-flex; align-items: center; justify-content: center; font-size: 19px;
   background: var(--accent-soft);
 }
 .alarm__lead { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.45; letter-spacing: -0.02em; word-break: keep-all; }
+.alarm__text { flex: 1; min-width: 0; }
+.alarm__switch { flex: none; margin-top: 6px; }
+.alarm .alarm__icon, .alarm .alarm__lead, .alarm .alarm__next, .alarm .alarm__setting { transition: opacity 0.2s var(--ease); }
+.alarm.is-off .alarm__icon, .alarm.is-off .alarm__lead, .alarm.is-off .alarm__setting { opacity: 0.4; }
+.alarm.is-off .alarm__next { color: var(--ink-soft); }
 .alarm__next { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: var(--accent); }
 /* 버튼 (for-officer 와 동일) */
 .btn {
@@ -188,7 +196,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 28px 40px 48px; }
+.keylock-panel { padding: 28px 50px 48px 40px; }
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
@@ -235,3 +243,16 @@ button { font-family: inherit; cursor: pointer; }
 .lock__err { min-height: 18px; margin: 8px 2px 10px; font-size: 12.5px; font-weight: 600; color: #ff6b6b; }
 .lock__btn { height: 44px; padding: 0 16px; font-size: 15px; font-weight: 700; }
 .lock__btn[disabled] { opacity: 0.6; pointer-events: none; }
+
+/* ===== 두 번째 박스: 버튼 + 작동 시간 한 줄 ===== */
+.alarm__actions { display: flex; align-items: center; gap: 20px; }
+.alarm__open { flex: 1; height: 37px; padding: 0 16px; line-height: 37px; font-size: 15px; font-weight: 700; }
+.alarm__setting { display: flex; align-items: center; gap: 12px; flex: none; }
+
+/* ===== 세 번째 박스: 이번 달 초과근무 가능 시간 ===== */
+.ot { margin-top: 24px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; }
+.ot__head { display: flex; align-items: center; gap: 14px; }
+.ot__title { font-size: 15px; font-weight: 600; color: var(--ink-soft); }
+.ot__num { font-size: 36px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ot__unit { font-size: 15px; font-weight: 600; color: var(--ink-soft); margin-left: 4px; }
+.ot__sub { margin: 0; font-size: 13px; color: var(--ink-soft); }

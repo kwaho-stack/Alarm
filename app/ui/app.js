@@ -16,6 +16,17 @@
   let minute = 5;
 
   // ---------- 미리보기용 간이 상태(브라우저) ----------
+  function previewOt(now) {
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    let excluded = 0;
+    for (let d = now.getDate(); d <= last; d++) {
+      const dow = new Date(now.getFullYear(), now.getMonth(), d).getDay();
+      if (dow === 5 && ((d >= 8 && d <= 14) || (d >= 22 && d <= 28))) excluded++;
+    }
+    const days = last - now.getDate() + 1, usable = days - excluded;
+    return { days, excluded, usable, hours: usable * 4, month: now.getMonth() + 1, last_day: last };
+  }
+
   function previewStatus() {
     const now = new Date();
     const holiday = now.getDay() === 0 || now.getDay() === 6;
@@ -31,6 +42,8 @@
     return {
       date: now.getFullYear() + "년 " + (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일",
       holiday, reason: holiday ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next, last_done: previewDone,
+      ot: previewOt(now),
+      enabled: (() => { try { return localStorage.getItem("otalarm.enabled") !== "0"; } catch (e) { return true; } })(),
     };
   }
 
@@ -41,10 +54,18 @@
     const today = $("#today");
     today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    $("#lead").innerHTML = (st.holiday ? "(휴일) 항상" : "(평일) 18시부터 23시까지") +
-      "<br />매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+    $("#lead").textContent = (st.holiday ? "(휴일)" : "(평일)") + " 매 시각 자동으로 인사랑 페이지를 오픈합니다.";
+    if (st.ot) {
+      $("#ot-title").textContent = st.ot.month + "월 초과근무 가능 시간";
+      $("#ot-hours").textContent = st.ot.hours;
+      $("#ot-sub").textContent = "오늘부터 " + st.ot.month + "월 " + st.ot.last_day + "일까지 " + st.ot.usable + "일 × 4시간" +
+        (st.ot.excluded ? " (둘째·넷째 금요일 " + st.ot.excluded + "일 제외)" : "");
+    }
     showDone(st.last_done);
-    $("#next").textContent = st.next ? "다음 알람 · " + st.next : "";
+    const on = st.enabled !== false;
+    $("#alarm-on").checked = on;
+    $(".alarm").classList.toggle("is-off", !on);
+    $("#next").textContent = !on ? "자동 알람이 꺼져 있습니다" : (st.next ? "다음 알람 · " + st.next : "");
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
   }
@@ -98,6 +119,15 @@
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#topbar-title").textContent = b.textContent.trim();
     }));
+
+    $("#alarm-on").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      if (preview) {
+        try { localStorage.setItem("otalarm.enabled", on ? "1" : "0"); } catch (x) { /* 무시 */ }
+        render(previewStatus()); return;
+      }
+      try { render(await api().set_enabled(on)); } catch (x) { /* 무시 */ }
+    });
 
     $("#open-page").addEventListener("click", async () => {
       if (preview) { window.open("http://98.4.1.67:8001/sso/passni21/user/sso_redirect.jsp?app_id=nexin", "_blank"); return; }

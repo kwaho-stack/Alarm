@@ -107,6 +107,26 @@ def due_slot(minute, now, fired):
     return due
 
 
+OT_HOURS_PER_DAY = 4
+
+
+def is_2nd_or_4th_friday(day):
+    """그 달의 둘째·넷째 금요일(8~14일, 22~28일에 오는 금요일)."""
+    return day.weekday() == 4 and (8 <= day.day <= 14 or 22 <= day.day <= 28)
+
+
+def ot_capacity(today):
+    """오늘(포함)부터 월말까지 남은 날 − 둘째·넷째 금요일, × 4시간."""
+    start = _dt.date(today.year, today.month, today.day)
+    nxt = _dt.date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    last = nxt - _dt.timedelta(days=1)
+    days = (last - start).days + 1
+    excluded = sum(1 for i in range(days) if is_2nd_or_4th_friday(start + _dt.timedelta(days=i)))
+    usable = days - excluded
+    return {"days": days, "excluded": excluded, "usable": usable,
+            "hours": usable * OT_HOURS_PER_DAY, "month": start.month, "last_day": last.day}
+
+
 def next_slot(minute, now):
     for i in range(3):
         day = now + _dt.timedelta(days=i)
@@ -123,7 +143,9 @@ class Store:
         self.dir = directory or data_dir()
         self.lock = threading.Lock()
         cfg = self._read("config.json")
-        self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE) if isinstance(cfg, dict) else DEFAULT_MINUTE)
+        cfg = cfg if isinstance(cfg, dict) else {}
+        self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE))
+        self.enabled = bool(cfg.get("enabled", True))     # 자동 알람 켜짐/꺼짐
         st = self._read("state.json")
         self.fired = set(st.get("fired", [])) if isinstance(st, dict) else set()
 
@@ -152,8 +174,24 @@ class Store:
         with self.lock:
             self.minute = clamp_minute(v)
             m = self.minute
-        self._write("config.json", {"minute": m})
+        self._save_config()
         return m
+
+    def get_enabled(self):
+        with self.lock:
+            return self.enabled
+
+    def set_enabled(self, on):
+        with self.lock:
+            self.enabled = bool(on)
+            v = self.enabled
+        self._save_config()
+        return v
+
+    def _save_config(self):
+        with self.lock:
+            data = {"minute": self.minute, "enabled": self.enabled}
+        self._write("config.json", data)
 
     def mark_fired(self, key, now):
         with self.lock:
@@ -190,6 +228,8 @@ class Scheduler:
 
     def tick(self, now=None):
         now = now or _dt.datetime.now()
+        if not self.store.get_enabled():
+            return None
         at = due_slot(self.store.get_minute(), now, self.store.fired_snapshot())
         if at is None:
             return None
@@ -199,6 +239,15 @@ class Scheduler:
         except Exception:
             pass
         return at
+
+    def set_enabled(self, on, now=None):
+        """켜고 끄기. 다시 켤 때 이미 지난(유예 시간 안의) 알람이 뒤늦게 울리지 않도록 처리."""
+        if on and not self.store.get_enabled():
+            now = now or _dt.datetime.now()
+            at = due_slot(self.store.get_minute(), now, self.store.fired_snapshot())
+            if at is not None:
+                self.store.mark_fired(slot_key(at), now)
+        return self.store.set_enabled(on)
 
     def start(self):
         if self._thread and self._thread.is_alive():
