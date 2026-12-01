@@ -97,7 +97,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 오른쪽 여백 50px = 왼쪽(사이드바 메뉴 끝 ~ 카드) 간격 10+40px */
-.home { padding: 32px 50px 40px 40px; }
+.home { padding: 32px 50px 32px 40px; }
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -126,9 +126,10 @@ button { font-family: inherit; cursor: pointer; }
   box-shadow: var(--shadow-sm);
 }
 /* 세 박스 같은 높이(첫 박스 192px 의 7/8) */
-.home-hero, .alarm, .ot { height: 168px; }
-.alarm { padding: 16px 24px; display: flex; flex-direction: column; justify-content: space-between; }
-.alarm__top { display: flex; gap: 14px; align-items: flex-start; }
+.home-hero, .ot { height: 168px; }
+/* 두 번째 박스는 원래 높이(내용에 맞춤) */
+.alarm { padding: 24px 24px 0; }
+.alarm__top { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 20px; }
 .alarm__icon {
   flex: none; width: 38px; height: 38px; border-radius: 11px;
   display: inline-flex; align-items: center; justify-content: center; font-size: 19px;
@@ -244,14 +245,8 @@ button { font-family: inherit; cursor: pointer; }
 .lock__btn { height: 44px; padding: 0 16px; font-size: 15px; font-weight: 700; }
 .lock__btn[disabled] { opacity: 0.6; pointer-events: none; }
 
-/* ===== 두 번째 박스: 원래 배치를 얄상하게(168px 안에) ===== */
-.alarm__open { display: block; width: 100%; flex: none; height: 30px; padding: 0 16px; line-height: 30px; font-size: 14px; font-weight: 700; border-radius: 10px; }
-.alarm .alarm__row { padding: 8px 0 0; }
-.alarm .alarm__label { font-size: 14px; }
-.alarm .stepper { padding: 2px; border-radius: 9px; }
-.alarm .stepper__btn { width: 24px; height: 24px; font-size: 15px; border-radius: 7px; }
-.alarm .stepper__val { font-size: 13px; }
-.alarm .stepper__val input { font-size: 15px; }
+/* ===== 두 번째 박스: 인사랑 열기 버튼(원래 크기) ===== */
+.alarm__open { display: block; width: 100%; height: 37px; padding: 0 16px; line-height: 37px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
 
 /* ===== 세 번째 박스: 이번 달 초과근무 가능 시간 ===== */
 .ot { margin-top: 24px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; }
