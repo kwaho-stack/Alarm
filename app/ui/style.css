@@ -90,8 +90,8 @@ button { font-family: inherit; cursor: pointer; }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center;
   height: 60px; flex: none; padding: 0 40px;   /* 본문 카드와 시작점 맞춤 */
-  background: rgba(251, 251, 253, 0.78);
-  backdrop-filter: saturate(180%) blur(20px);
+  /* 흰 제목줄과 이어지도록 같은 흰색(회색 띠가 있으면 위쪽이 층져 보임) */
+  background: #ffffff;
 }
 .topbar__title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 
