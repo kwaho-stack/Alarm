@@ -77,7 +77,7 @@ button { font-family: inherit; cursor: pointer; }
   transition: background 0.15s var(--ease), color 0.15s var(--ease);
 }
 .navitem:hover { background: var(--surface-2); color: var(--ink); }
-.navitem--active, .navitem--active:hover { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.navitem--active, .navitem--active:hover { background: var(--accent-soft); color: var(--ink); font-weight: 700; }
 .navitem__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .sidebar__foot { display: flex; flex-direction: column; padding: 12px 12px 2px; }
@@ -85,13 +85,18 @@ button { font-family: inherit; cursor: pointer; }
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
 
 /* ----- 메인 ----- */
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+/* 본문은 옅은 회색 + 보라빛 번짐(사이드바 흰색과 구분, Gemini 느낌) */
+.main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto;
+  background:
+    radial-gradient(ellipse 70% 55% at 62% 58%, rgba(139, 109, 255, 0.10), rgba(139, 109, 255, 0) 70%),
+    linear-gradient(180deg, #f8f8fa 0%, #f4f3f8 100%);
+}
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center;
   height: 60px; flex: none; padding: 0 40px;   /* 본문 카드와 시작점 맞춤 */
-  /* 흰 제목줄과 이어지도록 같은 흰색(회색 띠가 있으면 위쪽이 층져 보임) */
-  background: #ffffff;
+  background: transparent;
 }
 .topbar__title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 
