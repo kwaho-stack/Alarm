@@ -103,7 +103,7 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between;
   background: linear-gradient(115deg, #efe9ff 0%, #f5f1ff 55%, #ffffff 100%);
   border-radius: var(--radius-lg);
-  padding: 0 44px; margin-bottom: 24px;
+  padding: 0 24px; margin-bottom: 24px;   /* 글씨 시작 = 아래 박스들과 같은 24px */
   box-shadow: var(--shadow-sm);
 }
 .home-hero__main { position: relative; z-index: 1; }
