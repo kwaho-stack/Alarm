@@ -108,11 +108,13 @@ button { font-family: inherit; cursor: pointer; }
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
 
 /* ----- 메인 ----- */
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+/* 화면(배율)이 작아 창이 덜 커져도 오른쪽 스크롤바는 보이지 않게(휠 스크롤은 됨) */
+.main::-webkit-scrollbar { display: none; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 좌우 여백 150px = 왼쪽(사이드바 메뉴 끝 ~ 카드) 간격 10+140px */
-.home { padding: 20px 150px 32px 140px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
+.home { padding: 20px 150px 0 140px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -169,7 +171,8 @@ button { font-family: inherit; cursor: pointer; }
 .btn--primary:hover { background: var(--accent-press); }
 .btn--block { display: block; width: 100%; height: 37px; padding: 0 16px; line-height: 37px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
 
-.alarm__done { margin: 12px 4px 0; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+/* '작동 완료'는 박스 사이 틈(24px)에 겹쳐 표시 — 높이를 차지하지 않아 아래가 밀리지 않음 */
+.alarm__done { position: relative; top: 4px; height: 0; margin: 0 4px; line-height: 16px; overflow: visible; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 
 .alarm__row {
   display: flex; align-items: center; justify-content: space-between;
@@ -212,7 +215,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 13.5px 150px 48px 140px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
+.keylock-panel { padding: 13.5px 150px 0 140px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
