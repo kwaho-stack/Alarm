@@ -212,7 +212,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 20px 150px 48px 140px; }
+.keylock-panel { padding: 13.5px 150px 48px 140px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
