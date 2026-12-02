@@ -34,7 +34,7 @@ from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
 APP_TITLE = "인사랑 스케줄러"
-WIN_W, WIN_H = 1090, 800      # 오른쪽 여백 = 왼쪽(사이드바~카드) 간격
+WIN_W, WIN_H = 1076, 793   # 제목줄을 직접 그림(frameless) — 화면 내용 크기는 이전과 같음      # 오른쪽 여백 = 왼쪽(사이드바~카드) 간격
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -82,10 +82,10 @@ def _start_single_listener(show):
     return srv
 
 
-# ---------------------------------------------------------------- 제목줄
-def style_titlebar(window):
-    """제목줄을 흰 배경 + 검은 글씨로, 왼쪽 아이콘은 숨김(작업표시줄 아이콘은 유지).
-    색 지정은 Windows 11 에서만 적용되고, Windows 10 에서는 기본 모양 그대로."""
+# ---------------------------------------------------------------- 창 모양
+def style_window(window):
+    """윈도우 제목줄 없이(frameless) 쓰므로 Windows 11 에서 모서리를 둥글게 + 옅은 테두리.
+    Windows 10 에서는 아무 것도 하지 않음(네모 모서리)."""
     if not sys.platform.startswith("win"):
         return
     try:
@@ -99,51 +99,12 @@ def style_titlebar(window):
             return
         h = ctypes.c_void_p(hwnd)
 
-        def dwm(attr, colorref):
-            v = ctypes.c_uint(colorref)
+        def dwm(attr, value):
+            v = ctypes.c_uint(value)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, attr, ctypes.byref(v), ctypes.sizeof(v))
 
-        dwm(35, 0x00FFFFFF)   # DWMWA_CAPTION_COLOR: 흰색
-        dwm(36, 0x00171717)   # DWMWA_TEXT_COLOR: 거의 검정
+        dwm(33, 2)            # DWMWA_WINDOW_CORNER_PREFERENCE: DWMWCP_ROUND
         dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리
-
-    except Exception:
-        pass
-    hide_caption_icon(window)
-
-
-def hide_caption_icon(window):
-    """제목줄 왼쪽 아이콘 제거. Windows 11 에서는 SetWindowThemeAttribute(NODRAWICON)가
-    무시되므로 WinForms 의 ShowIcon=False(=WS_EX_DLGMODALFRAME + 작은 아이콘 제거)를
-    UI 스레드에서 적용한다. 작업표시줄 아이콘은 큰 아이콘/exe 아이콘으로 유지된다."""
-    form = getattr(window, "native", None)
-    if form is not None:
-        try:
-            from System import Action  # pythonnet
-
-            def _apply():
-                form.ShowIcon = False
-
-            if form.InvokeRequired:
-                form.Invoke(Action(_apply))
-            else:
-                _apply()
-            return
-        except Exception:
-            pass
-    # 대체 경로: Win32 로 직접 적용
-    try:
-        import ctypes
-        u = ctypes.windll.user32
-        hwnd = u.FindWindowW(None, APP_TITLE)
-        if not hwnd:
-            return
-        GWL_EXSTYLE, WS_EX_DLGMODALFRAME = -20, 0x1
-        ex = u.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        u.SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_DLGMODALFRAME)
-        u.SendMessageW(hwnd, 0x0080, 0, 0)  # WM_SETICON, ICON_SMALL, NULL
-        # SWP_NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
-        u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
     except Exception:
         pass
 
@@ -364,6 +325,17 @@ class JsApi:
         except Exception:
             return False
 
+    # ---- 직접 만든 제목줄 버튼
+    def minimize(self):
+        _safe(self._app.window.minimize)
+        return True
+
+    def close_window(self):
+        # X 와 같음: 인증 후에는 트레이로, 인증 전이면 종료
+        if self._app.on_closing():
+            self._app.quit()
+        return True
+
     def keylock_set(self, config):
         if not self._app.activated:
             return {"ok": False, "error": "locked"}
@@ -446,12 +418,14 @@ def main():
         width=WIN_W,
         height=WIN_H,
         resizable=False,     # 크기 고정 → 최대화 불가
+        frameless=True,      # 윈도우 제목줄 대신 화면 안에 맨 윗줄을 직접 그림
+        easy_drag=False,     # 맨 윗줄(.pywebview-drag-region)만 잡고 이동
         hidden=background,
         background_color="#ffffff",
     )
     app.window = window
     window.events.closing += app.on_closing
-    window.events.loaded += lambda: style_titlebar(window)
+    window.events.loaded += lambda: style_window(window)
 
     if app.activated:
         app.start_services()

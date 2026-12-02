@@ -120,6 +120,10 @@
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
+    // 직접 만든 제목줄 버튼
+    $("#tb-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
+    $("#tb-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
+
     $("#alarm-on").addEventListener("change", async (e) => {
       const on = e.target.checked;
       if (preview) {

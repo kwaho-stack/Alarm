@@ -7,6 +7,17 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="app">
+  <!-- ===== 맨 윗줄(제목줄 직접 그림) ===== -->
+  <header class="titlebar">
+    <span class="titlebar__name pywebview-drag-region">인사랑 스케줄러</span>
+    <button class="titlebar__btn" id="tb-min" type="button" aria-label="최소화">
+      <svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg>
+    </button>
+    <button class="titlebar__btn titlebar__btn--close" id="tb-close" type="button" aria-label="닫기(트레이로)">
+      <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg>
+    </button>
+  </header>
+
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">
     <div class="sidebar__brand">인사랑<br />스케줄러</div>
