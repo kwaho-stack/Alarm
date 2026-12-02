@@ -44,11 +44,11 @@ body {
 button { font-family: inherit; cursor: pointer; }
 
 /* ===== 레이아웃 ===== */
-.app { display: flex; height: 100vh; overflow: hidden; padding-top: 44px; }   /* 맨 윗줄 32 + 여백 12 */
+.app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 .titlebar {
-  position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 200;
+  position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
@@ -61,7 +61,7 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 12px; font-weight: 500; color: var(--ink-soft); cursor: default;
 }
 .titlebar__btn {
-  width: 46px; height: 32px; border: 0; padding: 0; background: transparent; color: #171717;
+  width: 46px; height: 40px; border: 0; padding: 0; background: transparent; color: #171717;
   display: inline-flex; align-items: center; justify-content: center; cursor: default;
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
@@ -231,7 +231,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ===== 최초 1회 비밀번호 ===== */
 .lock {
-  position: fixed; inset: 32px 0 0 0; z-index: 100;
+  position: fixed; inset: 40px 0 0 0; z-index: 100;
   display: flex; align-items: center; justify-content: center;
   background: linear-gradient(160deg, #f5f1ff 0%, #ffffff 60%);
 }
