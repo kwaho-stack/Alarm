@@ -83,9 +83,14 @@ def _start_single_listener(show):
 
 
 # ---------------------------------------------------------------- 창 모양
+_HWND = 0   # 창 핸들(최소화에 사용)
+
+
 def style_window(window):
     """윈도우 제목줄 없이(frameless) 쓰므로 Windows 11 에서 모서리를 둥글게 + 옅은 테두리.
-    Windows 10 에서는 아무 것도 하지 않음(네모 모서리)."""
+    또 테두리 없는 창은 최소화 애니메이션·작업표시줄 클릭 최소화가 빠지므로
+    최소화 가능 스타일(WS_MINIMIZEBOX | WS_SYSMENU)을 붙여 되살린다."""
+    global _HWND
     if not sys.platform.startswith("win"):
         return
     try:
@@ -97,7 +102,12 @@ def style_window(window):
             hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE) or 0
         if not hwnd:
             return
+        _HWND = hwnd
         h = ctypes.c_void_p(hwnd)
+
+        u = ctypes.windll.user32
+        GWL_STYLE, WS_MINIMIZEBOX, WS_SYSMENU = -16, 0x00020000, 0x00080000
+        u.SetWindowLongW(h, GWL_STYLE, u.GetWindowLongW(h, GWL_STYLE) | WS_MINIMIZEBOX | WS_SYSMENU)
 
         def dwm(attr, value):
             v = ctypes.c_uint(value)
@@ -327,6 +337,14 @@ class JsApi:
 
     # ---- 직접 만든 제목줄 버튼
     def minimize(self):
+        # 진짜 최소화 버튼과 같은 경로(WM_SYSCOMMAND/SC_MINIMIZE) → 윈도우 최소화 애니메이션
+        if _HWND:
+            try:
+                import ctypes
+                ctypes.windll.user32.PostMessageW(ctypes.c_void_p(_HWND), 0x0112, 0xF020, 0)
+                return True
+            except Exception:
+                pass
         _safe(self._app.window.minimize)
         return True
 
