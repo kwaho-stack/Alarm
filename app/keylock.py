@@ -4,9 +4,10 @@
 ====================================
 
 NumLock 항상 ON / CapsLock·ScrollLock 항상 OFF / Insert 비활성화 를 각각
-토글한다. 저단계 키보드 후크(WH_KEYBOARD_LL)를 메시지 펌프 스레드에 설치하고,
+토글한다. 저단계 키보드 후크(WH_KEYBOARD_LL)를 **별도 프로세스(워커)**에 설치하고
+(화면 프로세스와 분리 → 키 처리 때문에 화면이 멈추지 않음),
 - 우리가 주입한 입력은 서명(dwExtraInfo)으로 구분해 통과,
-- 워치독으로 주기적으로 후크를 재설치(타임아웃에 의한 자동 해제 대비),
+- 0.25초 타이머로만 깨어나는 대기형 루프 + 10초마다 후크 재설치(워치독),
 - NumLock 은 펌웨어 키보드 대비 "방향키로 들어온 숫자패드"를 숫자로 변환.
 
 Windows 가 아니면 모든 함수는 무해한 no-op.
@@ -50,8 +51,6 @@ def _load():
 # 기본 설정(모두 꺼짐)
 _cfg = {"numlock": False, "capslock": False, "scrolllock": False, "insert": False, "f1": False}
 _cfg_lock = threading.Lock()
-_thread = None
-_started = False
 
 if _IS_WIN:
     import ctypes
@@ -106,7 +105,13 @@ if _IS_WIN:
     user32.CallNextHookEx.restype = LRESULT
     user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
     user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
-    user32.PeekMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+    user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    user32.SetTimer.restype = ctypes.c_size_t
+    user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ULONG_PTR]
     user32.GetKeyState.restype = wintypes.SHORT
     user32.GetKeyState.argtypes = [ctypes.c_int]
@@ -171,54 +176,104 @@ if _IS_WIN:
             return True
         return False
 
-    def _any_on():
-        with _cfg_lock:
-            return any(_cfg.values())
+    def _reset_hook():
+        global _hook_handle
+        _hook_handle = None
 
-    def _run():
-        # LowLevelHooksTimeout 을 크게 잡아 후크 자동 해제 가능성↓ (적용은 재로그인 시)
-        try:
-            import winreg
-            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE)
-            winreg.SetValueEx(k, "LowLevelHooksTimeout", 0, winreg.REG_DWORD, 10000)
-            winreg.CloseKey(k)
-        except Exception:
-            pass
+    def _parent_alive(h):
+        # WAIT_TIMEOUT(0x102) 이면 아직 살아 있음
+        return kernel32.WaitForSingleObject(h, 0) == 0x102
 
-        _install()
+    def _worker_loop(parent_pid):
+        """별도 프로세스에서 실행: 후크 + 0.25초 타이머로만 깨어나는 대기형 루프.
+        (화면 프로세스와 분리되어 키 처리가 바빠도 화면이 멈추지 않음)"""
+        parent = kernel32.OpenProcess(0x00100000, False, int(parent_pid)) if parent_pid else None  # SYNCHRONIZE
+        if not parent:
+            return   # 띄워 준 화면 프로그램이 없으면 바로 종료
+        path = _config_path()
+        mtime = None
+        hooked = False
+        user32.SetTimer(None, 0, 250, None)
         msg = wintypes.MSG()
         last_reinstall = time.time()
-        last_numlock = 0.0
         last_lockoff = 0.0
-        while True:
-            # 메시지 펌프(후크 콜백이 이 스레드에서 호출됨)
-            while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):  # PM_REMOVE
-                user32.TranslateMessage(ctypes.byref(msg))
-                user32.DispatchMessageW(ctypes.byref(msg))
-            now = time.time()
-            # 워치독: 2초마다 후크 재설치(빈틈 없이 교체)
-            if now - last_reinstall > 2.0:
-                _install()
-                last_reinstall = now
-            with _cfg_lock:
-                c = dict(_cfg)
-            # NumLock 유지
-            if c["numlock"] and now - last_numlock > 0.25:
-                _ensure_numlock_on()
-                last_numlock = now
-            # CapsLock/ScrollLock 켜져 있으면 끔
-            if now - last_lockoff > 0.5:
-                if c["capslock"]:
-                    _toggle_lock_off(VK_CAPITAL)
-                if c["scrolllock"]:
-                    _toggle_lock_off(VK_SCROLL)
-                last_lockoff = now
-            time.sleep(0.01)
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0113:  # WM_TIMER
+                if not _parent_alive(parent):
+                    break
+                try:
+                    m = os.path.getmtime(path)
+                except OSError:
+                    m = None
+                if m != mtime:
+                    mtime = m
+                    loaded = _load() or {}
+                    with _cfg_lock:
+                        for k in _cfg:
+                            _cfg[k] = bool(loaded.get(k, False))
+                with _cfg_lock:
+                    c = dict(_cfg)
+                now = time.time()
+                if not any(c.values()):
+                    # 모두 꺼짐: 후크를 풀고 대기만(키 입력이 이 프로그램을 거치지 않음)
+                    if hooked and _hook_handle:
+                        user32.UnhookWindowsHookEx(_hook_handle)
+                        _reset_hook()
+                    hooked = False
+                    continue
+                if not hooked or now - last_reinstall > 10.0:   # 켜짐 / 워치독(혹시 풀렸을 때 대비)
+                    hooked = _install() or hooked
+                    last_reinstall = now
+                if c["numlock"]:
+                    _ensure_numlock_on()
+                if now - last_lockoff > 0.5:
+                    if c["capslock"]:
+                        _toggle_lock_off(VK_CAPITAL)
+                    if c["scrolllock"]:
+                        _toggle_lock_off(VK_SCROLL)
+                    last_lockoff = now
+                continue
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+        if _hook_handle:
+            user32.UnhookWindowsHookEx(_hook_handle)
+
+
+# ---------------------------------------------------------------- 화면 프로세스 쪽
+_worker = None   # subprocess.Popen
+
+
+def _worker_cmd():
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--keylock-worker", str(os.getpid())]
+    main_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")
+    return [sys.executable, main_py, "--keylock-worker", str(os.getpid())]
+
+
+def _ensure_worker():
+    """키 잠금이 하나라도 켜져 있으면 별도 프로세스를 띄워 둔다(이미 있으면 그대로)."""
+    global _worker
+    if _worker is not None and _worker.poll() is None:
+        return True
+    try:
+        import subprocess
+        env = dict(os.environ)
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"   # onefile: 독립 실행(임시폴더 분리)
+        _worker = subprocess.Popen(
+            _worker_cmd(), env=env, close_fds=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,  # CREATE_NO_WINDOW
+        )
+        return True
+    except Exception:
+        _worker = None
+        return False
 
 
 def apply(cfg):
-    """프론트(JsApi)에서 호출. 설정을 갱신·저장하고 필요 시 후크 스레드를 시작한다."""
-    global _thread, _started
+    """프론트(JsApi)에서 호출. 설정을 저장하면 별도 프로세스(워커)가 0.25초 안에 읽어서 적용한다.
+    하나라도 켜져 있으면 워커를 띄운다. 모두 꺼지면 워커는 후크를 풀고 대기만 하며,
+    화면 프로그램이 종료되면 워커도 스스로 종료한다."""
     with _cfg_lock:
         for k in _cfg:
             _cfg[k] = bool(cfg.get(k, _cfg[k]))
@@ -226,11 +281,16 @@ def apply(cfg):
     _save(snapshot)
     if not _IS_WIN:
         return False
-    if not _started:
-        _started = True
-        _thread = threading.Thread(target=_run, daemon=True)
-        _thread.start()
+    if any(snapshot.values()):
+        return _ensure_worker()
     return True
+
+
+def worker_main(parent_pid):
+    """`OTAlarm.exe --keylock-worker <pid>` 로 실행되는 진입점."""
+    if not _IS_WIN:
+        return
+    _worker_loop(parent_pid)
 
 
 def load_and_apply():

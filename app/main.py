@@ -83,23 +83,18 @@ def _start_single_listener(show):
 
 
 # ---------------------------------------------------------------- 창 모양
-_HWND = 0          # 창 핸들(최소화에 사용)
-_WNDPROC = None    # 창 메시지 가로채기 콜백(가비지 수거 방지용으로 붙잡아 둠)
+_HWND = 0   # 창 핸들(최소화에 사용)
 
 
 def style_window(window):
-    """제목줄을 직접 그리는(frameless) 창을 윈도우의 '보통 창'처럼 보이게 한다.
-
-    테두리 없는 창은 윈도우가 최소화/복원 애니메이션과 그림자를 생략한다.
-    그래서 제목줄 스타일(WS_CAPTION)을 다시 붙이고, 그 제목줄 영역의 크기를 0 으로
-    계산하게(WM_NCCALCSIZE → 0) 해서 화면에는 안 보이게 한다.
-    → 최소화 애니메이션·작업표시줄 클릭 최소화·창 그림자가 돌아온다(제목줄은 그대로 없음)."""
-    global _HWND, _WNDPROC
+    """제목줄을 직접 그리는(frameless) 창: Windows 11 둥근 모서리 + 옅은 테두리,
+    작업표시줄 클릭으로 최소화/복원되도록 최소화 가능 스타일만 붙인다.
+    (창 메시지를 파이썬으로 가로채는 방식은 화면 멈춤을 부를 수 있어 쓰지 않는다)"""
+    global _HWND
     if not sys.platform.startswith("win"):
         return
     try:
         import ctypes
-        from ctypes import wintypes
         u = ctypes.windll.user32
         hwnd = 0
         try:
@@ -109,45 +104,10 @@ def style_window(window):
         if not hwnd:
             return
         _HWND = hwnd
-
-        # 1) 제목줄 영역을 0 으로 계산하게 창 메시지를 가로챔(한 번만)
-        if _WNDPROC is None:
-            LRESULT = ctypes.c_ssize_t
-            WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-            set_long = getattr(u, "SetWindowLongPtrW", None) or u.SetWindowLongW
-            set_long.restype = ctypes.c_void_p
-            set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
-            u.CallWindowProcW.restype = LRESULT
-            u.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-            old = [None]
-
-            def proc(h, msg, wp, lp):
-                try:
-                    if msg == 0x0083 and wp:      # WM_NCCALCSIZE: 창 전체를 화면 영역으로
-                        return 0
-                    return u.CallWindowProcW(old[0], h, msg, wp, lp)
-                except Exception:
-                    return 0
-
-            cb = WNDPROC(proc)
-            old[0] = set_long(hwnd, -4, ctypes.cast(cb, ctypes.c_void_p))   # GWLP_WNDPROC
-            if old[0]:
-                _WNDPROC = cb
-
         h = ctypes.c_void_p(hwnd)
-        if _WNDPROC is not None:
-            # 2) 제목줄·최소화 스타일 붙이고 다시 계산
-            GWL_STYLE = -16
-            WS_CAPTION, WS_SYSMENU, WS_MINIMIZEBOX = 0x00C00000, 0x00080000, 0x00020000
-            st = u.GetWindowLongW(h, GWL_STYLE)
-            u.SetWindowLongW(h, GWL_STYLE, st | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)
-            # SWP_NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
-            u.SetWindowPos(h, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
 
-            # 3) 그림자: 창 틀을 화면 안쪽으로 1px 확장
-            class MARGINS(ctypes.Structure):
-                _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
-            ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(h, ctypes.byref(MARGINS(0, 0, 0, 1)))
+        GWL_STYLE, WS_SYSMENU, WS_MINIMIZEBOX = -16, 0x00080000, 0x00020000
+        u.SetWindowLongW(h, GWL_STYLE, u.GetWindowLongW(h, GWL_STYLE) | WS_SYSMENU | WS_MINIMIZEBOX)
 
         def dwm(attr, value):
             v = ctypes.c_uint(value)
@@ -444,6 +404,18 @@ def selftest(out_path):
     check("ui files", lambda: [f for f in ("index.html", "style.css", "app.js", "hero-doc.png")
                                if (ROOT / "ui" / f).exists()])
     check("keylock", lambda: keylock.is_active() in (True, False))
+
+    def _worker_exits():
+        # 키 비활성화 워커 진입 경로 확인: 없는 부모 pid 로 띄우면 곧바로 정상 종료해야 함
+        if not sys.platform.startswith("win"):
+            return True
+        import subprocess
+        cmd = keylock._worker_cmd()[:-1] + ["4294967"]
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        r = subprocess.run(cmd, timeout=60, env=env, creationflags=0x08000000)
+        assert r.returncode == 0, r.returncode
+        return "exited"
+    check("keylock-worker", _worker_exits)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
@@ -451,6 +423,14 @@ def selftest(out_path):
 
 
 def main():
+    # 키 비활성화 전용 백그라운드 프로세스(화면 없음) — 화면 프로세스가 띄움
+    if "--keylock-worker" in sys.argv:
+        i = sys.argv.index("--keylock-worker")
+        ppid = sys.argv[i + 1] if len(sys.argv) > i + 1 else "0"
+        if auth.is_activated():          # 비밀번호 인증된 PC 에서만
+            keylock.worker_main(int(ppid) if ppid.isdigit() else 0)
+        return
+
     if "--selftest" in sys.argv:
         i = sys.argv.index("--selftest")
         out = sys.argv[i + 1] if len(sys.argv) > i + 1 else "selftest.txt"

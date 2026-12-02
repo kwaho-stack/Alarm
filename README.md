@@ -57,7 +57,7 @@ py -m PyInstaller --noconfirm otalarm.spec     # → dist\OTAlarm.exe
 app/
 ├── main.py         # 창·트레이·자동시작·단일 인스턴스·JS API
 ├── scheduler.py    # 평일/휴일 판단 + 알람 시각 계산 + 백그라운드 스레드
-├── keylock.py      # 특수키 잠금(for-officer 동일)
+├── keylock.py      # 특수키 잠금(for-officer 동일 기능, 화면과 분리된 별도 프로세스에서 동작)
 ├── icon.py         # 알람시계 아이콘(트레이 + exe)
 └── ui/             # index.html · style.css · app.js · logo-mark.svg
 tests/test_scheduler.py
