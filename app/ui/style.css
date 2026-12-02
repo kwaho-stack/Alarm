@@ -44,7 +44,7 @@ body {
 button { font-family: inherit; cursor: pointer; }
 
 /* ===== 레이아웃 ===== */
-.app { display: flex; height: 100vh; overflow: hidden; padding-top: 32px; }
+.app { display: flex; height: 100vh; overflow: hidden; padding-top: 44px; }   /* 맨 윗줄 32 + 여백 12 */
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 .titlebar {

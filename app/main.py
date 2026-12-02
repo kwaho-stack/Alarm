@@ -83,38 +83,78 @@ def _start_single_listener(show):
 
 
 # ---------------------------------------------------------------- 창 모양
-_HWND = 0   # 창 핸들(최소화에 사용)
+_HWND = 0          # 창 핸들(최소화에 사용)
+_WNDPROC = None    # 창 메시지 가로채기 콜백(가비지 수거 방지용으로 붙잡아 둠)
 
 
 def style_window(window):
-    """윈도우 제목줄 없이(frameless) 쓰므로 Windows 11 에서 모서리를 둥글게 + 옅은 테두리.
-    또 테두리 없는 창은 최소화 애니메이션·작업표시줄 클릭 최소화가 빠지므로
-    최소화 가능 스타일(WS_MINIMIZEBOX | WS_SYSMENU)을 붙여 되살린다."""
-    global _HWND
+    """제목줄을 직접 그리는(frameless) 창을 윈도우의 '보통 창'처럼 보이게 한다.
+
+    테두리 없는 창은 윈도우가 최소화/복원 애니메이션과 그림자를 생략한다.
+    그래서 제목줄 스타일(WS_CAPTION)을 다시 붙이고, 그 제목줄 영역의 크기를 0 으로
+    계산하게(WM_NCCALCSIZE → 0) 해서 화면에는 안 보이게 한다.
+    → 최소화 애니메이션·작업표시줄 클릭 최소화·창 그림자가 돌아온다(제목줄은 그대로 없음)."""
+    global _HWND, _WNDPROC
     if not sys.platform.startswith("win"):
         return
     try:
         import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
         hwnd = 0
         try:
             hwnd = int(window.native.Handle.ToInt64())
         except Exception:
-            hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE) or 0
+            hwnd = u.FindWindowW(None, APP_TITLE) or 0
         if not hwnd:
             return
         _HWND = hwnd
-        h = ctypes.c_void_p(hwnd)
 
-        u = ctypes.windll.user32
-        GWL_STYLE, WS_MINIMIZEBOX, WS_SYSMENU = -16, 0x00020000, 0x00080000
-        u.SetWindowLongW(h, GWL_STYLE, u.GetWindowLongW(h, GWL_STYLE) | WS_MINIMIZEBOX | WS_SYSMENU)
+        # 1) 제목줄 영역을 0 으로 계산하게 창 메시지를 가로챔(한 번만)
+        if _WNDPROC is None:
+            LRESULT = ctypes.c_ssize_t
+            WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+            set_long = getattr(u, "SetWindowLongPtrW", None) or u.SetWindowLongW
+            set_long.restype = ctypes.c_void_p
+            set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+            u.CallWindowProcW.restype = LRESULT
+            u.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            old = [None]
+
+            def proc(h, msg, wp, lp):
+                try:
+                    if msg == 0x0083 and wp:      # WM_NCCALCSIZE: 창 전체를 화면 영역으로
+                        return 0
+                    return u.CallWindowProcW(old[0], h, msg, wp, lp)
+                except Exception:
+                    return 0
+
+            cb = WNDPROC(proc)
+            old[0] = set_long(hwnd, -4, ctypes.cast(cb, ctypes.c_void_p))   # GWLP_WNDPROC
+            if old[0]:
+                _WNDPROC = cb
+
+        h = ctypes.c_void_p(hwnd)
+        if _WNDPROC is not None:
+            # 2) 제목줄·최소화 스타일 붙이고 다시 계산
+            GWL_STYLE = -16
+            WS_CAPTION, WS_SYSMENU, WS_MINIMIZEBOX = 0x00C00000, 0x00080000, 0x00020000
+            st = u.GetWindowLongW(h, GWL_STYLE)
+            u.SetWindowLongW(h, GWL_STYLE, st | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)
+            # SWP_NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
+            u.SetWindowPos(h, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
+
+            # 3) 그림자: 창 틀을 화면 안쪽으로 1px 확장
+            class MARGINS(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+            ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(h, ctypes.byref(MARGINS(0, 0, 0, 1)))
 
         def dwm(attr, value):
             v = ctypes.c_uint(value)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, attr, ctypes.byref(v), ctypes.sizeof(v))
 
-        dwm(33, 2)            # DWMWA_WINDOW_CORNER_PREFERENCE: DWMWCP_ROUND
-        dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리
+        dwm(33, 2)            # DWMWA_WINDOW_CORNER_PREFERENCE: 둥근 모서리(Windows 11)
+        dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리(Windows 11)
     except Exception:
         pass
 
