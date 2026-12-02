@@ -46,16 +46,10 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 레이아웃 ===== */
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
-/* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)에서 38px, 첫 박스~마지막 박스 높이, 양끝은 흐리게 + 작은 동그라미 ----- */
+/* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)에서 38px, 첫 박스~마지막 박스 높이, 양끝은 흐리게 ----- */
 .app::before {
   content: ""; position: fixed; left: 204px; top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(23, 23, 23, 0) 0%, rgba(23, 23, 23, 0.10) 18%, rgba(23, 23, 23, 0.10) 82%, rgba(23, 23, 23, 0) 100%);
-}
-.app::after {
-  content: ""; position: fixed; left: 202px; top: 57.5px; bottom: 57.5px; width: 5px; z-index: 1; pointer-events: none;
-  background:
-    radial-gradient(circle, rgba(23, 23, 23, 0.22) 2.2px, rgba(23, 23, 23, 0) 2.7px) top center / 5px 5px no-repeat,
-    radial-gradient(circle, rgba(23, 23, 23, 0.22) 2.2px, rgba(23, 23, 23, 0) 2.7px) bottom center / 5px 5px no-repeat;
 }
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
