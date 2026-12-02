@@ -34,7 +34,7 @@ from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
 APP_TITLE = "인사랑 스케줄러"
-WIN_W, WIN_H = 1076, 700   # 제목줄 직접 그림(frameless). 세로: 마지막 박스 아래 여백 40px
+WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
