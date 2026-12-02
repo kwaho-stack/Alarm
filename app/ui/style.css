@@ -46,6 +46,12 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 레이아웃 ===== */
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
+/* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)~박스 시작(316)의 가운데, 첫 박스~마지막 박스 높이, 양끝은 흐리게 ----- */
+.app::before {
+  content: ""; position: fixed; left: 241px; top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(23, 23, 23, 0) 0%, rgba(23, 23, 23, 0.09) 18%, rgba(23, 23, 23, 0.09) 82%, rgba(23, 23, 23, 0) 100%);
+}
+
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
