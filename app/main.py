@@ -119,6 +119,19 @@ def style_window(window):
         pass
 
 
+def fix_window_size(window):
+    """창을 정확히 WIN_W×WIN_H 로 맞춘다(화면에 보이기 직전, UI 스레드에서 호출).
+    pywebview 는 크기를 정한 뒤 테두리 없는 창으로 바꾸는데, 이때 WinForms 가 안쪽 크기를
+    유지하느라 창이 윈도우 틀 두께만큼(약 16×40) 작아진다 → 여기서 다시 맞춘다."""
+    try:
+        from System.Drawing import Size  # pythonnet
+        form = window.native
+        scale = float(getattr(form, "_scale", 1.0) or 1.0)
+        form.Size = Size(int(round(WIN_W * scale)), int(round(WIN_H * scale)))
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- 자동 실행
 def register_autostart():
     """로그인 시 트레이로 자동 실행(HKCU Run). 빌드된 exe 에서만."""
@@ -463,6 +476,7 @@ def main():
     )
     app.window = window
     window.events.closing += app.on_closing
+    window.events.before_show += lambda: fix_window_size(window)
     window.events.loaded += lambda: style_window(window)
 
     if app.activated:
