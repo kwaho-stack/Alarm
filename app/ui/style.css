@@ -52,8 +52,13 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
-  flex: 1; align-self: stretch; display: flex; align-items: center;
+  flex: 0 0 316px; align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
+}
+/* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(176 + 140 = 316px) */
+.titlebar__page {
+  flex: 1; align-self: stretch; display: flex; align-items: center;
+  font-size: 12px; font-weight: 500; color: var(--ink-soft); cursor: default;
 }
 .titlebar__btn {
   width: 46px; height: 32px; border: 0; padding: 0; background: transparent; color: #171717;
@@ -104,18 +109,10 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ----- 메인 ----- */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
-.topbar {
-  position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center;
-  height: 60px; flex: none; padding: 0 140px;   /* 본문 카드와 시작점 맞춤 */
-  /* 흰 제목줄과 이어지도록 같은 흰색(회색 띠가 있으면 위쪽이 층져 보임) */
-  background: #ffffff;
-}
-.topbar__title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 좌우 여백 150px = 왼쪽(사이드바 메뉴 끝 ~ 카드) 간격 10+140px */
-.home { padding: 32px 150px 32px 140px; }
+.home { padding: 20px 150px 32px 140px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -215,7 +212,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 28px 150px 48px 140px; }
+.keylock-panel { padding: 20px 150px 48px 140px; }
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
