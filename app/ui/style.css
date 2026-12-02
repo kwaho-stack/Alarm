@@ -58,10 +58,10 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
-  flex: 0 0 316px; align-self: stretch; display: flex; align-items: center;
+  flex: 0 0 335.5px; align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
 }
-/* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(176 + 140 = 316px) */
+/* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(335.5px) */
 .titlebar__page {
   flex: 1; align-self: stretch; display: flex; align-items: center;
   font-size: 12px; font-weight: 500; color: var(--ink-soft); cursor: default;
@@ -119,8 +119,8 @@ button { font-family: inherit; cursor: pointer; }
 .main::-webkit-scrollbar { display: none; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
-/* 좌우 여백 150px = 왼쪽(사이드바 메뉴 끝 ~ 카드) 간격 10+140px */
-.home { padding: 20px 150px 0 140px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
+/* 세로줄(205px) ~ 박스 = 박스 ~ 창 오른쪽 끝 = 130.5px (박스 폭 610 유지) */
+.home { padding: 20px 130.5px 0 159.5px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -221,7 +221,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 13.5px 150px 0 140px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
+.keylock-panel { padding: 13.5px 130.5px 0 159.5px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
