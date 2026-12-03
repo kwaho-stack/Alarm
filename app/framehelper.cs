@@ -9,6 +9,7 @@
 //  - 최소 크기 제한(WM_GETMINMAXINFO), 최대화·Win+방향키 창 붙이기, 최소화 애니메이션
 //  - BeginDrag(): HTML 맨 윗줄을 끌면 윈도우 기본 '창 끌기'로 이동(화면 끝 붙이기 포함)
 //  - ToggleMaximize(): 최대화 버튼·맨 윗줄 더블클릭 → 최대화 ↔ 원래 크기
+//  - 최소화·최대화 후 원래 크기로 돌아올 때 크기 유지(아래 KeepSizeOnRestore 설명)
 //
 // C# 5(.NET Framework 4 기본 csc)로 컴파일되도록 최신 문법은 쓰지 않는다.
 
@@ -21,6 +22,7 @@ namespace OTAlarmNative
 {
     public class FrameHelper : NativeWindow
     {
+        const int WM_WINDOWPOSCHANGING = 0x0046, WM_WINDOWPOSCHANGED = 0x0047;
         const int WM_NCCALCSIZE = 0x0083, WM_GETMINMAXINFO = 0x0024, WM_STYLECHANGING = 0x007C;
         const int WM_NCLBUTTONDOWN = 0x00A1, HTCAPTION = 2, GWL_STYLE = -16;
         const int WM_SYSCOMMAND = 0x0112, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
@@ -35,6 +37,7 @@ namespace OTAlarmNative
         [StructLayout(LayoutKind.Sequential)] public struct STYLESTRUCT { public int oldStyle, newStyle; }
 
         [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -49,6 +52,14 @@ namespace OTAlarmNative
 
         readonly Form form;
         readonly int minW, minH;   // 최소 '보이는 창' 크기(논리 px, 100% 배율 기준)
+
+        // 최소화(또는 최대화)했다가 원래 크기로 돌아올 때 WinForms 가 '최소화 전 안쪽 크기'로 창 크기를
+        // 다시 맞추는데, 틀 없는 창(FormBorderStyle.None) 기준으로 계산해 우리가 남겨 둔 좌·우·아래
+        // 크기 조절 틀만큼(100% 배율에서 가로 16px·세로 8px) 매번 창이 줄어든다.
+        // 윈도우가 이미 정확한 크기로 되돌려 놓았으므로, 그 직후 WinForms 의 크기 변경은 막는다.
+        public bool KeepSizeOnRestore = true;
+        bool wasMinOrMax;   // 직전 상태가 최소화/최대화였는지
+        bool keepSize;      // 원래 크기로 돌아온 직후 WinForms 처리 중
 
         public FrameHelper(Form f, int minWidth, int minHeight)
         {
@@ -145,6 +156,25 @@ namespace OTAlarmNative
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_WINDOWPOSCHANGED)
+            {
+                bool normal = !IsIconic(Handle) && !IsZoomed(Handle);
+                bool restored = normal && wasMinOrMax;
+                wasMinOrMax = !normal;
+                if (restored && KeepSizeOnRestore)
+                {
+                    keepSize = true;
+                    try { base.WndProc(ref m); }
+                    finally { keepSize = false; }
+                    return;
+                }
+            }
+            if (m.Msg == WM_WINDOWPOSCHANGING && keepSize)
+            {
+                // WINDOWPOS { hwnd, hwndInsertAfter, x, y, cx, cy, flags } — 크기는 그대로, 위치 변경만 허용
+                int off = IntPtr.Size * 2 + 16;
+                Marshal.WriteInt32(m.LParam, off, Marshal.ReadInt32(m.LParam, off) | (int)SWP_NOSIZE);
+            }
             if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
             {
                 // 기본 계산(좌·우·아래 틀 유지) 후 위쪽 제목줄만 없앰. 최대화 땐 화면 밖으로 나간 틀만큼 내림.

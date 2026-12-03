@@ -654,6 +654,7 @@ def selftest(out_path):
             h = FrameHelper(f, MIN_W, MIN_H)
             hwnd = ctypes.c_void_p(int(f.Handle.ToInt64()))
             u = ctypes.windll.user32
+            u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 
             def client(w, hh):
                 h.SetClientSize(w, hh, False)
@@ -673,7 +674,38 @@ def selftest(out_path):
             small = client(800, 600)          # 최소 크기 아래로는 안 줄어야 함
             want = (round(MIN_W * dpi / 96), round(MIN_H * dpi / 96))
             assert small == want, (small, want)
-            return f"client 1000x720, frame {h.Frame()}px, min clamp {small} @dpi {dpi}"
+
+            # 최소화·최대화 후 원래 크기로 돌아와도 크기가 그대로인지(예전: 할 때마다 틀만큼 줄어듦)
+            from System.Windows.Forms import Application
+
+            def now():
+                cr = wintypes.RECT()
+                u.GetClientRect(hwnd, ctypes.byref(cr))
+                return (cr.right, cr.bottom)
+
+            def cycles(keep, cmd):
+                h.KeepSizeOnRestore = keep
+                h.SetClientSize(990, 740, False)
+                Application.DoEvents()
+                out = [now()]
+                for _ in range(3):
+                    u.SendMessageW(hwnd, 0x0112, cmd, 0)       # SC_MINIMIZE / SC_MAXIMIZE
+                    Application.DoEvents()
+                    u.SendMessageW(hwnd, 0x0112, 0xF120, 0)    # SC_RESTORE
+                    Application.DoEvents()
+                    out.append(now())
+                return out
+
+            f.Show()
+            Application.DoEvents()
+            old = cycles(False, 0xF020)                      # 고치기 전 동작(기록용)
+            mn = cycles(True, 0xF020)
+            mx = cycles(True, 0xF030)
+            f.Hide()
+            assert len(set(mn)) == 1, ("minimize", mn)
+            assert len(set(mx)) == 1, ("maximize", mx)
+            return (f"client 1000x720, frame {h.Frame()}px, min clamp {small} @dpi {dpi}; "
+                    f"restore keeps {mn[0]} (without fix: {old})")
         finally:
             f.Dispose()
     check("frame-helper", _frame_helper)
