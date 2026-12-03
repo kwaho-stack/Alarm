@@ -5,8 +5,10 @@
 //
 //  - 윈도우 제목줄은 없앰(WM_NCCALCSIZE 에서 위쪽 틀 0) — 맨 윗줄은 HTML 이 그림
 //  - 좌·우·아래에는 보이지 않는 크기 조절 틀을 남김 → 가장자리를 끌어 크기 조절
+//    위쪽·위 모서리는 HTML 손잡이(.rz) → BeginResize() 로 같은 기본 크기 조절
 //  - 최소 크기 제한(WM_GETMINMAXINFO), 최대화·Win+방향키 창 붙이기, 최소화 애니메이션
-//  - BeginDrag(): HTML 맨 윗줄을 누르면 윈도우 기본 '창 끌기'로 이동(화면 끝 붙이기 포함)
+//  - BeginDrag(): HTML 맨 윗줄을 누르면 윈도우 기본 '창 끌기'로 이동(화면 끝 붙이기 포함),
+//    두 번 누르면(더블클릭) 최대화 ↔ 원래 크기
 //
 // C# 5(.NET Framework 4 기본 csc)로 컴파일되도록 최신 문법은 쓰지 않는다.
 
@@ -21,6 +23,7 @@ namespace OTAlarmNative
     {
         const int WM_NCCALCSIZE = 0x0083, WM_GETMINMAXINFO = 0x0024, WM_STYLECHANGING = 0x007C;
         const int WM_NCLBUTTONDOWN = 0x00A1, HTCAPTION = 2, GWL_STYLE = -16;
+        const int WM_SYSCOMMAND = 0x0112, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
         const int WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_SYSMENU = 0x00080000;
         const int WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
         const int WANT = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
@@ -102,16 +105,58 @@ namespace OTAlarmNative
             SetWindowPos(Handle, IntPtr.Zero, x, y, w + fw, h + fh, SWP_NOZORDER | SWP_NOACTIVATE);
         }
 
-        // HTML 맨 윗줄을 눌렀을 때: 윈도우 기본 창 끌기 시작(마우스를 이미 뗐으면 무시)
+        int lastDownTick;
+        Point lastDownPos;
+
+        // HTML 맨 윗줄을 눌렀을 때: 윈도우 기본 창 끌기 시작(마우스를 이미 뗐으면 무시).
+        // 윈도우 더블클릭 간격·범위 안에서 두 번 누르면 최대화 ↔ 원래 크기(보통 제목줄과 같음).
         public void BeginDrag()
         {
+            Point down = Cursor.Position;
+            int tick = Environment.TickCount;
+            Size dz = SystemInformation.DoubleClickSize;
+            bool dbl = lastDownTick != 0
+                && unchecked(tick - lastDownTick) <= SystemInformation.DoubleClickTime
+                && Math.Abs(down.X - lastDownPos.X) <= dz.Width
+                && Math.Abs(down.Y - lastDownPos.Y) <= dz.Height;
+            lastDownTick = dbl ? 0 : tick;
+            lastDownPos = down;
             form.BeginInvoke((MethodInvoker)delegate
             {
+                if (dbl)
+                {
+                    SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)(IsZoomed(Handle) ? SC_RESTORE : SC_MAXIMIZE), IntPtr.Zero);
+                    return;
+                }
                 if ((Control.MouseButtons & MouseButtons.Left) == 0) return;
                 Point p = Cursor.Position;
                 int lp = ((p.Y & 0xFFFF) << 16) | (p.X & 0xFFFF);
                 ReleaseCapture();
                 SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, (IntPtr)lp);
+            });
+        }
+
+        // 가운데 버튼: 최대화 ↔ 원래 크기(윈도우 기본 명령이라 애니메이션 포함)
+        public void ToggleMaximize()
+        {
+            form.BeginInvoke((MethodInvoker)delegate
+            {
+                SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)(IsZoomed(Handle) ? SC_RESTORE : SC_MAXIMIZE), IntPtr.Zero);
+            });
+        }
+
+        // HTML 위쪽 가장자리·위 모서리를 눌렀을 때: 윈도우 기본 크기 조절 시작
+        // edge: "top" | "topleft" | "topright"
+        public void BeginResize(string edge)
+        {
+            int ht = edge == "topleft" ? 13 : edge == "topright" ? 14 : 12;   // HTTOPLEFT / HTTOPRIGHT / HTTOP
+            form.BeginInvoke((MethodInvoker)delegate
+            {
+                if ((Control.MouseButtons & MouseButtons.Left) == 0 || IsZoomed(Handle)) return;
+                Point p = Cursor.Position;
+                int lp = ((p.Y & 0xFFFF) << 16) | (p.X & 0xFFFF);
+                ReleaseCapture();
+                SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)ht, (IntPtr)lp);
             });
         }
 

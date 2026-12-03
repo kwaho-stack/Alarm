@@ -76,6 +76,16 @@ button { font-family: inherit; cursor: pointer; }
 .titlebar__btn svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
 .titlebar__btn:hover { background: rgba(0, 0, 0, 0.06); }
 .titlebar__btn--close:hover { background: #e81123; color: #ffffff; }
+/* 위쪽 가장자리(5px)·위 모서리(10px) 크기 조절 손잡이 — 투명, 최대화 중에는 숨김 */
+.rz { position: fixed; top: 0; z-index: 300; }
+.rz--top { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.rz--tl { left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.rz--tr { right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.is-maximized .rz { display: none; }
+/* 가운데 버튼: 평소 최대화(□), 최대화 중 복구(겹친 네모) */
+.titlebar__btn .ico-restore { display: none; }
+.is-maximized .titlebar__btn .ico-max { display: none; }
+.is-maximized .titlebar__btn .ico-restore { display: block; }
 
 /* ----- 사이드바 ----- */
 .sidebar {

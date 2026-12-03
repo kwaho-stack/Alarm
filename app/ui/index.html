@@ -14,10 +14,18 @@
     <button class="titlebar__btn" id="tb-min" type="button" aria-label="최소화">
       <svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg>
     </button>
+    <button class="titlebar__btn" id="tb-max" type="button" aria-label="최대화" title="최대화">
+      <svg class="ico-max" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" /></svg>
+      <svg class="ico-restore" viewBox="0 0 10 10"><rect x="0.5" y="2.5" width="7" height="7" /><path d="M2.5 2.5V0.5h7v7h-2" /></svg>
+    </button>
     <button class="titlebar__btn titlebar__btn--close" id="tb-close" type="button" aria-label="닫기(트레이로)">
       <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg>
     </button>
   </header>
+  <!-- 위쪽 가장자리·위 모서리 크기 조절(왼쪽·오른쪽·아래는 윈도우 기본 틀이 처리) -->
+  <div class="rz rz--top" data-edge="top" aria-hidden="true"></div>
+  <div class="rz rz--tl" data-edge="topleft" aria-hidden="true"></div>
+  <div class="rz rz--tr" data-edge="topright" aria-hidden="true"></div>
 
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">

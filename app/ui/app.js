@@ -129,6 +129,23 @@
       e.preventDefault();
       try { api().drag(); } catch (x) { /* 무시 */ }
     });
+    // 위쪽 가장자리·위 모서리: 윈도우 기본 크기 조절 시작
+    $$(".rz").forEach((el) => el.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || preview) return;
+      e.preventDefault();
+      try { api().resize_edge(el.dataset.edge); } catch (x) { /* 무시 */ }
+    }));
+    // 최대화 중에는 위쪽 손잡이 숨김(맨 위·오른쪽 끝을 누르면 닫기 버튼이 눌리도록)
+    const syncMax = () => {
+      const max = window.innerWidth >= screen.availWidth - 1 && window.innerHeight >= screen.availHeight - 1;
+      document.body.classList.toggle("is-maximized", max);
+      const b = $("#tb-max");
+      b.title = max ? "이전 크기로 복원" : "최대화";
+      b.setAttribute("aria-label", b.title);
+    };
+    $("#tb-max").addEventListener("click", () => { if (!preview) { try { api().toggle_maximize(); } catch (x) { /* 무시 */ } } });
+    window.addEventListener("resize", syncMax);
+    syncMax();
 
     $("#alarm-on").addEventListener("change", async (e) => {
       const on = e.target.checked;
@@ -209,6 +226,8 @@
       try { kl = JSON.parse(localStorage.getItem("otalarm.keylock") || "{}"); } catch (e) { kl = {}; }
       render(previewStatus());
     } else {
+      // 창 도우미가 없으면(크기 고정 창) 최대화 버튼 숨김
+      try { if (!(await api().can_maximize())) $("#tb-max").hidden = true; } catch (x) { /* 무시 */ }
       try {
         let st = await api().get_state();
         if (st && st.locked) {

@@ -163,8 +163,11 @@ def style_window(window):
             v = ctypes.c_uint(value)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, attr, ctypes.byref(v), ctypes.sizeof(v))
 
-        dwm(33, 2)            # DWMWA_WINDOW_CORNER_PREFERENCE: 둥근 모서리(Windows 11)
-        dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리(Windows 11)
+        if _FRAME is None:
+            # 도우미가 없을 때(틀 없는 창)만 직접 지정. 도우미가 있으면 보통 창 틀이 남아 있어서
+            # Windows 표준대로 둥근 모서리·그림자, 활성 창은 강조색 테두리/비활성은 회색이 자동 적용됨
+            dwm(33, 2)            # DWMWA_WINDOW_CORNER_PREFERENCE: 둥근 모서리(Windows 11)
+            dwm(34, 0x00E3E3E3)   # DWMWA_BORDER_COLOR: 옅은 회색 테두리(Windows 11)
     except Exception:
         pass
 
@@ -413,6 +416,19 @@ class JsApi:
 
     def drag(self):
         _safe(begin_drag)
+        return True
+
+    def can_maximize(self):
+        return _FRAME is not None
+
+    def toggle_maximize(self):
+        if _FRAME is not None:
+            _safe(_FRAME.ToggleMaximize)
+        return True
+
+    def resize_edge(self, edge):
+        if _FRAME is not None and edge in ("top", "topleft", "topright"):
+            _safe(lambda: _FRAME.BeginResize(edge))
         return True
 
     def close_window(self):
