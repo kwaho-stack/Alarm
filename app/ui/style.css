@@ -2,8 +2,19 @@
    초과근무 알리미 — for-officer(폼이) 디자인 그대로
    토큰·사이드바·히어로·토글·키 비활성화 스타일을 for-officer 에서 옮겨 왔다.
    ============================================================ */
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable.css");
-@import url("https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css");
+/* 글꼴은 프로그램 안에 넣어 둠(fonts/) — 인터넷(CDN)에서 받지 않는다.
+   예전엔 새 글자가 화면에 처음 나올 때마다(예: 키 비활성화 탭) 인터넷에서 글꼴 조각을 받아
+   기관망에서 느리거나 막히면 화면이 멈춘 것처럼 보일 수 있었다. */
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 45 920; font-style: normal; font-display: block;
+  src: url("fonts/PretendardVariable.woff2") format("woff2-variations"), url("fonts/PretendardVariable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Wanted Sans Variable";
+  font-weight: 400 1000; font-style: normal; font-display: block;
+  src: url("fonts/WantedSansVariable.woff2") format("woff2-variations"), url("fonts/WantedSansVariable.woff2") format("woff2");
+}
 
 :root {
   --bg: #ffffff;

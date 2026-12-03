@@ -173,6 +173,103 @@ def style_window(window):
         pass
 
 
+def drop_resource_hooks(window):
+    """pywebview 는 화면이 파일·글꼴·그림을 하나 받을 때마다(요청·응답 둘 다) UI 스레드에서
+    파이썬 함수를 부른다(우리는 안 쓰는 기능). UI 스레드가 파이썬을 덜 거치도록 떼어 낸다."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        from System import Action  # pythonnet
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
+        form = window.native
+        b = form.browser
+
+        def run():
+            core = b.webview.CoreWebView2
+            if core is None:
+                return
+            _safe(lambda: core.RemoveWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All))
+            for name, fn in (("WebResourceRequested", b.on_web_resource_request),
+                             ("WebResourceResponseReceived", b.on_web_resource_response)):
+                try:
+                    ev = getattr(core, name)
+                    ev -= fn
+                except Exception:
+                    pass
+
+        form.Invoke(Action(run))
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- 멈춤 기록
+def _hang_log_path():
+    return os.path.join(scheduler.data_dir(), "hang.log")
+
+
+def _dump_threads(title):
+    """지금 파이썬 스레드들이 각각 어디서 무엇을 하고 있는지 기록."""
+    import traceback
+    names = {t.ident: t.name for t in threading.enumerate()}
+    lines = [f"===== {_dt.datetime.now():%Y-%m-%d %H:%M:%S} {title}"]
+    for ident, frame in sys._current_frames().items():
+        if ident == threading.get_ident():
+            continue
+        lines.append(f"--- 스레드 {names.get(ident, '(.NET/이름 없음)')} [{ident}]")
+        lines.extend(x.rstrip("\n") for x in traceback.format_stack(frame)[-12:])
+    return "\n".join(lines) + "\n"
+
+
+def _hang_write(text):
+    p = _hang_log_path()
+    try:
+        if os.path.exists(p) and os.path.getsize(p) > 512 * 1024:   # 너무 커지면 새로 시작
+            os.replace(p, p + ".1")
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(text)
+    except Exception:
+        pass
+
+
+def start_hang_watch():
+    """창이 2초 넘게 응답하지 않으면 그 순간 프로그램 상태를 %LOCALAPPDATA%\\OTAlarm\\hang.log 에 남긴다.
+    ('응답 없음' 원인 확인용 — 창이 응답할 때는 1초에 한 번 확인만 하고 아무것도 하지 않음)"""
+    if not sys.platform.startswith("win"):
+        return
+
+    def _loop():
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+        u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+                                          wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
+        res = ctypes.c_size_t()
+        hung_since = None
+        dumps = 0
+        while True:
+            time.sleep(1.0)
+            if not _HWND:
+                continue
+            t0 = time.monotonic()
+            ok = u.SendMessageTimeoutW(_HWND, 0, 0, 0, 0x0002, 2000, ctypes.byref(res))   # WM_NULL, SMTO_ABORTIFHUNG
+            if ok:
+                if hung_since is not None:
+                    _hang_write(f"----- 다시 응답함: 약 {time.monotonic() - hung_since:.1f}초 멈춤\n\n")
+                    hung_since = None
+                continue
+            if not u.IsWindow(_HWND):
+                continue
+            if hung_since is None:
+                hung_since = t0
+                dumps = 0
+            if dumps < 3:      # 한 번 멈출 때 최대 3번(2초·4초·6초 무렵) 기록
+                dumps += 1
+                _hang_write(_dump_threads(f"창이 응답하지 않음 ({time.monotonic() - hung_since:.0f}초째)"))
+
+    threading.Thread(target=_loop, name="hang-watch", daemon=True).start()
+
+
 def fix_window_size(window):
     """창을 정확히 WIN_W×WIN_H 로 맞춘다(화면에 보이기 직전, UI 스레드에서 호출).
     pywebview 는 크기를 정한 뒤 테두리 없는 창으로 바꾸는데, 이때 WinForms 가 안쪽 크기를
@@ -509,6 +606,24 @@ def selftest(out_path):
     check("holiday table", _holiday)
     check("ui files", lambda: [f for f in ("index.html", "style.css", "app.js", "hero-doc.png")
                                if (ROOT / "ui" / f).exists()])
+    def _fonts():
+        css = (ROOT / "ui" / "style.css").read_text(encoding="utf-8")
+        assert "://" not in css, "style.css 가 인터넷에서 무언가를 받음"
+        sizes = {f: (ROOT / "ui" / "fonts" / f).stat().st_size
+                 for f in ("PretendardVariable.woff2", "WantedSansVariable.woff2")}
+        return sizes
+    check("fonts (local)", _fonts)
+
+    def _resource_hooks():
+        # pywebview 가 올라가도 떼어 낼 함수 이름이 그대로인지(바뀌면 drop_resource_hooks 가 조용히 무력화됨)
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from webview.platforms import edgechromium
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext  # noqa: F401
+        for n in ("on_web_resource_request", "on_web_resource_response"):
+            assert hasattr(edgechromium.EdgeChrome, n), n
+        return "ok"
+    check("resource-hooks", _resource_hooks)
     check("keylock", lambda: keylock.is_active() in (True, False))
 
     def _worker_exits():
@@ -630,10 +745,12 @@ def main():
     window.events.closing += app.on_closing
     window.events.before_show += lambda: attach_frame(window) or fix_window_size(window)
     window.events.loaded += lambda: style_window(window)
+    window.events.loaded += lambda: drop_resource_hooks(window)
 
     if app.activated:
         app.start_services()
     _start_single_listener(app.show)
+    start_hang_watch()
     webview.start(private_mode=False)
 
 
