@@ -5,3 +5,4 @@ dist/
 *.spec.bak
 .venv/
 venv/
+app/framehelper.dll

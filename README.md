@@ -31,7 +31,7 @@
 |------|------|
 | 알람 | 윈도우 알림 **'초과근무 기록 할 시간입니다!'** + 초과근무 페이지 열기(기본 브라우저) |
 | 휴일 판단 | 토·일 + 한국 공휴일(대체공휴일 포함). 노동절은 공무원 근무일이라 평일로 봄 |
-| 창 | 1076×720, 크기 고정이라 **최대화 불가** |
+| 창 | 기본 1076×720. 좌·우·아래 가장자리로 가로 **960까지** 줄이기·늘리기, 최대화, Win+←/→ 화면 절반 붙이기 가능(세로는 720 이상). 박스는 610px 고정, 세로줄~오른쪽 끝 가운데 정렬 |
 | 닫기(X) | 종료되지 않고 **트레이로 내려감**. 트레이 아이콘 → 열기 / 알람 테스트 / 종료 |
 | 자동 실행 | Windows 로그인 시 트레이로 자동 시작 |
 | 놓친 알람 | PC 가 잠자기였다가 깨어나도 지정 시각 후 10분 안이면 한 번 울림 |
@@ -48,6 +48,8 @@
 py -m pip install -r requirements.txt
 py app\main.py                                 # 개발 실행
 py app\icon.py build\otalarm.ico               # exe 아이콘 생성(선택)
+# 창 크기 조절 도우미(없으면 크기 고정 창으로 동작)
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:library /out:app\framehelper.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll app\framehelper.cs
 py -m PyInstaller --noconfirm otalarm.spec     # → dist\OTAlarm.exe
 ```
 
@@ -58,6 +60,7 @@ app/
 ├── main.py         # 창·트레이·자동시작·단일 인스턴스·JS API
 ├── scheduler.py    # 평일/휴일 판단 + 알람 시각 계산 + 백그라운드 스레드
 ├── keylock.py      # 특수키 잠금(for-officer 동일 기능, 화면과 분리된 별도 프로세스에서 동작)
+├── framehelper.cs  # 창 도우미(C#): 제목줄 없는 창의 크기 조절·최대화·창 끌기·최소화 애니메이션
 ├── icon.py         # 알람시계 아이콘(트레이 + exe)
 └── ui/             # index.html · style.css · app.js · logo-mark.svg
 tests/test_scheduler.py

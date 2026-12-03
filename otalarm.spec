@@ -22,6 +22,10 @@ datas = [
     (os.path.join(APP_DIR, "ui"), "ui"),
     (os.path.join(APP_DIR, "kr_holidays.json"), "."),
 ]
+# 창 크기 조절 도우미(C#) — 빌드 때 csc 로 app/framehelper.cs → app/framehelper.dll
+FRAME_DLL = os.path.join(APP_DIR, "framehelper.dll")
+if os.path.exists(FRAME_DLL):
+    datas.append((FRAME_DLL, "."))
 binaries = []
 collected_imports = []
 # pywebview(윈도우 백엔드 dll 포함)·pythonnet·clr_loader·pystray 는 작아서 통째로 수집.

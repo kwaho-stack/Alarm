@@ -123,6 +123,12 @@
     // 직접 만든 제목줄 버튼
     $("#tb-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
     $("#tb-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
+    // 맨 윗줄(버튼 제외)을 누르면 창 이동 — 윈도우 기본 창 끌기(화면 끝에 붙이기·위로 끌어 최대화 포함)
+    $(".titlebar").addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest(".titlebar__btn") || preview) return;
+      e.preventDefault();
+      try { api().drag(); } catch (x) { /* 무시 */ }
+    });
 
     $("#alarm-on").addEventListener("change", async (e) => {
       const on = e.target.checked;

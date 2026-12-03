@@ -53,12 +53,14 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
+/* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
+:root { --side: calc((100vw - 815px) / 2); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
-  flex: 0 0 335.5px; align-self: stretch; display: flex; align-items: center;
+  flex: 0 0 calc(205px + var(--side)); align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
 }
 /* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(335.5px) */
@@ -110,7 +112,6 @@ button { font-family: inherit; cursor: pointer; }
 .navitem__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .sidebar__foot { display: flex; flex-direction: column; padding: 12px 12px 2px; }
-.sidebar__metaname { font-size: 12.5px; font-weight: 600; color: var(--ink); }
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
 
 /* ----- 메인 ----- */
@@ -120,7 +121,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 세로줄(205px) ~ 박스 = 박스 ~ 창 오른쪽 끝 = 130.5px (박스 폭 610 유지) */
-.home { padding: 20px 130.5px 0 159.5px; }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
+.home { padding: 20px var(--side) 0 calc(29px + var(--side)); }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -221,7 +222,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
-.keylock-panel { padding: 13.5px 130.5px 0 159.5px; }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
+.keylock-panel { padding: 13.5px var(--side) 0 calc(29px + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;

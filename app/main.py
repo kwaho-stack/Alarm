@@ -35,6 +35,7 @@ from icon import make_icon  # noqa: E402
 APP_NAME = "OTAlarm"
 APP_TITLE = "인사랑 스케줄러"
 WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
+MIN_W, MIN_H = 960, 720     # 가로는 FHD 화면 절반(Win+← 붙이기)까지 줄일 수 있음, 세로는 고정 높이까지
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -83,7 +84,55 @@ def _start_single_listener(show):
 
 
 # ---------------------------------------------------------------- 창 모양
-_HWND = 0   # 창 핸들(최소화에 사용)
+_HWND = 0       # 창 핸들(최소화에 사용)
+_FRAME = None   # 창 크기 조절 도우미(framehelper.dll) — 없으면 크기 고정 창으로 동작
+
+
+def load_frame_helper():
+    """C# 창 도우미(framehelper.dll)를 불러 FrameHelper 클래스를 돌려준다(윈도우 전용)."""
+    import clr  # pythonnet
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    clr.AddReference("System.Windows.Forms")
+    clr.AddReference("System.Drawing")
+    clr.AddReference("framehelper")
+    from OTAlarmNative import FrameHelper
+    return FrameHelper
+
+
+def attach_frame(window):
+    """화면에 보이기 직전(UI 스레드): 창을 크기 조절·최대화·창 붙이기·최소화 애니메이션이
+    되는 '보통 창'으로 만들고, 보이는 크기를 WIN_W×WIN_H 로 맞춰 화면 가운데에 둔다.
+    창 메시지는 C# 도우미가 처리하므로 UI 스레드에서 파이썬이 돌지 않는다."""
+    global _FRAME, _HWND
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        FrameHelper = load_frame_helper()
+        from System.Windows.Forms import FormStartPosition
+        form = window.native
+        scale = float(getattr(form, "_scale", 1.0) or 1.0)
+        form.StartPosition = FormStartPosition.Manual
+        form.MaximizeBox = True
+        helper = FrameHelper(form, MIN_W, MIN_H)
+        helper.SetClientSize(int(round(WIN_W * scale)), int(round(WIN_H * scale)), True)
+        _FRAME = helper
+        _HWND = int(form.Handle.ToInt64())
+        return True
+    except Exception:
+        return False
+
+
+def begin_drag():
+    """맨 윗줄을 눌렀을 때 창 이동 시작(윈도우 기본 창 끌기 → 화면 끝 붙이기도 됨)."""
+    if _FRAME is not None:
+        _FRAME.BeginDrag()
+        return
+    if _HWND:
+        import ctypes
+        u = ctypes.windll.user32
+        if u.GetAsyncKeyState(0x01) & 0x8000:      # 마우스 왼쪽 버튼을 아직 누르고 있을 때만
+            u.PostMessageW(ctypes.c_void_p(_HWND), 0x0112, 0xF012, 0)   # WM_SYSCOMMAND / SC_DRAGMOVE
 
 
 def style_window(window):
@@ -106,8 +155,9 @@ def style_window(window):
         _HWND = hwnd
         h = ctypes.c_void_p(hwnd)
 
-        GWL_STYLE, WS_SYSMENU, WS_MINIMIZEBOX = -16, 0x00080000, 0x00020000
-        u.SetWindowLongW(h, GWL_STYLE, u.GetWindowLongW(h, GWL_STYLE) | WS_SYSMENU | WS_MINIMIZEBOX)
+        if _FRAME is None:   # 도우미가 없을 때만: 작업표시줄 클릭 최소화라도 되게
+            GWL_STYLE, WS_SYSMENU, WS_MINIMIZEBOX = -16, 0x00080000, 0x00020000
+            u.SetWindowLongW(h, GWL_STYLE, u.GetWindowLongW(h, GWL_STYLE) | WS_SYSMENU | WS_MINIMIZEBOX)
 
         def dwm(attr, value):
             v = ctypes.c_uint(value)
@@ -361,6 +411,10 @@ class JsApi:
         _safe(self._app.window.minimize)
         return True
 
+    def drag(self):
+        _safe(begin_drag)
+        return True
+
     def close_window(self):
         # X 와 같음: 인증 후에는 트레이로, 인증 전이면 종료
         if self._app.on_closing():
@@ -429,6 +483,39 @@ def selftest(out_path):
         assert r.returncode == 0, r.returncode
         return "exited"
     check("keylock-worker", _worker_exits)
+
+    def _frame_helper():
+        # 창 도우미: dll 로딩 + 보이는 크기·위쪽 틀 0·최소 크기 계산 확인(숨긴 창으로)
+        if not sys.platform.startswith("win"):
+            return True
+        import ctypes
+        from ctypes import wintypes
+        FrameHelper = load_frame_helper()
+        from System.Windows.Forms import Form, FormBorderStyle, FormStartPosition
+        f = Form()
+        try:
+            f.FormBorderStyle = getattr(FormBorderStyle, "None")
+            f.StartPosition = FormStartPosition.Manual
+            f.ShowInTaskbar = False
+            h = FrameHelper(f, MIN_W, MIN_H)
+            h.SetClientSize(1076, 720, False)
+            hwnd = ctypes.c_void_p(int(f.Handle.ToInt64()))
+            u = ctypes.windll.user32
+            cr, wr, o = wintypes.RECT(), wintypes.RECT(), wintypes.POINT(0, 0)
+            u.GetClientRect(hwnd, ctypes.byref(cr))
+            u.GetWindowRect(hwnd, ctypes.byref(wr))
+            u.ClientToScreen(hwnd, ctypes.byref(o))
+            assert (cr.right, cr.bottom) == (1076, 720), (cr.right, cr.bottom)
+            assert o.y == wr.top, ("top frame", o.y - wr.top)
+            st = u.GetWindowLongW(hwnd, -16)
+            assert st & 0x00040000 and st & 0x00C00000, hex(st)
+            mt = list(h.MinTrack())
+            dpi = h.Dpi()
+            assert mt[0] >= round(MIN_W * dpi / 96) and mt[1] >= round(MIN_H * dpi / 96), mt
+            return f"client 1076x720, frame {h.Frame()}px, min {mt[0]}x{mt[1]} @dpi {dpi}"
+        finally:
+            f.Dispose()
+    check("frame-helper", _frame_helper)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
@@ -468,15 +555,15 @@ def main():
         js_api=JsApi(app),
         width=WIN_W,
         height=WIN_H,
-        resizable=False,     # 크기 고정 → 최대화 불가
+        resizable=False,     # 크기 조절·최대화는 창 도우미(framehelper.dll)가 붙임. 없으면 크기 고정
         frameless=True,      # 윈도우 제목줄 대신 화면 안에 맨 윗줄을 직접 그림
-        easy_drag=False,     # 맨 윗줄(.pywebview-drag-region)만 잡고 이동
+        easy_drag=False,     # 창 이동은 맨 윗줄을 누르면 JsApi.drag → 윈도우 기본 창 끌기
         hidden=background,
         background_color="#ffffff",
     )
     app.window = window
     window.events.closing += app.on_closing
-    window.events.before_show += lambda: fix_window_size(window)
+    window.events.before_show += lambda: attach_frame(window) or fix_window_size(window)
     window.events.loaded += lambda: style_window(window)
 
     if app.activated:
