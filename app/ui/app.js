@@ -123,11 +123,28 @@
     // 직접 만든 제목줄 버튼
     $("#tb-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
     $("#tb-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
-    // 맨 윗줄(버튼 제외)을 누르면 창 이동 — 윈도우 기본 창 끌기(화면 끝에 붙이기·위로 끌어 최대화 포함)
+    // 맨 윗줄(버튼 제외): 누른 채 4px 이상 움직이면 창 이동(윈도우 기본 창 끌기 — 화면 끝 붙이기·
+    // 위로 끌어 최대화 포함), 더블클릭하면 최대화 ↔ 원래 크기.
+    // 누르자마자 창 끌기를 시작하면 윈도우가 클릭을 가로채 더블클릭이 안 잡히므로, 움직일 때 시작한다.
+    let tbDown = null;
+    const onTitlebar = (e) => e.button === 0 && !e.target.closest(".titlebar__btn") && !preview;
     $(".titlebar").addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || e.target.closest(".titlebar__btn") || preview) return;
+      if (!onTitlebar(e)) return;
       e.preventDefault();
+      tbDown = { x: e.screenX, y: e.screenY };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!tbDown) return;
+      if (!(e.buttons & 1)) { tbDown = null; return; }
+      if (Math.abs(e.screenX - tbDown.x) < 4 && Math.abs(e.screenY - tbDown.y) < 4) return;
+      tbDown = null;
       try { api().drag(); } catch (x) { /* 무시 */ }
+    });
+    window.addEventListener("mouseup", () => { tbDown = null; });
+    $(".titlebar").addEventListener("dblclick", (e) => {
+      if (!onTitlebar(e)) return;
+      tbDown = null;
+      try { api().toggle_maximize(); } catch (x) { /* 무시 */ }
     });
     // 위쪽 가장자리·위 모서리: 윈도우 기본 크기 조절 시작
     $$(".rz").forEach((el) => el.addEventListener("mousedown", (e) => {
@@ -212,6 +229,99 @@
     });
   }
 
+  // ---------- 설정(톱니바퀴): 업데이트 ----------
+  const upd = { latest: null, busy: false, timer: null };
+
+  function setUpd(status, opts) {
+    const o = opts || {};
+    const s = $("#upd-status"), b = $("#upd-btn");
+    s.textContent = status;
+    s.classList.toggle("settings__status--new", !!o.accent);
+    b.textContent = o.btn || "업데이트 확인";
+    b.classList.toggle("btn--primary", !!o.primary);
+    b.disabled = !!o.disabled;
+    $("#upd-bar").hidden = o.pct == null;
+    if (o.pct != null) $("#upd-bar-fill").style.width = o.pct + "%";
+  }
+
+  function showLatestInfo(r) {
+    if (r && r.ok && r.newer) {
+      upd.latest = r.latest;
+      $("#gear").classList.add("has-update");
+      setUpd("새 버전 v" + r.latest + " 이 있습니다", { accent: true, primary: true, btn: "지금 업데이트" });
+    } else if (r && r.ok) {
+      upd.latest = null;
+      $("#gear").classList.remove("has-update");
+      setUpd("최신 버전입니다");
+    } else {
+      setUpd((r && r.error) || "새 버전을 확인하지 못했습니다", { btn: "다시 확인" });
+    }
+  }
+
+  async function checkUpdate() {
+    if (preview) { setUpd("최신 버전입니다"); return; }
+    setUpd("확인 중…", { disabled: true });
+    let r = null;
+    try { r = await api().update_check(); } catch (x) { r = null; }
+    showLatestInfo(r);
+  }
+
+  async function startUpdate() {
+    if (upd.busy) return;
+    upd.busy = true;
+    setUpd("내려받는 중… 0%", { accent: true, primary: true, btn: "지금 업데이트", disabled: true, pct: 0 });
+    let r = null;
+    try { r = await api().update_start(); } catch (x) { r = null; }
+    if (!r || !r.ok) {
+      upd.busy = false;
+      setUpd((r && r.error) || "업데이트하지 못했습니다", { btn: "다시 시도", primary: true });
+      return;
+    }
+    clearInterval(upd.timer);
+    upd.timer = setInterval(async () => {
+      let p = null;
+      try { p = await api().update_progress(); } catch (x) { return; }
+      if (!p) return;
+      if (p.state === "downloading" || p.state === "checking") {
+        setUpd("내려받는 중… " + (p.pct || 0) + "%", { accent: true, primary: true, btn: "지금 업데이트", disabled: true, pct: p.pct || 0 });
+      } else if (p.state === "applying") {
+        setUpd("다시 시작하는 중…", { accent: true, primary: true, btn: "지금 업데이트", disabled: true, pct: 100 });
+      } else if (p.state === "latest") {
+        clearInterval(upd.timer); upd.busy = false; showLatestInfo({ ok: true, newer: false });
+      } else if (p.state === "error") {
+        clearInterval(upd.timer); upd.busy = false;
+        setUpd(p.error || "업데이트하지 못했습니다", { btn: "다시 시도", primary: true });
+      }
+    }, 300);
+  }
+
+  function openSettings() {
+    $("#settings").hidden = false;
+    if (!upd.busy && !upd.latest) checkUpdate();
+  }
+  function closeSettings() { $("#settings").hidden = true; }
+
+  function wireSettings(st) {
+    $("#ver-current").textContent = "v" + ((st && st.version) || "1.0");
+    $("#upd-auto").checked = !st || st.update_auto !== false;
+    $("#gear").addEventListener("click", openSettings);
+    $("#settings-close").addEventListener("click", closeSettings);
+    $("#settings").addEventListener("mousedown", (e) => { if (e.target === $("#settings")) closeSettings(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#settings").hidden) closeSettings(); });
+    $("#upd-btn").addEventListener("click", () => { if (upd.latest) startUpdate(); else checkUpdate(); });
+    $("#upd-auto").addEventListener("change", (e) => {
+      if (!preview) { try { api().set_update_auto(e.target.checked); } catch (x) { /* 무시 */ } }
+    });
+    // 시작할 때 새 버전 확인 → 있으면 톱니바퀴에 점 표시
+    if (!preview && st && st.update_auto !== false) {
+      setTimeout(async () => {
+        let r = null;
+        try { r = await api().update_check(); } catch (x) { r = null; }
+        if (r && r.ok) showLatestInfo(r);
+      }, 3000);
+    }
+  }
+
   // ---------- 시작 ----------
   let booted = false;
   async function boot(isPreview) {
@@ -225,6 +335,7 @@
       if (isNaN(minute)) minute = 5;
       try { kl = JSON.parse(localStorage.getItem("otalarm.keylock") || "{}"); } catch (e) { kl = {}; }
       render(previewStatus());
+      wireSettings(null);
     } else {
       // 창 도우미가 없으면(크기 고정 창) 최대화 버튼 숨김
       try { if (!(await api().can_maximize())) $("#tb-max").hidden = true; } catch (x) { /* 무시 */ }
@@ -237,6 +348,7 @@
         kl = st.keylock || {};
         desktop = !!st.desktop;
         render(st);
+        wireSettings(st);
       } catch (e) { /* 무시 */ }
     }
     KL_KEYS.forEach((k) => { $("#kl-" + k).checked = !!kl[k]; });

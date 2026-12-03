@@ -124,6 +124,64 @@ button { font-family: inherit; cursor: pointer; }
 .sidebar__foot { display: flex; flex-direction: column; padding: 12px 12px 2px; }
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
 
+/* ===== 왼쪽 아래 톱니바퀴: 왼쪽 탭 영역 안에서 v1.0 과 좌우 대칭
+   (v1.0 = 창 왼쪽 끝에서 22px, 톱니 아이콘 오른쪽 끝 = 세로줄(204px)에서 22px), 세로 가운데 = v1.0 가운데 ===== */
+.gear {
+  position: fixed; left: 160px; bottom: 11px; z-index: 50;   /* 버튼 28px(160~188), 아이콘 16px(166~182) → 세로줄 204 까지 22px */
+  width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 8px;
+  background: transparent; color: rgba(55, 56, 60, 0.42); cursor: default;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.gear svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gear:hover { background: var(--fill-normal); color: var(--ink); }
+/* 새 버전이 있으면 톱니바퀴 오른쪽 위에 작은 보라 점 */
+.gear.has-update::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+/* ===== 설정 창(가운데 카드) ===== */
+.settings {
+  position: fixed; inset: 40px 0 0 0; z-index: 150;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(23, 23, 23, 0.16);
+}
+.settings__card {
+  width: 400px; padding: 22px 24px 20px;
+  background: var(--surface); border-radius: var(--radius-lg);
+  box-shadow: 0 2px 6px rgba(28, 27, 51, 0.06), 0 18px 48px rgba(28, 27, 51, 0.16);
+}
+.settings__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.settings__title { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: -0.012em; }
+.settings__close {
+  width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-soft);
+  display: inline-flex; align-items: center; justify-content: center; cursor: default;
+}
+.settings__close svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.2; fill: none; }
+.settings__close:hover { background: var(--fill-normal); color: var(--ink); }
+.settings__section { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.settings__box { background: var(--surface-2); border-radius: var(--radius); padding: 4px 14px; margin-bottom: 10px; }
+.settings__row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
+.settings__row + .settings__row { border-top: 1px solid var(--line); }
+.settings__row--toggle { cursor: pointer; }
+.settings__label { font-size: 14px; color: var(--ink-soft); }
+.settings__label--ink { color: var(--ink); font-weight: 500; }
+.settings__value { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.settings__status { font-size: 14px; font-weight: 500; color: var(--ink); }
+.settings__status--new { color: var(--accent); font-weight: 600; }
+.settings__btn {
+  height: 32px; padding: 0 14px; border: 0; border-radius: 9px;
+  font-size: 13px; font-weight: 600; background: #ffffff; color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.settings__btn:hover { background: #fafafa; }
+.settings__btn.btn--primary { background: var(--accent); color: #fff; box-shadow: none; }
+.settings__btn.btn--primary:hover { background: var(--accent-press); }
+.settings__btn:disabled { opacity: 0.55; }
+.settings__bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-strong); overflow: hidden; }
+.settings__bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s var(--ease); }
+.settings__note { margin: 4px 2px 0; font-size: 12px; line-height: 18px; color: var(--ink-soft); word-break: keep-all; }
+
 /* ----- 메인 ----- */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
 /* 화면(배율)이 작아 창이 덜 커져도 오른쪽 스크롤바는 보이지 않게(휠 스크롤은 됨) */

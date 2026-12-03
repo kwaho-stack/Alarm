@@ -24,6 +24,10 @@ datas = [
 ]
 # 창 크기 조절 도우미(C#) — 빌드 때 csc 로 app/framehelper.cs → app/framehelper.dll
 FRAME_DLL = os.path.join(APP_DIR, "framehelper.dll")
+# 버전(빌드 때 CI 가 app/version.json 에 1.0.<빌드번호> 기록) — 자동 업데이트 비교용
+VERSION_JSON = os.path.join(APP_DIR, "version.json")
+if os.path.exists(VERSION_JSON):
+    datas.append((VERSION_JSON, "."))
 if os.path.exists(FRAME_DLL):
     datas.append((FRAME_DLL, "."))
 binaries = []
@@ -40,7 +44,7 @@ for pkg in ("webview", "clr_loader", "pythonnet", "pystray"):
     collected_imports += h
 
 hiddenimports = [
-    "auth", "keylock", "scheduler", "icon",
+    "auth", "keylock", "scheduler", "icon", "updater",
     "webview.platforms.winforms", "webview.platforms.edgechromium",
     "clr", "clr_loader", "pythonnet",
     "pystray._win32",

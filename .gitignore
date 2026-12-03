@@ -6,3 +6,4 @@ dist/
 .venv/
 venv/
 app/framehelper.dll
+app/version.json

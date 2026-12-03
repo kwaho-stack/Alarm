@@ -146,6 +146,7 @@ class Store:
         cfg = cfg if isinstance(cfg, dict) else {}
         self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE))
         self.enabled = bool(cfg.get("enabled", True))     # 자동 알람 켜짐/꺼짐
+        self.update_auto = bool(cfg.get("update_auto", True))   # 시작할 때 새 버전 확인
         st = self._read("state.json")
         self.fired = set(st.get("fired", [])) if isinstance(st, dict) else set()
 
@@ -188,9 +189,20 @@ class Store:
         self._save_config()
         return v
 
+    def get_update_auto(self):
+        with self.lock:
+            return self.update_auto
+
+    def set_update_auto(self, on):
+        with self.lock:
+            self.update_auto = bool(on)
+            v = self.update_auto
+        self._save_config()
+        return v
+
     def _save_config(self):
         with self.lock:
-            data = {"minute": self.minute, "enabled": self.enabled}
+            data = {"minute": self.minute, "enabled": self.enabled, "update_auto": self.update_auto}
         self._write("config.json", data)
 
     def mark_fired(self, key, now):

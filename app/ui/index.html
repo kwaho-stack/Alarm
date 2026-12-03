@@ -152,6 +152,43 @@
     </form>
   </div>
 
+  <!-- ===== 설정(왼쪽 아래 톱니바퀴) — 왼쪽 탭 영역에서 v1.0 과 좌우 대칭: 세로줄에서 22px ===== -->
+  <button class="gear" id="gear" type="button" aria-label="설정" title="설정">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+  </button>
+
+  <div class="settings" id="settings" hidden>
+    <div class="settings__card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings__head">
+        <h2 class="settings__title" id="settings-title">설정</h2>
+        <button class="settings__close" id="settings-close" type="button" aria-label="닫기">
+          <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg>
+        </button>
+      </div>
+
+      <p class="settings__section">업데이트</p>
+      <div class="settings__box">
+        <div class="settings__row">
+          <span class="settings__label">현재 버전</span>
+          <span class="settings__value" id="ver-current">v1.0</span>
+        </div>
+        <div class="settings__row">
+          <span class="settings__status" id="upd-status">최신 버전입니다</span>
+          <button class="btn settings__btn" id="upd-btn" type="button">업데이트 확인</button>
+        </div>
+        <div class="settings__bar" id="upd-bar" hidden><span id="upd-bar-fill"></span></div>
+      </div>
+
+      <div class="settings__box">
+        <label class="settings__row settings__row--toggle">
+          <span class="settings__label settings__label--ink">시작할 때 새 버전 확인</span>
+          <span class="toggle"><input type="checkbox" id="upd-auto" checked /><span class="toggle__track"></span></span>
+        </label>
+      </div>
+      <p class="settings__note">새 버전을 받으면 프로그램이 잠깐 닫혔다가 자동으로 다시 열립니다. 설정은 그대로 유지됩니다.</p>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

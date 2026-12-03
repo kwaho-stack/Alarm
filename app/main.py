@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 import auth  # noqa: E402
 import keylock  # noqa: E402
 import scheduler  # noqa: E402
+import updater  # noqa: E402
 from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
@@ -219,6 +220,7 @@ class App:
         self.last_done = self.store.last_fired()   # 마지막 자동 작동 시각
         self.activated = auth.is_activated()        # 최초 1회 비밀번호 인증 여부
         self._services_started = False
+        self.updater = updater.Updater(on_restart=self.quit)   # 새 exe 를 띄운 뒤 지금 프로그램 종료
 
     def start_services(self):
         """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
@@ -372,7 +374,9 @@ class JsApi:
         except Exception:
             kl = {}
         st = self._app.status()
-        st.update({"keylock": kl, "desktop": sys.platform.startswith("win")})
+        st.update({"keylock": kl, "desktop": sys.platform.startswith("win"),
+                   "version": updater.current_version(),
+                   "update_auto": self._app.store.get_update_auto()})
         return st
 
     def get_status(self):
@@ -400,6 +404,25 @@ class JsApi:
             return True
         except Exception:
             return False
+
+    # ---- 설정: 업데이트
+    def update_check(self):
+        if not self._app.activated:
+            return {"ok": False, "error": "locked"}
+        r = updater.check()
+        r.pop("release", None)
+        return r
+
+    def update_start(self):
+        if not self._app.activated:
+            return {"ok": False, "error": "locked"}
+        return self._app.updater.start()
+
+    def update_progress(self):
+        return self._app.updater.progress()
+
+    def set_update_auto(self, on):
+        return self._app.store.set_update_auto(bool(on))
 
     # ---- 직접 만든 제목줄 버튼
     def minimize(self):
@@ -539,6 +562,19 @@ def selftest(out_path):
         finally:
             f.Dispose()
     check("frame-helper", _frame_helper)
+    def _version():
+        v = updater.current_version()
+        if getattr(sys, "frozen", False):
+            assert v != updater.DEV_VERSION, "version.json 이 exe 에 없음"
+        return v
+    check("version", _version)
+
+    def _update_check():
+        r = updater.check(timeout=20)
+        # 첫 릴리스 전에는 404(HTTPError) — 그래도 HTTPS·인증서 연결까지는 된 것
+        assert r.get("ok") or "HTTPError" in r.get("error", ""), r
+        return {k: r.get(k) for k in ("ok", "latest", "newer", "error") if k in r}
+    check("update-check", _update_check)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
@@ -564,6 +600,12 @@ def main():
     except ImportError:
         sys.stderr.write("pywebview 가 필요합니다: pip install -r requirements.txt\n")
         sys.exit(1)
+
+    if "--after-update" in sys.argv:
+        i = sys.argv.index("--after-update")
+        pid = sys.argv[i + 1] if len(sys.argv) > i + 1 else "0"
+        updater.wait_for_pid(int(pid) if pid.isdigit() else 0)
+    updater.cleanup_old()
 
     if _notify_existing():
         return

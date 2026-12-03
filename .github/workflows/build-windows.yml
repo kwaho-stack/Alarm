@@ -14,7 +14,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write   # 빌드 성공 시 릴리스(v1.0.<빌드번호>)에 exe 올리기 → 프로그램 안 업데이트
 
 jobs:
   build:
@@ -43,6 +43,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
           python app/icon.py build/otalarm.ico
+
+      - name: 버전 기록(1.0.<빌드번호>)
+        run: |
+          $ver = "1.0.$env:GITHUB_RUN_NUMBER"
+          "{`"version`": `"$ver`"}" | Out-File -Encoding ascii app/version.json
+          "VERSION=$ver" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "버전: $ver"
 
       - name: 창 도우미(C#) 컴파일
         run: |
@@ -73,3 +80,13 @@ jobs:
           path: dist/OTAlarm.exe
           if-no-files-found: error
           retention-days: 90
+
+      - name: 릴리스 올리기(프로그램 안 업데이트용)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $notes = "커밋 $($env:GITHUB_SHA.Substring(0,7)) · 브랜치 $env:GITHUB_REF_NAME"
+          gh release create $tag dist/OTAlarm.exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "인사랑 스케줄러 $tag" --notes $notes --latest
+          if ($LASTEXITCODE -ne 0) { throw "릴리스 생성 실패" }
