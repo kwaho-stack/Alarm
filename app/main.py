@@ -498,21 +498,28 @@ def selftest(out_path):
             f.StartPosition = FormStartPosition.Manual
             f.ShowInTaskbar = False
             h = FrameHelper(f, MIN_W, MIN_H)
-            h.SetClientSize(1076, 720, False)
             hwnd = ctypes.c_void_p(int(f.Handle.ToInt64()))
             u = ctypes.windll.user32
-            cr, wr, o = wintypes.RECT(), wintypes.RECT(), wintypes.POINT(0, 0)
-            u.GetClientRect(hwnd, ctypes.byref(cr))
+
+            def client(w, hh):
+                h.SetClientSize(w, hh, False)
+                cr = wintypes.RECT()
+                u.GetClientRect(hwnd, ctypes.byref(cr))
+                return (cr.right, cr.bottom)
+
+            # 빌드 서버 화면은 1024px 폭이라 화면에 들어가는 크기로 확인
+            assert client(1000, 720) == (1000, 720), client(1000, 720)
+            wr, o = wintypes.RECT(), wintypes.POINT(0, 0)
             u.GetWindowRect(hwnd, ctypes.byref(wr))
             u.ClientToScreen(hwnd, ctypes.byref(o))
-            assert (cr.right, cr.bottom) == (1076, 720), (cr.right, cr.bottom)
             assert o.y == wr.top, ("top frame", o.y - wr.top)
             st = u.GetWindowLongW(hwnd, -16)
             assert st & 0x00040000 and st & 0x00C00000, hex(st)
-            mt = list(h.MinTrack())
             dpi = h.Dpi()
-            assert mt[0] >= round(MIN_W * dpi / 96) and mt[1] >= round(MIN_H * dpi / 96), mt
-            return f"client 1076x720, frame {h.Frame()}px, min {mt[0]}x{mt[1]} @dpi {dpi}"
+            small = client(800, 600)          # 최소 크기 아래로는 안 줄어야 함
+            want = (round(MIN_W * dpi / 96), round(MIN_H * dpi / 96))
+            assert small == want, (small, want)
+            return f"client 1000x720, frame {h.Frame()}px, min clamp {small} @dpi {dpi}"
         finally:
             f.Dispose()
     check("frame-helper", _frame_helper)
