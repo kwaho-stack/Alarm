@@ -744,12 +744,12 @@ def selftest(out_path):
             f.Show()                      # 창이 실제로 있어야 Resize 가 불림
             Application.DoEvents()
             f.Resize += h.on_resize
-            f.Size = Size(300, 300)
+            f.Size = Size(420, 340)       # Form 기본 크기가 300x300 이라 다른 크기로 바꿔야 Resize 가 불림
             Application.DoEvents()
             before = H.n
             ev = f.Resize
             ev -= h.on_resize
-            f.Size = Size(320, 320)
+            f.Size = Size(460, 380)
             Application.DoEvents()
             assert before >= 1 and H.n == before, (before, H.n)
             return f"resize calls {before} → {H.n} after unhook"
