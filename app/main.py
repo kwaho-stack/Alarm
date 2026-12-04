@@ -727,7 +727,7 @@ def selftest(out_path):
         if not sys.platform.startswith("win"):
             return "skip"
         from System.Drawing import Size
-        from System.Windows.Forms import Form
+        from System.Windows.Forms import Application, Form, FormStartPosition
         from webview.platforms import winforms
         for n in ("on_resize", "on_move", "on_activated"):
             assert hasattr(winforms.BrowserView.BrowserForm, n), n
@@ -739,12 +739,18 @@ def selftest(out_path):
                 H.n += 1
         h, f = H(), Form()
         try:
+            f.StartPosition = FormStartPosition.Manual
+            f.ShowInTaskbar = False
+            f.Show()                      # 창이 실제로 있어야 Resize 가 불림
+            Application.DoEvents()
             f.Resize += h.on_resize
             f.Size = Size(300, 300)
+            Application.DoEvents()
             before = H.n
             ev = f.Resize
             ev -= h.on_resize
             f.Size = Size(320, 320)
+            Application.DoEvents()
             assert before >= 1 and H.n == before, (before, H.n)
             return f"resize calls {before} → {H.n} after unhook"
         finally:
