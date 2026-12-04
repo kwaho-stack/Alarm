@@ -10,11 +10,17 @@
 //  - BeginDrag(): HTML 맨 윗줄을 끌면 윈도우 기본 '창 끌기'로 이동(화면 끝 붙이기 포함)
 //  - ToggleMaximize(): 최대화 버튼·맨 윗줄 더블클릭 → 최대화 ↔ 원래 크기
 //  - 최소화·최대화 후 원래 크기로 돌아올 때 크기 유지(아래 KeepSizeOnRestore 설명)
+//  - StartHangWatch(): 창이 응답하지 않으면 그때 UI 스레드가 어디서 막혔는지 파일로 남김
+//    (파이썬과 무관한 .NET 스레드라 파이썬 전체가 멈춰도 기록됨)
 //
 // C# 5(.NET Framework 4 기본 csc)로 컴파일되도록 최신 문법은 쓰지 않는다.
 
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -46,11 +52,14 @@ namespace OTAlarmNative
         [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int msg, IntPtr w, IntPtr l, int flags, int timeout, out IntPtr result);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
         [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")] static extern uint GetDpiForWindowNative(IntPtr h);
         [DllImport("user32.dll", EntryPoint = "GetSystemMetricsForDpi")] static extern int GetSystemMetricsForDpiNative(int i, uint dpi);
 
         readonly Form form;
+        readonly Thread uiThread;   // 이 도우미를 만든(창을 가진) 스레드
         readonly int minW, minH;   // 최소 '보이는 창' 크기(논리 px, 100% 배율 기준)
 
         // 최소화(또는 최대화)했다가 원래 크기로 돌아올 때 WinForms 가 '최소화 전 안쪽 크기'로 창 크기를
@@ -64,6 +73,7 @@ namespace OTAlarmNative
         public FrameHelper(Form f, int minWidth, int minHeight)
         {
             form = f;
+            uiThread = Thread.CurrentThread;
             minW = minWidth;
             minH = minHeight;
             AssignHandle(f.Handle);
@@ -152,6 +162,104 @@ namespace OTAlarmNative
                 ReleaseCapture();
                 SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)ht, (IntPtr)lp);
             });
+        }
+
+        // ---------------- 멈춤 기록(.NET 스레드) ----------------
+        // 1초마다 창에 빈 메시지를 보내 2초 안에 처리하는지 본다. 응답하지 않으면 시각과 함께
+        // 그 순간 UI 스레드의 호출 위치(스택)를 path 에 남긴다. 다시 응답하면 멈춘 시간을 남긴다.
+        public void StartHangWatch(string path)
+        {
+            IntPtr h = Handle;
+            Thread ui = uiThread;
+            Thread t = new Thread(delegate () { WatchLoop(path, h, ui); });
+            t.IsBackground = true;
+            t.Name = "hang-watch-native";
+            t.Start();
+        }
+
+        static void WatchLoop(string path, IntPtr h, Thread ui)
+        {
+            DateTime since = DateTime.MinValue;
+            int dumps = 0;
+            while (true)
+            {
+                Thread.Sleep(1000);
+                try
+                {
+                    if (!IsWindow(h)) continue;
+                    DateTime t0 = DateTime.Now;
+                    IntPtr res;
+                    IntPtr ok = SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0x0002, 2000, out res);  // WM_NULL, SMTO_ABORTIFHUNG
+                    if (ok != IntPtr.Zero)
+                    {
+                        if (since != DateTime.MinValue)
+                        {
+                            Append(path, string.Format("----- [C#] 다시 응답함: 약 {0:0.0}초 멈춤\r\n\r\n", (DateTime.Now - since).TotalSeconds));
+                            since = DateTime.MinValue;
+                        }
+                        continue;
+                    }
+                    if (since == DateTime.MinValue) { since = t0; dumps = 0; }
+                    if (dumps >= 3) continue;
+                    dumps++;
+                    StringBuilder sb = new StringBuilder();
+                    sb.AppendFormat("===== {0:yyyy-MM-dd HH:mm:ss} [C#] 창이 응답하지 않음 ({1:0}초째)\r\n",
+                        DateTime.Now, (DateTime.Now - since).TotalSeconds);
+                    if (dumps == 1) sb.Append(UiStack(ui));
+                    Append(path, sb.ToString());
+                }
+                catch (Exception e)
+                {
+                    Append(path, "[C#] 감시 오류: " + e.GetType().Name + " " + e.Message + "\r\n");
+                }
+            }
+        }
+
+        // UI 스레드를 잠깐 멈추고 호출 위치를 읽는다(.NET Framework 전용 기능 — 진단용, 멈췄을 때 한 번만)
+        static string UiStack(Thread ui)
+        {
+            StringBuilder sb = new StringBuilder("--- UI 스레드 호출 위치(.NET)\r\n");
+            try
+            {
+#pragma warning disable 618
+                StackTrace st = null;
+                ui.Suspend();
+                try { st = new StackTrace(ui, false); }
+                finally { ui.Resume(); }
+#pragma warning restore 618
+                for (int i = 0; i < st.FrameCount && i < 40; i++)
+                {
+                    System.Reflection.MethodBase mb = st.GetFrame(i).GetMethod();
+                    if (mb == null) continue;
+                    sb.Append("  at ").Append(mb.DeclaringType != null ? mb.DeclaringType.FullName : "?")
+                      .Append(".").Append(mb.Name).Append("\r\n");
+                }
+            }
+            catch (Exception e)
+            {
+                sb.Append("  (읽지 못함: ").Append(e.GetType().Name).Append(" ").Append(e.Message).Append(")\r\n");
+            }
+            return sb.ToString();
+        }
+
+        static readonly object fileLock = new object();
+        static void Append(string path, string text)
+        {
+            try
+            {
+                lock (fileLock)
+                {
+                    FileInfo fi = new FileInfo(path);
+                    if (fi.Exists && fi.Length > 512 * 1024)
+                    {
+                        string old = path + ".1";
+                        if (File.Exists(old)) File.Delete(old);
+                        File.Move(path, old);
+                    }
+                    File.AppendAllText(path, text, new UTF8Encoding(false));
+                }
+            }
+            catch (Exception) { }
         }
 
         protected override void WndProc(ref Message m)

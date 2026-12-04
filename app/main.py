@@ -119,6 +119,7 @@ def attach_frame(window):
         helper.SetClientSize(int(round(WIN_W * scale)), int(round(WIN_H * scale)), True)
         _FRAME = helper
         _HWND = int(form.Handle.ToInt64())
+        _safe(lambda: helper.StartHangWatch(os.path.join(scheduler.data_dir(), "hang-native.log")))
         return True
     except Exception:
         return False
@@ -174,8 +175,10 @@ def style_window(window):
 
 
 def drop_resource_hooks(window):
-    """pywebview 는 화면이 파일·글꼴·그림을 하나 받을 때마다(요청·응답 둘 다) UI 스레드에서
-    파이썬 함수를 부른다(우리는 안 쓰는 기능). UI 스레드가 파이썬을 덜 거치도록 떼어 낸다."""
+    """pywebview 는 화면이 파일·글꼴·그림을 하나 받을 때마다(요청·응답 둘 다), 그리고 창을
+    움직이거나 크기가 바뀌거나(최소화·복원 포함) 활성화될 때마다 UI 스레드에서 파이썬 함수를
+    부른다(우리는 안 쓰는 알림용). UI 스레드가 파이썬을 덜 거치도록 떼어 낸다.
+    (UI 스레드가 파이썬을 부를 때마다 다른 스레드와 파이썬 실행권(GIL)을 나눠야 해서 멈춤 위험)"""
     if not sys.platform.startswith("win"):
         return
     try:
@@ -185,6 +188,15 @@ def drop_resource_hooks(window):
         b = form.browser
 
         def run():
+            for name in ("Resize", "Move", "Activated"):
+                fn = getattr(form, "on_" + name.lower(), None)
+                if fn is None:
+                    continue
+                try:
+                    ev = getattr(form, name)
+                    ev -= fn
+                except Exception:
+                    pass
             core = b.webview.CoreWebView2
             if core is None:
                 return
@@ -709,6 +721,75 @@ def selftest(out_path):
         finally:
             f.Dispose()
     check("frame-helper", _frame_helper)
+
+    def _unhook_events():
+        # pythonnet 에서 '-=' 로 파이썬 메서드 처리기가 실제로 떨어지는지(최소화·복원 때 파이썬 안 거치게)
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from System.Drawing import Size
+        from System.Windows.Forms import Form
+        from webview.platforms import winforms
+        for n in ("on_resize", "on_move", "on_activated"):
+            assert hasattr(winforms.BrowserView.BrowserForm, n), n
+
+        class H:
+            n = 0
+
+            def on_resize(self, *_):
+                H.n += 1
+        h, f = H(), Form()
+        try:
+            f.Resize += h.on_resize
+            f.Size = Size(300, 300)
+            before = H.n
+            ev = f.Resize
+            ev -= h.on_resize
+            f.Size = Size(320, 320)
+            assert before >= 1 and H.n == before, (before, H.n)
+            return f"resize calls {before} → {H.n} after unhook"
+        finally:
+            f.Dispose()
+    check("unhook-events", _unhook_events)
+
+    def _hang_watch():
+        # 창 스레드를 6초 멈춰 두고 파이썬·C# 멈춤 기록이 둘 다 남는지 확인
+        global _HWND
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from System.Windows.Forms import Application, Form, FormStartPosition
+        d = tempfile.mkdtemp()
+        old_env = os.environ.get("LOCALAPPDATA")
+        os.environ["LOCALAPPDATA"] = d
+        f = Form()
+        try:
+            f.StartPosition = FormStartPosition.Manual
+            f.ShowInTaskbar = False
+            f.Show()
+            Application.DoEvents()
+            h = load_frame_helper()(f, MIN_W, MIN_H)
+            native = os.path.join(d, "native.log")
+            h.StartHangWatch(native)
+            _HWND = int(f.Handle.ToInt64())
+            start_hang_watch()
+            time.sleep(6.5)                        # 창 스레드가 메시지를 처리하지 않음 = '응답 없음'
+            t_end = time.time() + 3.0
+            while time.time() < t_end:             # 다시 응답 → '다시 응답함' 기록
+                Application.DoEvents()
+                time.sleep(0.05)
+            py = open(_hang_log_path(), encoding="utf-8").read() if os.path.exists(_hang_log_path()) else ""
+            cs = open(native, encoding="utf-8").read() if os.path.exists(native) else ""
+            assert "창이 응답하지 않음" in py, ("python log", py[:300])
+            assert "[C#] 창이 응답하지 않음" in cs and "다시 응답함" in cs, ("native log", cs[:600])
+            first = [ln.strip() for ln in cs.splitlines() if ln.strip().startswith("at ")][:4]
+            return f"python {len(py)}B, native {len(cs)}B, ui stack top: {first}"
+        finally:
+            _HWND = 0
+            if old_env is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = old_env
+            f.Dispose()
+    check("hang-watch", _hang_watch)
     def _version():
         v = updater.current_version()
         if getattr(sys, "frozen", False):

@@ -71,5 +71,5 @@ otalarm.spec
 ```
 
 설정은 `%LOCALAPPDATA%\OTAlarm\` 에 저장됩니다(`config.json` 작동 시간(분), `keylock.json` 키 잠금).
-창이 2초 넘게 '응답 없음'이 되면 그 순간 상태가 같은 폴더의 `hang.log` 에 남습니다(원인 확인용).
+창이 2초 넘게 '응답 없음'이 되면 그 순간 상태가 같은 폴더의 `hang.log`(파이썬)·`hang-native.log`(창 스레드, .NET)에 남습니다(원인 확인용).
 글꼴(Pretendard·Wanted Sans, OFL)은 `app/ui/fonts/` 에 들어 있어 인터넷 없이 표시됩니다.
