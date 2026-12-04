@@ -76,5 +76,24 @@ class UpdaterStateTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(d, "bad.exe")))
 
 
+class ManifestTest(unittest.TestCase):
+    def test_manifest_to_download_url(self):
+        rel = updater.pick_manifest({"version": "1.0.30", "file": "OTAlarm.exe",
+                                     "size": 99, "sha256": "ABC"})
+        self.assertEqual(rel, {"version": "1.0.30", "size": 99, "sha256": "abc",
+                               "url": "https://github.com/kwaho-stack/Alarm/releases/download/v1.0.30/OTAlarm.exe"})
+
+    def test_bad_manifest(self):
+        self.assertIsNone(updater.pick_manifest({"version": "x"}))
+        self.assertIsNone(updater.pick_manifest({"version": "1.0.3", "file": "../evil.exe"}))
+        self.assertIsNone(updater.pick_manifest([]))
+
+    def test_error_text(self):
+        import urllib.error
+        e = urllib.error.HTTPError("u", 403, "rate", {}, None)
+        self.assertIn("(403)", updater.error_text(e))
+        self.assertIn("연결 실패", updater.error_text(urllib.error.URLError(OSError("no route"))))
+
+
 if __name__ == "__main__":
     unittest.main()

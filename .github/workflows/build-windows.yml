@@ -88,5 +88,11 @@ jobs:
         run: |
           $tag = "v$env:VERSION"
           $notes = "커밋 $($env:GITHUB_SHA.Substring(0,7)) · 브랜치 $env:GITHUB_REF_NAME"
-          gh release create $tag dist/OTAlarm.exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "인사랑 스케줄러 $tag" --notes $notes --latest
+          # latest.json: 프로그램이 api.github.com(1시간 60번 제한) 대신 이 파일로 새 버전 확인
+          $exe = Get-Item dist/OTAlarm.exe
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          $man = @{ version = $env:VERSION; file = "OTAlarm.exe"; size = $exe.Length; sha256 = $sha } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText("dist/latest.json", $man, (New-Object System.Text.UTF8Encoding $false))
+          Get-Content dist/latest.json
+          gh release create $tag dist/OTAlarm.exe dist/latest.json --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "인사랑 스케줄러 $tag" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { throw "릴리스 생성 실패" }

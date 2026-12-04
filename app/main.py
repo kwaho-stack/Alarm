@@ -503,10 +503,10 @@ class JsApi:
             return False
 
     # ---- 설정: 업데이트
-    def update_check(self):
+    def update_check(self, fresh=False):
         if not self._app.activated:
             return {"ok": False, "error": "locked"}
-        r = updater.check()
+        r = updater.check(use_cache=not fresh)
         r.pop("release", None)
         return r
 
@@ -719,7 +719,7 @@ def selftest(out_path):
     def _update_check():
         r = updater.check(timeout=20)
         # 첫 릴리스 전에는 404(HTTPError) — 그래도 HTTPS·인증서 연결까지는 된 것
-        assert r.get("ok") or "HTTPError" in r.get("error", ""), r
+        assert r.get("ok") or "(40" in r.get("error", "") or "(429)" in r.get("error", ""), r
         return {k: r.get(k) for k in ("ok", "latest", "newer", "error") if k in r}
     check("update-check", _update_check)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)

@@ -1,8 +1,12 @@
 """프로그램 안에서 새 버전으로 바꾸기(자동 업데이트).
 
 빌드 서버(GitHub Actions)가 빌드에 성공하면 공개 저장소의 GitHub 릴리스에
-`v1.0.<빌드번호>` 로 OTAlarm.exe 를 올린다. 여기서는
+`v1.0.<빌드번호>` 로 OTAlarm.exe 와 latest.json(버전·크기·SHA-256)을 올린다. 여기서는
   1) 최신 릴리스 버전을 확인하고(check)
+     - github.com/…/releases/latest/download/latest.json 을 읽는다(일반 파일 받기).
+       api.github.com 은 로그인 없이 '나가는 인터넷 주소당 1시간 60번' 제한이 있어,
+       구청처럼 많은 PC 가 주소 하나를 같이 쓰면 금방 막힌다. 파일 받기에는 이 제한이 없다.
+     - latest.json 이 없는 예전 릴리스면 그때만 API 로 확인
   2) 새 exe 를 실행 파일과 같은 폴더에 내려받아 크기·SHA-256 을 확인한 뒤(download)
   3) 실행 중인 exe 이름을 .old 로 바꾸고 새 exe 를 원래 이름으로 옮겨(apply)
   4) 새 exe 를 '--after-update <이전 pid>' 로 띄우고 지금 프로그램은 종료한다.
@@ -20,8 +24,11 @@ import threading
 import urllib.request
 
 REPO = "kwaho-stack/Alarm"
-LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"          # 예비(1시간 60번 제한)
+MANIFEST_URL = f"https://github.com/{REPO}/releases/latest/download/latest.json"
+DOWNLOAD_URL = "https://github.com/" + REPO + "/releases/download/v{version}/{file}"
 ASSET_NAME = "OTAlarm.exe"
+CACHE_SEC = 600     # 시작할 때·설정창 열 때 확인은 10분 안에 다시 묻지 않음
 DEV_VERSION = "1.0.0"
 UA = "OTAlarm-updater"
 
@@ -85,18 +92,78 @@ def pick_release(data):
     return None
 
 
-def check(timeout=10):
+def pick_manifest(data):
+    """latest.json → {version, url, size, sha256} (형식이 아니면 None)."""
+    if not isinstance(data, dict):
+        return None
+    ver = str(data.get("version", "")).lstrip("vV")
+    name = str(data.get("file") or ASSET_NAME)
+    if not parse_version(ver) or "/" in name or "\\" in name:
+        return None
+    sha = str(data.get("sha256") or "").lower()
+    return {"version": ver, "url": DOWNLOAD_URL.format(version=ver, file=name),
+            "size": int(data.get("size") or 0), "sha256": sha}
+
+
+def _read_json(url, timeout):
+    with _open(url, timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def error_text(e):
+    """실패 이유를 알기 쉬운 말로(괄호 안은 확인용 번호·종류)."""
+    import socket
+    import urllib.error
+    code = getattr(e, "code", None)
+    if isinstance(e, urllib.error.HTTPError):
+        if code in (403, 429):
+            return f"GitHub 접속이 잠시 제한되었습니다. 잠시 후 다시 확인해 주세요 ({code})"
+        if code == 404:
+            return "올라온 버전을 찾지 못했습니다 (404)"
+        if code in (407,):
+            return "기관 인터넷 프록시가 막았습니다 (407)"
+        return f"GitHub 서버 응답 오류입니다 ({code})"
+    reason = getattr(e, "reason", e)
+    if isinstance(reason, ssl.SSLError) or isinstance(e, ssl.SSLError):
+        return "보안 연결에 실패했습니다. 보안 프로그램이 막았을 수 있습니다 (SSL)"
+    if isinstance(reason, (socket.timeout, TimeoutError)) or isinstance(e, (socket.timeout, TimeoutError)):
+        return "응답이 너무 늦습니다. 인터넷 연결을 확인해 주세요 (시간 초과)"
+    if isinstance(e, urllib.error.URLError) or isinstance(e, OSError):
+        return "인터넷에 연결할 수 없습니다 (연결 실패)"
+    return f"새 버전을 확인하지 못했습니다 ({type(e).__name__})"
+
+
+_cache = {"at": 0.0, "result": None}
+_cache_lock = threading.Lock()
+
+
+def check(timeout=10, use_cache=False):
     """{'ok': True, 'current', 'latest', 'newer', 'release'} 또는 {'ok': False, 'error'}"""
+    import time
+    if use_cache:
+        with _cache_lock:
+            r = _cache["result"]
+            if r and time.monotonic() - _cache["at"] < CACHE_SEC:
+                return dict(r)
     cur = current_version()
+    rel, err = None, None
     try:
-        with _open(LATEST_URL, timeout) as r:
-            rel = pick_release(json.loads(r.read().decode("utf-8")))
+        rel = pick_manifest(_read_json(MANIFEST_URL, timeout))
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "current": cur, "error": f"새 버전을 확인하지 못했습니다 ({type(e).__name__})"}
+        err = e
+    if not rel:
+        # latest.json 이 없는 예전 릴리스(또는 github.com 이 막힌 경우)만 API 로 한 번 더
+        try:
+            rel = pick_release(_read_json(LATEST_URL, timeout))
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "current": cur, "error": error_text(err or e)}
     if not rel:
         return {"ok": False, "current": cur, "error": "올라온 버전이 없습니다"}
-    return {"ok": True, "current": cur, "latest": rel["version"],
-            "newer": is_newer(rel["version"], cur), "release": rel}
+    out = {"ok": True, "current": cur, "latest": rel["version"],
+           "newer": is_newer(rel["version"], cur), "release": rel}
+    with _cache_lock:
+        _cache.update(at=time.monotonic(), result=dict(out))
+    return out
 
 
 # ---------------------------------------------------------------- 내려받기 · 바꾸기
@@ -185,7 +252,7 @@ class Updater:
             raise RuntimeError("이 폴더에는 파일을 쓸 수 없습니다(실행 파일을 바탕화면 등으로 옮겨 주세요)")
         except Exception as e:  # noqa: BLE001  (네트워크 오류·보안 프로그램 차단 등)
             _rm(dest)
-            raise RuntimeError(f"내려받지 못했습니다 ({type(e).__name__})")
+            raise RuntimeError("내려받지 못했습니다 — " + error_text(e))
         if rel["size"] and got != rel["size"]:
             _rm(dest)
             raise RuntimeError("내려받은 파일 크기가 맞지 않습니다")

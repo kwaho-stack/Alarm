@@ -178,9 +178,10 @@ button { font-family: inherit; cursor: pointer; }
 .settings__label { font-size: 14px; color: var(--ink-soft); }
 .settings__label--ink { color: var(--ink); font-weight: 500; }
 .settings__value { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.settings__status { font-size: 14px; font-weight: 500; color: var(--ink); }
+.settings__status { font-size: 14px; font-weight: 500; color: var(--ink); line-height: 20px; padding: 10px 0; word-break: keep-all; }
 .settings__status--new { color: var(--accent); font-weight: 600; }
 .settings__btn {
+  flex: 0 0 auto; white-space: nowrap;   /* '다시 확인' 이 두 줄로 갈라지지 않게 */
   height: 32px; padding: 0 14px; border: 0; border-radius: 9px;
   font-size: 13px; font-weight: 600; background: #ffffff; color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line);

@@ -258,11 +258,11 @@
     }
   }
 
-  async function checkUpdate() {
+  async function checkUpdate(fresh) {
     if (preview) { setUpd("최신 버전입니다"); return; }
     setUpd("확인 중…", { disabled: true });
     let r = null;
-    try { r = await api().update_check(); } catch (x) { r = null; }
+    try { r = await api().update_check(!!fresh); } catch (x) { r = null; }
     showLatestInfo(r);
   }
 
@@ -308,7 +308,7 @@
     $("#settings-close").addEventListener("click", closeSettings);
     $("#settings").addEventListener("mousedown", (e) => { if (e.target === $("#settings")) closeSettings(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#settings").hidden) closeSettings(); });
-    $("#upd-btn").addEventListener("click", () => { if (upd.latest) startUpdate(); else checkUpdate(); });
+    $("#upd-btn").addEventListener("click", () => { if (upd.latest) startUpdate(); else checkUpdate(true); });
     $("#upd-auto").addEventListener("change", (e) => {
       if (!preview) { try { api().set_update_auto(e.target.checked); } catch (x) { /* 무시 */ } }
     });
