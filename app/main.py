@@ -34,7 +34,7 @@ import updater  # noqa: E402
 from icon import make_icon  # noqa: E402
 
 APP_NAME = "OTAlarm"
-APP_TITLE = "인사랑 스케줄러"
+APP_TITLE = "곁두리 데스크"
 WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
 MIN_W, MIN_H = 960, 720     # 가로는 FHD 화면 절반(Win+← 붙이기)까지 줄일 수 있음, 세로는 고정 높이까지
 SINGLE_PORT = 17656

@@ -132,15 +132,20 @@ button { font-family: inherit; cursor: pointer; }
 .navitem--active, .navitem--active:hover { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .navitem__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.sidebar__foot { display: flex; flex-direction: column; padding: 12px 12px 2px; }
+.sidebar__foot { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 0; }
+/* 버전(왼쪽) · 톱니바퀴(오른쪽) — 로그인 버튼 안쪽에서 좌우 12px 대칭 */
+.sidebar__meta { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px; }
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
+/* 로그인 버튼: 메뉴 선택 배경 박스와 같은 크기(폭 = 사이드바 안쪽, 높이·둥글기 = 메뉴), 색은 '인사랑 열기'와 같게 */
+.sidebar__login { justify-content: center; text-align: center; background: var(--accent); color: #fff; font-weight: 700; }
+.sidebar__login:hover { background: var(--accent-press); color: #fff; }
+.sidebar__login .navitem__label { flex: 0 1 auto; }
 
-/* ===== 왼쪽 아래 톱니바퀴: 왼쪽 탭 영역 안에서 v1.0 과 좌우 대칭
-   (v1.0 = 창 왼쪽 끝에서 22px, 톱니 아이콘 오른쪽 끝 = 세로줄(204px)에서 22px), 세로 가운데 = v1.0 가운데 ===== */
+/* ===== 톱니바퀴(설정) — 사이드바 아래 버전 줄 오른쪽 ===== */
 .gear {
-  position: fixed; left: 160px; bottom: 11px; z-index: 50;   /* 버튼 28px(160~188), 아이콘 16px(166~182) → 세로줄 204 까지 22px */
+  position: relative; flex: 0 0 28px;
   width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 8px;
-  background: transparent; color: rgba(55, 56, 60, 0.42); cursor: default;
+  background: transparent; color: var(--ink); cursor: default;   /* 잘 보이게 검은색 */
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
 .gear svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -1,4 +1,4 @@
-# 인사랑 스케줄러 — 초과근무 기록 알람
+# 곁두리 데스크 — 초과근무 기록 알람
 
 초과근무 기록 시간을 알려 주는 윈도우 상주 프로그램입니다.
 [for-officer(폼이)](https://github.com/kwaho-stack/for-officer)와 같은 구조(pywebview + 트레이 + 자동시작)와

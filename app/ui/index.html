@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>인사랑 스케줄러</title>
+  <title>곁두리 데스크</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="app">
   <!-- ===== 맨 윗줄(제목줄 직접 그림) ===== -->
   <header class="titlebar">
-    <span class="titlebar__name">인사랑 스케줄러</span>
+    <span class="titlebar__name">곁두리 데스크</span>
     <span class="titlebar__page" id="topbar-title">초과근무 기록 알람</span>
     <button class="titlebar__btn" id="tb-min" type="button" aria-label="최소화">
       <svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg>
@@ -29,7 +29,7 @@
 
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">
-    <div class="sidebar__brand">인사랑<br />스케줄러</div>
+    <div class="sidebar__brand">곁두리<br />데스크</div>
 
     <nav class="sidebar__nav">
       <span class="sidebar__group">알람</span>
@@ -43,7 +43,17 @@
     </nav>
 
     <div class="sidebar__foot">
-      <span class="sidebar__metasub">v1.0</span>
+      <!-- 버전 · 톱니바퀴: 로그인 버튼 안쪽 기준 좌우 대칭(v1.0 = 버튼 왼쪽 끝에서 12px, 톱니 아이콘 = 버튼 오른쪽 끝에서 12px) -->
+      <div class="sidebar__meta">
+        <span class="sidebar__metasub" id="side-ver">v1.0</span>
+        <button class="gear" id="gear" type="button" aria-label="설정" title="설정">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
+      </div>
+      <!-- 로그인: 왼쪽 메뉴를 눌렀을 때 배경 박스와 같은 크기 -->
+      <button class="navitem sidebar__login" id="login-btn" type="button">
+        <span class="navitem__label">로그인</span>
+      </button>
     </div>
   </aside>
 
@@ -143,7 +153,7 @@
   <!-- 최초 1회 비밀번호 -->
   <div class="lock" id="lock" hidden>
     <form class="lock__card" id="lock-form" autocomplete="off">
-      <div class="lock__brand">인사랑<br />스케줄러</div>
+      <div class="lock__brand">곁두리<br />데스크</div>
       <h1 class="lock__title">처음 한 번만 확인할게요</h1>
       <p class="lock__hint">비밀번호를 입력하면 이 PC에서 계속 사용할 수 있습니다.</p>
       <input class="input" type="password" id="lock-pw" placeholder="비밀번호" aria-label="비밀번호" />
@@ -151,11 +161,6 @@
       <button class="btn btn--primary lock__btn" id="lock-btn" type="submit">확인</button>
     </form>
   </div>
-
-  <!-- ===== 설정(왼쪽 아래 톱니바퀴) — 왼쪽 탭 영역에서 v1.0 과 좌우 대칭: 세로줄에서 22px ===== -->
-  <button class="gear" id="gear" type="button" aria-label="설정" title="설정">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
-  </button>
 
   <div class="settings" id="settings" hidden>
     <div class="settings__card" role="dialog" aria-modal="true" aria-labelledby="settings-title">

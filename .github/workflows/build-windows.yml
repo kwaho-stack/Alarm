@@ -94,5 +94,5 @@ jobs:
           $man = @{ version = $env:VERSION; file = "OTAlarm.exe"; size = $exe.Length; sha256 = $sha } | ConvertTo-Json -Compress
           [System.IO.File]::WriteAllText("dist/latest.json", $man, (New-Object System.Text.UTF8Encoding $false))
           Get-Content dist/latest.json
-          gh release create $tag dist/OTAlarm.exe dist/latest.json --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "인사랑 스케줄러 $tag" --notes $notes --latest
+          gh release create $tag dist/OTAlarm.exe dist/latest.json --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "곁두리 데스크 $tag" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { throw "릴리스 생성 실패" }

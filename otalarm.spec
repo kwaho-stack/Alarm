@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller 스펙 — 인사랑 스케줄러(OTAlarm) 윈도우 단일 실행파일
+# PyInstaller 스펙 — 곁두리 데스크(OTAlarm) 윈도우 단일 실행파일
 #
 #   python tools/gen_holidays.py                 # 공휴일 표 갱신(빌드 때)
 #   python app/icon.py build/otalarm.ico         # (선택) exe 아이콘
