@@ -61,11 +61,11 @@
       $("#ot-sub").textContent = "오늘부터 " + st.ot.month + "월 " + st.ot.last_day + "일까지 " + st.ot.usable + "일 × 4시간" +
         (st.ot.excluded ? " (둘째·넷째 금요일 " + st.ot.excluded + "일 제외)" : "");
     }
-    showDone(st.last_done);
     const on = st.enabled !== false;
+    showDone(on ? st.last_done : null);   // 자동 알람을 끄면 작동 완료도 숨김
     $("#alarm-on").checked = on;
     $(".alarm").classList.toggle("is-off", !on);
-    $("#next").textContent = !on ? "자동 알람이 꺼져 있습니다" : (st.next ? "다음 알람 · " + st.next : "");
+    $("#next-text").textContent = !on ? "자동 알람이 꺼져 있습니다" : (st.next ? "다음 알람 · " + st.next : "");
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
   }
@@ -83,11 +83,11 @@
     try { render(await api().set_minute(v)); } catch (e) { /* 무시 */ }
   }
 
-  // ---------- 작동 완료 표시(두 번째 박스 아래 글자만) ----------
+  // ---------- 작동 완료 표시(다음 알람 줄 뒤에 회색으로) ----------
   function showDone(hhmm) {
     const el = $("#done");
     el.hidden = !hhmm;
-    el.textContent = hhmm ? hhmm + " 작동 완료" : "";
+    el.textContent = hhmm ? hhmm + " 작동 완료 ✓" : "";
   }
   // 파이썬에서 알람이 작동하면 호출
   let previewDone = null;
