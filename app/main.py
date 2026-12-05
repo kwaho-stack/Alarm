@@ -282,6 +282,33 @@ def start_hang_watch():
     threading.Thread(target=_loop, name="hang-watch", daemon=True).start()
 
 
+def on_ui_thread(window, fn):
+    """fn 을 창(UI) 스레드에서 실행하고 끝날 때까지 기다린다.
+    주의: 다른 스레드에서 WinForms 속성(TopMost·Size·WindowState 등)을 직접 바꾸면 안 된다.
+    pythonnet 은 '속성' 접근 때는 파이썬 실행권(GIL)을 놓지 않아서, 창 스레드가 그 순간 파이썬을
+    부르려 하면(화면 클릭 → JsApi 호출 등) 서로를 기다리며 프로그램 전체가 영원히 멈춘다.
+    Invoke 는 '메서드'라서 기다리는 동안 GIL 을 놓으므로 안전하다."""
+    from System import Action  # pythonnet
+    form = window.native
+    if form.InvokeRequired:
+        form.Invoke(Action(fn))
+    else:
+        fn()
+
+
+def bring_to_front(window):
+    """트레이 '열기'·두 번째 실행 때 창을 맨 앞으로(잠깐 항상 위 → 해제)."""
+    if not sys.platform.startswith("win"):
+        return
+
+    def run():
+        form = window.native
+        form.TopMost = True
+        form.TopMost = False
+        form.Activate()
+    _safe(lambda: on_ui_thread(window, run))
+
+
 def fix_window_size(window):
     """창을 정확히 WIN_W×WIN_H 로 맞춘다(화면에 보이기 직전, UI 스레드에서 호출).
     pywebview 는 크기를 정한 뒤 테두리 없는 창으로 바꾸는데, 이때 WinForms 가 안쪽 크기를
@@ -363,11 +390,7 @@ class App:
                 getattr(w, fn)()
             except Exception:
                 pass
-        try:
-            w.on_top = True
-            w.on_top = False
-        except Exception:
-            pass
+        bring_to_front(w)
 
     def on_closing(self):
         if self.quitting or self.tray is None or not self.activated:
@@ -796,6 +819,34 @@ def selftest(out_path):
                 os.environ["LOCALAPPDATA"] = old_env
             f.Dispose()
     check("hang-watch", _hang_watch)
+
+    def _front_from_thread():
+        # 트레이 스레드에서 창 맨 앞으로 올리기 — 창 스레드가 파이썬을 돌리는 중이어도 멈추지 않아야 함
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from System.Windows.Forms import Application, Form, FormStartPosition
+        f = Form()
+        try:
+            f.StartPosition = FormStartPosition.Manual
+            f.ShowInTaskbar = False
+            f.Show()
+            Application.DoEvents()
+
+            class W:
+                native = f
+            done = threading.Event()
+            t = threading.Thread(target=lambda: (bring_to_front(W), done.set()), daemon=True)
+            t.start()
+            t_end = time.time() + 5.0
+            while not done.is_set() and time.time() < t_end:
+                Application.DoEvents()           # 창 스레드가 파이썬을 계속 부르는 상황
+                time.sleep(0.01)
+            assert done.is_set(), "bring_to_front did not finish (deadlock)"
+            assert not f.TopMost
+            return "ok"
+        finally:
+            f.Dispose()
+    check("front-from-thread", _front_from_thread)
     def _version():
         v = updater.current_version()
         if getattr(sys, "frozen", False):
