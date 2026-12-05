@@ -106,13 +106,16 @@ namespace OTAlarmNative
         }
 
         // 최소 '보이는 창' 크기(물리 px). 가로 = 창이 놓인 모니터 작업 영역의 절반
-        // (Win+← 로 왼쪽에 붙였을 때 폭까지만 줄어듦, 틀 테두리 오차 4px 여유), 단 minW 보다는 작아지지 않음.
+        // (Win+← 로 왼쪽에 붙였을 때 폭까지만 줄어듦, 틀 테두리 오차 4px 여유). 큰 모니터는 960 까지,
+        // 단 minW 보다는 작아지지 않음.
         // 세로 = minH, 단 작업 영역이 더 낮으면 작업 영역 높이.
+        public const int BigScreenMinW = 960;   // 화면 절반이 이보다 넓은 큰 모니터에서도 이 폭까지는 줄일 수 있음(논리 px)
         public int[] MinClient()
         {
             double s = Dpi() / 96.0;
             Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
-            int w = Math.Max(wa.Width / 2 - (int)Math.Ceiling(4 * s), (int)Math.Round(minW * s));
+            int w = Math.Min(wa.Width / 2 - (int)Math.Ceiling(4 * s), (int)Math.Round(BigScreenMinW * s));   // 큰 모니터는 960까지
+            w = Math.Max(w, (int)Math.Round(minW * s));
             int h = Math.Min((int)Math.Round(minH * s), wa.Height);
             return new int[] { w, h };
         }

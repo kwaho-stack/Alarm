@@ -115,6 +115,7 @@
   function wire() {
     $$(".navitem").forEach((b) => b.addEventListener("click", () => {
       $$(".navitem").forEach((x) => x.classList.toggle("navitem--active", x === b));
+      document.body.dataset.tab = b.dataset.tab;   // 탭별 박스 폭 규칙(style.css)
       $("#panel-alarm").hidden = b.dataset.tab !== "alarm";
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";

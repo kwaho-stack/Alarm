@@ -38,7 +38,7 @@ from icon import make_icon  # noqa: E402
 APP_NAME = "OTAlarm"
 APP_TITLE = "곁두리 데스크"
 WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
-MIN_W, MIN_H = 640, 720     # 최소 가로 = 모니터 화면 절반(Win+← 붙이기 폭, framehelper 가 계산), 단 640 아래로는 안 줄어듦 / 세로는 고정 높이까지
+MIN_W, MIN_H = 640, 720     # 최소 가로 = 모니터 화면 절반(Win+← 붙이기 폭, 큰 모니터는 960, framehelper 가 계산), 단 640 아래로는 안 줄어듦 / 세로는 고정 높이까지
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -812,7 +812,8 @@ def selftest(out_path):
             from System.Windows.Forms import Screen
             wa = Screen.FromHandle(f.Handle).WorkingArea
             s = dpi / 96
-            want = (max(wa.Width // 2 - math.ceil(4 * s), round(MIN_W * s)), min(round(MIN_H * s), wa.Height))
+            want = (max(min(wa.Width // 2 - math.ceil(4 * s), round(960 * s)), round(MIN_W * s)),
+                    min(round(MIN_H * s), wa.Height))
             assert tuple(h.MinClient()) == want, (tuple(h.MinClient()), want)   # 화면 절반 규칙
             assert small == want, (small, want)
 

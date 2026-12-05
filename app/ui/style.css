@@ -67,6 +67,8 @@ button { font-family: inherit; cursor: pointer; }
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
 /* 창이 좁아 여백이 38px(왼쪽 탭 선택 박스 끝 ~ 세로줄 거리)보다 작아질 때부터는 여백 38px 고정, 박스가 줄어듦 */
 :root { --side: max(38px, calc((100vw - 815px) / 2)); }
+/* 초과근무 기록 알람 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
+.app[data-tab="alarm"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
