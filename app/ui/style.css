@@ -308,6 +308,57 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 키 비활성화 (for-officer 와 동일) ===== */
 .card__title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
+/* ===== 일정관리 · 캘린더 ===== */
+/* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
+.cal-panel { padding: 20px var(--side) 0 calc(29px + var(--side)); }
+.cal { height: 576px; display: flex; flex-direction: column; padding: 22px 20px 14px; }
+.cal__head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 14px; }
+.cal__title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-display); }
+.cal__month { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
+.cal__year { font-size: 15px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.cal__nav { display: flex; align-items: center; gap: 4px; }
+.cal__today {
+  height: 30px; padding: 0 12px; margin-right: 4px; border: 0; border-radius: 9px;
+  background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600;
+  transition: background 0.15s var(--ease);
+}
+.cal__today:hover { background: var(--fill-strong); }
+.cal__arrow {
+  width: 30px; height: 30px; padding: 6px; border: 0; border-radius: 9px; background: transparent; color: var(--ink);
+  transition: background 0.15s var(--ease);
+}
+.cal__arrow:hover { background: var(--surface-2); }
+.cal__arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cal__dow { display: grid; grid-template-columns: repeat(7, 1fr); padding-bottom: 8px; }
+.cal__dow span { text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.cal__dow .is-sun { color: #e5647a; }
+.cal__dow .is-sat { color: #5b7ff0; }
+.cal__grid { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 1fr); }
+.cal__cell {
+  position: relative; min-width: 0; padding: 6px 5px 4px; border-top: 1px solid rgba(112, 115, 124, 0.12);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default;
+  transition: background 0.12s var(--ease);
+}
+.cal__cell:hover { background: rgba(139, 109, 255, 0.05); border-radius: 10px; }
+.cal__num {
+  width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center;
+  font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.cal__cell.is-sun .cal__num, .cal__cell.is-hol .cal__num { color: #e5647a; }
+.cal__cell.is-sat .cal__num { color: #5b7ff0; }
+.cal__cell.is-out .cal__num { opacity: 0.35; }
+.cal__cell.is-today .cal__num { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 3px 8px rgba(139, 109, 255, 0.35); }
+.cal__cell.is-sel:not(.is-today) .cal__num { background: var(--accent-soft); color: var(--accent); }
+.cal__hol { max-width: 100%; font-size: 10.5px; font-weight: 600; color: #e5647a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal__ev {
+  width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 15px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--accent-soft); color: var(--accent-press);
+}
+.cal__ev--green { background: #e6f7ef; color: #1f9d63; }
+.cal__ev--amber { background: #fff3e0; color: #d9822b; }
+.cal__ev--blue { background: #e8efff; color: #4a6fe3; }
+
 .keylock-panel { padding: 13.5px var(--side) 0 calc(29px + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {

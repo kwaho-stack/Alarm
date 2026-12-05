@@ -511,6 +511,20 @@ class JsApi:
                    "update_auto": self._app.store.get_update_auto()})
         return st
 
+    def get_holidays(self, year, month):
+        """캘린더용: 그 달의 공휴일 {일: 이름} (주말 제외)."""
+        out = {}
+        try:
+            d = _dt.date(int(year), int(month), 1)
+            while d.month == int(month):
+                name = scheduler.holiday_name(d)
+                if name:
+                    out[d.day] = name
+                d += _dt.timedelta(days=1)
+        except Exception:
+            pass
+        return out
+
     def get_status(self):
         if not self._app.activated:
             return {"locked": True}

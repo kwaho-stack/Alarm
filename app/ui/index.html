@@ -36,6 +36,10 @@
       <button class="navitem navitem--active" data-tab="alarm" type="button">
         <span class="navitem__label">초과근무 기록 알람</span>
       </button>
+      <span class="sidebar__group">일정관리</span>
+      <button class="navitem" data-tab="calendar" type="button">
+        <span class="navitem__label">캘린더</span>
+      </button>
       <span class="sidebar__group">특수 기능</span>
       <button class="navitem" data-tab="keylock" type="button">
         <span class="navitem__label">키 비활성화</span>
@@ -97,6 +101,22 @@
         </div>
         <div class="ot__num"><span id="ot-hours">0</span><span class="ot__unit">시간</span></div>
         <p class="ot__sub" id="ot-sub">&nbsp;</p>
+      </div>
+    </section>
+
+    <!-- 일정관리 · 캘린더 (크기 = 초과근무 기록 알람의 첫 박스 윗선 ~ 마지막 박스 아랫선) -->
+    <section class="cal-panel" id="panel-calendar" hidden>
+      <div class="card cal">
+        <div class="cal__head">
+          <h2 class="cal__title"><span class="cal__month" id="cal-month">12월</span><span class="cal__year" id="cal-year">2026</span></h2>
+          <div class="cal__nav">
+            <button class="cal__today" id="cal-today" type="button">오늘</button>
+            <button class="cal__arrow" id="cal-prev" type="button" aria-label="이전 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+            <button class="cal__arrow" id="cal-next" type="button" aria-label="다음 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
+          </div>
+        </div>
+        <div class="cal__dow"><span class="is-sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="is-sat">토</span></div>
+        <div class="cal__grid" id="cal-grid"></div>
       </div>
     </section>
 

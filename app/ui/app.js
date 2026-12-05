@@ -117,6 +117,8 @@
       $$(".navitem").forEach((x) => x.classList.toggle("navitem--active", x === b));
       $("#panel-alarm").hidden = b.dataset.tab !== "alarm";
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
+      $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
+      if (b.dataset.tab === "calendar") renderCal();
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -322,6 +324,83 @@
     }
   }
 
+  // ---------- 일정관리 · 캘린더 ----------
+  const calNow = new Date();
+  let calY = calNow.getFullYear(), calM = calNow.getMonth(), calSel = null;
+  const calHol = {};            // "YYYY-MM" → { 일: 이름 }
+  let calEvents = {};           // "YYYY-MM-DD" → [{ title, color }]   (저장 기능은 다음 단계)
+  const PREVIEW_HOL = { "2026-12-25": "기독탄신일", "2027-01-01": "신정", "2027-02-06": "설날 전날",
+    "2027-02-07": "설날", "2027-02-08": "설날 다음날", "2027-02-09": "설날 대체 휴일" };
+  const ymd = (y, m, d) => y + "-" + pad(m + 1) + "-" + pad(d);
+
+  async function loadHol(y, m) {
+    const key = y + "-" + pad(m + 1);
+    if (calHol[key]) return calHol[key];
+    let r = {};
+    if (preview || !api() || !api().get_holidays) {
+      Object.keys(PREVIEW_HOL).forEach((k) => { if (k.startsWith(key)) r[+k.slice(8)] = PREVIEW_HOL[k]; });
+    } else {
+      try { r = (await api().get_holidays(y, m + 1)) || {}; } catch (e) { r = {}; }
+    }
+    calHol[key] = r;
+    return r;
+  }
+
+  async function renderCal() {
+    const y = calY, m = calM;
+    $("#cal-month").textContent = (m + 1) + "월";
+    $("#cal-year").textContent = y;
+    const hol = await loadHol(y, m);
+    const first = new Date(y, m, 1).getDay();
+    const today = new Date();
+    const grid = $("#cal-grid");
+    grid.textContent = "";
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(y, m, 1 - first + i);
+      const inMonth = d.getMonth() === m;
+      const key = ymd(d.getFullYear(), d.getMonth(), d.getDate());
+      const cell = document.createElement("div");
+      cell.className = "cal__cell";
+      if (d.getDay() === 0) cell.classList.add("is-sun");
+      if (d.getDay() === 6) cell.classList.add("is-sat");
+      if (!inMonth) cell.classList.add("is-out");
+      if (d.toDateString() === today.toDateString()) cell.classList.add("is-today");
+      if (calSel === key) cell.classList.add("is-sel");
+      const num = document.createElement("span");
+      num.className = "cal__num";
+      num.textContent = d.getDate();
+      cell.appendChild(num);
+      if (inMonth && hol[d.getDate()]) {
+        cell.classList.add("is-hol");
+        const h = document.createElement("span");
+        h.className = "cal__hol";
+        h.textContent = hol[d.getDate()].split(";")[0];
+        cell.appendChild(h);
+      }
+      (calEvents[key] || []).slice(0, 2).forEach((ev) => {
+        const e = document.createElement("span");
+        e.className = "cal__ev" + (ev.color ? " cal__ev--" + ev.color : "");
+        e.textContent = ev.title;
+        cell.appendChild(e);
+      });
+      cell.addEventListener("click", () => {
+        calSel = key;
+        if (!inMonth) { calY = d.getFullYear(); calM = d.getMonth(); }
+        renderCal();
+      });
+      grid.appendChild(cell);
+    }
+  }
+
+  function wireCal() {
+    const go = (dm) => { const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
+    $("#cal-prev").addEventListener("click", () => go(-1));
+    $("#cal-next").addEventListener("click", () => go(1));
+    $("#cal-today").addEventListener("click", () => { const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
+  }
+  // 미리보기(시안)용
+  window.__calDemo = function (events) { calEvents = events || {}; renderCal(); };
+
   // ---------- 시작 ----------
   let booted = false;
   async function boot(isPreview) {
@@ -329,6 +408,7 @@
     booted = true;
     preview = isPreview;
     wire();
+    wireCal();
     let kl = {};
     if (preview) {
       try { minute = parseInt(localStorage.getItem("otalarm.minute"), 10); } catch (e) { minute = NaN; }
