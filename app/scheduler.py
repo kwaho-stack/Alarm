@@ -66,6 +66,57 @@ def day_info(day):
     return {"holiday": False, "reason": None}
 
 
+_EVENT_COLORS = ("", "green", "amber", "blue")
+
+
+def clean_events(data):
+    """캘린더 일정 검증: {"YYYY-MM-DD": [{id, title(40자), color}]} 만 남긴다."""
+    import re
+    out = {}
+    if not isinstance(data, dict):
+        return out
+    for day, evs in data.items():
+        if not (isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)) or not isinstance(evs, list):
+            continue
+        keep = []
+        for ev in evs[:50]:
+            if not isinstance(ev, dict):
+                continue
+            title = str(ev.get("title") or "").strip()[:40]
+            if not title:
+                continue
+            color = ev.get("color") or ""
+            keep.append({"id": str(ev.get("id") or "")[:24] or f"{day}-{len(keep)}",
+                         "title": title, "color": color if color in _EVENT_COLORS else ""})
+        if keep:
+            out[day] = keep
+    return out
+
+
+def _events_path():
+    return os.path.join(data_dir(), "events.json")
+
+
+def load_events():
+    try:
+        with open(_events_path(), "r", encoding="utf-8") as f:
+            return clean_events(json.load(f))
+    except Exception:
+        return {}
+
+
+def save_events(data):
+    path = _events_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean_events(data), f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
 def data_dir():
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") \
         or os.path.join(os.path.expanduser("~"), ".local", "share")

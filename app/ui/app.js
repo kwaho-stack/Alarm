@@ -118,7 +118,7 @@
       $("#panel-alarm").hidden = b.dataset.tab !== "alarm";
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
-      if (b.dataset.tab === "calendar") renderCal();
+      if (b.dataset.tab === "calendar") renderCal(); else closePop();
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -328,7 +328,9 @@
   const calNow = new Date();
   let calY = calNow.getFullYear(), calM = calNow.getMonth(), calSel = null;
   const calHol = {};            // "YYYY-MM" → { 일: 이름 }
-  let calEvents = {};           // "YYYY-MM-DD" → [{ title, color }]   (저장 기능은 다음 단계)
+  let calEvents = {};           // "YYYY-MM-DD" → [{ id, title, color }]
+  let calLoaded = false;
+  const CAL_COLORS = { "": "#8b6dff", green: "#2bb673", amber: "#f0a23b", blue: "#5b7ff0" };
   const PREVIEW_HOL = { "2026-12-25": "기독탄신일", "2027-01-01": "신정", "2027-02-06": "설날 전날",
     "2027-02-07": "설날", "2027-02-08": "설날 다음날", "2027-02-09": "설날 대체 휴일" };
   const ymd = (y, m, d) => y + "-" + pad(m + 1) + "-" + pad(d);
@@ -346,7 +348,29 @@
     return r;
   }
 
+  // 일정 불러오기·저장: 데스크톱은 %LOCALAPPDATA%\OTAlarm\events.json, 미리보기는 브라우저 저장소
+  async function loadEvents() {
+    if (calLoaded) return;
+    calLoaded = true;
+    let r = null;
+    if (preview || !api()) {
+      try { r = JSON.parse(localStorage.getItem("otalarm.events") || "{}"); } catch (e) { r = {}; }
+    } else {
+      try { r = await api().events_load(); } catch (e) { r = {}; }
+    }
+    calEvents = (r && typeof r === "object") ? r : {};
+  }
+  async function saveEvents() {
+    Object.keys(calEvents).forEach((k) => { if (!calEvents[k] || !calEvents[k].length) delete calEvents[k]; });
+    if (preview || !api()) {
+      try { localStorage.setItem("otalarm.events", JSON.stringify(calEvents)); } catch (e) { /* 무시 */ }
+      return true;
+    }
+    try { return !!(await api().events_save(calEvents)); } catch (e) { return false; }
+  }
+
   async function renderCal() {
+    await loadEvents();
     const y = calY, m = calM;
     $("#cal-month").textContent = (m + 1) + "월";
     $("#cal-year").textContent = y;
@@ -361,6 +385,7 @@
       const key = ymd(d.getFullYear(), d.getMonth(), d.getDate());
       const cell = document.createElement("div");
       cell.className = "cal__cell";
+      cell.dataset.key = key;
       if (d.getDay() === 0) cell.classList.add("is-sun");
       if (d.getDay() === 6) cell.classList.add("is-sat");
       if (!inMonth) cell.classList.add("is-out");
@@ -377,29 +402,136 @@
         h.textContent = hol[d.getDate()].split(";")[0];
         cell.appendChild(h);
       }
-      (calEvents[key] || []).slice(0, 2).forEach((ev) => {
+      const evs = calEvents[key] || [];
+      // 칸에는 두 줄까지: 공휴일 이름이 한 줄을 차지하고, 넘치면 마지막 줄은 '+N'
+      const room = hol[d.getDate()] && inMonth ? 1 : 2;
+      const shown = evs.length > room ? room - 1 : evs.length;
+      evs.slice(0, shown).forEach((ev) => {
         const e = document.createElement("span");
         e.className = "cal__ev" + (ev.color ? " cal__ev--" + ev.color : "");
         e.textContent = ev.title;
+        e.addEventListener("click", (x) => { x.stopPropagation(); openPop(key, ev.id); });
         cell.appendChild(e);
       });
+      if (evs.length > shown) {
+        const more = document.createElement("span");
+        more.className = "cal__more";
+        more.textContent = "+" + (evs.length - shown);
+        cell.appendChild(more);
+      }
       cell.addEventListener("click", () => {
         calSel = key;
-        if (!inMonth) { calY = d.getFullYear(); calM = d.getMonth(); }
-        renderCal();
+        if (!inMonth) { calY = d.getFullYear(); calM = d.getMonth(); renderCal().then(() => openPop(key)); return; }
+        renderCal().then(() => openPop(key));
       });
       grid.appendChild(cell);
     }
   }
 
+  // ----- 일정 입력창 -----
+  let pop = { key: null, id: null, color: "" };
+  function setPopColor(c) {
+    pop.color = c || "";
+    $$(".calpop__color").forEach((b) => b.classList.toggle("is-on", (b.dataset.color || "") === pop.color));
+  }
+  function placePop(key) {
+    const el = $("#calpop"), cal = $(".cal");
+    const cell = $('.cal__cell[data-key="' + key + '"]');
+    const cr = cal.getBoundingClientRect();
+    const r = cell ? cell.getBoundingClientRect() : $("#cal-add").getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight, gap = 8;
+    let left = r.right - cr.left + gap;
+    if (left + w > cr.width - 8) left = r.left - cr.left - w - gap;       // 오른쪽에 자리가 없으면 왼쪽
+    left = Math.max(8, Math.min(left, cr.width - w - 8));
+    let top = r.top - cr.top;
+    top = Math.max(8, Math.min(top, cr.height - h - 8));
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+  }
+  function openPop(key, id) {
+    const [yy, mm, dd] = key.split("-").map(Number);
+    const dt = new Date(yy, mm - 1, dd);
+    pop = { key, id: id || null, color: "" };
+    $("#calpop-date").textContent = mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
+    const evs = calEvents[key] || [];
+    const list = $("#calpop-list");
+    list.textContent = "";
+    list.hidden = evs.length === 0;
+    evs.forEach((ev) => {
+      const li = document.createElement("li");
+      if (ev.id === pop.id) li.className = "is-edit";
+      const dot = document.createElement("i");
+      dot.style.setProperty("--c", CAL_COLORS[ev.color || ""] || CAL_COLORS[""]);
+      const t = document.createElement("span");
+      t.textContent = ev.title;
+      li.append(dot, t);
+      li.addEventListener("click", () => openPop(key, ev.id));
+      list.appendChild(li);
+    });
+    const cur = evs.find((e) => e.id === pop.id);
+    $("#calpop-title").value = cur ? cur.title : "";
+    setPopColor(cur ? cur.color : "");
+    $("#calpop-del").hidden = !cur;
+    $("#calpop-save").textContent = cur ? "수정" : "저장";
+    $("#calpop").hidden = false;
+    placePop(key);
+    setTimeout(() => { const i = $("#calpop-title"); i.focus(); i.select(); }, 0);
+  }
+  function closePop() { $("#calpop").hidden = true; pop = { key: null, id: null, color: "" }; }
+  async function savePop() {
+    const title = $("#calpop-title").value.trim();
+    if (!pop.key) return;
+    if (!title) { $("#calpop-title").focus(); return; }
+    const evs = calEvents[pop.key] = calEvents[pop.key] || [];
+    const cur = evs.find((e) => e.id === pop.id);
+    if (cur) { cur.title = title; cur.color = pop.color; }
+    else evs.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, color: pop.color });
+    const key = pop.key;
+    closePop();
+    await saveEvents();
+    calSel = key;
+    renderCal();
+  }
+  async function deletePop() {
+    if (!pop.key || !pop.id) return;
+    calEvents[pop.key] = (calEvents[pop.key] || []).filter((e) => e.id !== pop.id);
+    closePop();
+    await saveEvents();
+    renderCal();
+  }
+
   function wireCal() {
-    const go = (dm) => { const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
+    const go = (dm) => { closePop(); const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
     $("#cal-prev").addEventListener("click", () => go(-1));
     $("#cal-next").addEventListener("click", () => go(1));
-    $("#cal-today").addEventListener("click", () => { const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
+    $("#cal-today").addEventListener("click", () => { closePop(); const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
+    $("#cal-add").addEventListener("click", (x) => {
+      x.stopPropagation();
+      const t = new Date();
+      let key = calSel;
+      if (!key) { key = ymd(t.getFullYear(), t.getMonth(), t.getDate()); }
+      const [yy, mm] = key.split("-").map(Number);
+      if (yy !== calY || mm - 1 !== calM) { calY = yy; calM = mm - 1; }
+      calSel = key;
+      renderCal().then(() => openPop(key));
+    });
+    $$(".calpop__color").forEach((b) => b.addEventListener("click", () => setPopColor(b.dataset.color)));
+    $("#calpop-save").addEventListener("click", savePop);
+    $("#calpop-cancel").addEventListener("click", closePop);
+    $("#calpop-x").addEventListener("click", closePop);
+    $("#calpop-del").addEventListener("click", deletePop);
+    $("#calpop-title").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); savePop(); }
+      else if (e.key === "Escape") closePop();
+    });
+    $("#calpop").addEventListener("click", (e) => e.stopPropagation());
+    // 입력창 바깥(캘린더 칸 제외)을 누르면 닫힘
+    document.addEventListener("mousedown", (e) => {
+      if ($("#calpop").hidden) return;
+      if (e.target.closest("#calpop") || e.target.closest(".cal__cell") || e.target.closest("#cal-add")) return;
+      closePop();
+    });
   }
-  // 미리보기(시안)용
-  window.__calDemo = function (events) { calEvents = events || {}; renderCal(); };
 
   // ---------- 시작 ----------
   let booted = false;

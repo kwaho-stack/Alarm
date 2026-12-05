@@ -110,6 +110,7 @@
         <div class="cal__head">
           <h2 class="cal__title"><span class="cal__month" id="cal-month">12월</span><span class="cal__year" id="cal-year">2026</span></h2>
           <div class="cal__nav">
+            <button class="cal__arrow cal__add" id="cal-add" type="button" aria-label="일정 추가" title="일정 추가"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <button class="cal__today" id="cal-today" type="button">오늘</button>
             <button class="cal__arrow" id="cal-prev" type="button" aria-label="이전 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
             <button class="cal__arrow" id="cal-next" type="button" aria-label="다음 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
@@ -117,6 +118,28 @@
         </div>
         <div class="cal__dow"><span class="is-sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="is-sat">토</span></div>
         <div class="cal__grid" id="cal-grid"></div>
+
+        <!-- 일정 입력창: 날짜를 누르면 그 옆에 뜸 -->
+        <div class="calpop" id="calpop" hidden>
+          <div class="calpop__head">
+            <span class="calpop__date" id="calpop-date">12월 5일 (토)</span>
+            <button class="calpop__x" id="calpop-x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          </div>
+          <ul class="calpop__list" id="calpop-list" hidden></ul>
+          <input class="calpop__input" id="calpop-title" type="text" maxlength="40" placeholder="일정 제목" autocomplete="off" />
+          <div class="calpop__colors" id="calpop-colors">
+            <button type="button" class="calpop__color is-on" data-color="" style="--c:#8b6dff" aria-label="보라"></button>
+            <button type="button" class="calpop__color" data-color="green" style="--c:#2bb673" aria-label="초록"></button>
+            <button type="button" class="calpop__color" data-color="amber" style="--c:#f0a23b" aria-label="주황"></button>
+            <button type="button" class="calpop__color" data-color="blue" style="--c:#5b7ff0" aria-label="파랑"></button>
+          </div>
+          <div class="calpop__foot">
+            <button class="calpop__del" id="calpop-del" type="button" hidden>삭제</button>
+            <span class="calpop__sp"></span>
+            <button class="calpop__btn" id="calpop-cancel" type="button">취소</button>
+            <button class="calpop__btn calpop__btn--primary" id="calpop-save" type="button">저장</button>
+          </div>
+        </div>
       </div>
     </section>
 

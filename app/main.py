@@ -511,6 +511,17 @@ class JsApi:
                    "update_auto": self._app.store.get_update_auto()})
         return st
 
+    def events_load(self):
+        """캘린더 일정 {"YYYY-MM-DD": [{id, title, color}]} (이 컴퓨터에 저장)."""
+        if not self._app.activated:
+            return {}
+        return scheduler.load_events()
+
+    def events_save(self, events):
+        if not self._app.activated:
+            return False
+        return scheduler.save_events(events)
+
     def get_holidays(self, year, month):
         """캘린더용: 그 달의 공휴일 {일: 이름} (주말 제외)."""
         out = {}
