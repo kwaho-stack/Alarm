@@ -14,6 +14,7 @@
 
 import datetime as _dt
 import json
+import math
 import os
 import socket
 import sys
@@ -37,7 +38,7 @@ from icon import make_icon  # noqa: E402
 APP_NAME = "OTAlarm"
 APP_TITLE = "곁두리 데스크"
 WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
-MIN_W, MIN_H = 960, 720     # 가로는 FHD 화면 절반(Win+← 붙이기)까지 줄일 수 있음, 세로는 고정 높이까지
+MIN_W, MIN_H = 640, 720     # 최소 가로 = 모니터 화면 절반(Win+← 붙이기 폭, framehelper 가 계산), 단 640 아래로는 안 줄어듦 / 세로는 고정 높이까지
 SINGLE_PORT = 17656
 DAYS_KO = "월화수목금토일"
 
@@ -807,8 +808,12 @@ def selftest(out_path):
             st = u.GetWindowLongW(hwnd, -16)
             assert st & 0x00040000 and st & 0x00C00000, hex(st)
             dpi = h.Dpi()
-            small = client(800, 600)          # 최소 크기 아래로는 안 줄어야 함
-            want = (round(MIN_W * dpi / 96), round(MIN_H * dpi / 96))
+            small = client(400, 300)          # 최소 크기 아래로는 안 줄어야 함
+            from System.Windows.Forms import Screen
+            wa = Screen.FromHandle(f.Handle).WorkingArea
+            s = dpi / 96
+            want = (max(wa.Width // 2 - math.ceil(4 * s), round(MIN_W * s)), min(round(MIN_H * s), wa.Height))
+            assert tuple(h.MinClient()) == want, (tuple(h.MinClient()), want)   # 화면 절반 규칙
             assert small == want, (small, want)
 
             # 최소화·최대화 후 원래 크기로 돌아와도 크기가 그대로인지(예전: 할 때마다 틀만큼 줄어듦)

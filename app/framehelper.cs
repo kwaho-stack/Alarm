@@ -60,7 +60,7 @@ namespace OTAlarmNative
 
         readonly Form form;
         readonly Thread uiThread;   // 이 도우미를 만든(창을 가진) 스레드
-        readonly int minW, minH;   // 최소 '보이는 창' 크기(논리 px, 100% 배율 기준)
+        readonly int minW, minH;   // 가로: 이보다는 절대 안 줄어듦 / 세로: 최소 높이(화면이 더 낮으면 화면 높이) — 논리 px
 
         // 최소화(또는 최대화)했다가 원래 크기로 돌아올 때 WinForms 가 '최소화 전 안쪽 크기'로 창 크기를
         // 다시 맞추는데, 틀 없는 창(FormBorderStyle.None) 기준으로 계산해 우리가 남겨 둔 좌·우·아래
@@ -100,9 +100,21 @@ namespace OTAlarmNative
         // 최소 창 크기(틀 포함, 물리 px) — WM_GETMINMAXINFO 에 쓰고, 셀프테스트에서도 확인
         public int[] MinTrack()
         {
-            double s = Dpi() / 96.0;
             int fr = Frame();
-            return new int[] { (int)Math.Round(minW * s) + 2 * fr, (int)Math.Round(minH * s) + fr };
+            int[] c = MinClient();
+            return new int[] { c[0] + 2 * fr, c[1] + fr };
+        }
+
+        // 최소 '보이는 창' 크기(물리 px). 가로 = 창이 놓인 모니터 작업 영역의 절반
+        // (Win+← 로 왼쪽에 붙였을 때 폭까지만 줄어듦, 틀 테두리 오차 4px 여유), 단 minW 보다는 작아지지 않음.
+        // 세로 = minH, 단 작업 영역이 더 낮으면 작업 영역 높이.
+        public int[] MinClient()
+        {
+            double s = Dpi() / 96.0;
+            Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
+            int w = Math.Max(wa.Width / 2 - (int)Math.Ceiling(4 * s), (int)Math.Round(minW * s));
+            int h = Math.Min((int)Math.Round(minH * s), wa.Height);
+            return new int[] { w, h };
         }
 
         // 보이는 창(=화면 영역) 크기를 물리 px 로 맞춤. center=true 면 작업 영역 가운데로.
