@@ -54,6 +54,9 @@ namespace OTAlarmNative
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int msg, IntPtr w, IntPtr l, int flags, int timeout, out IntPtr result);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
         [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")] static extern uint GetDpiForWindowNative(IntPtr h);
         [DllImport("user32.dll", EntryPoint = "GetSystemMetricsForDpi")] static extern int GetSystemMetricsForDpiNative(int i, uint dpi);
@@ -106,15 +109,51 @@ namespace OTAlarmNative
         }
 
         // 최소 '보이는 창' 크기(물리 px). 가로 = 창이 놓인 모니터 작업 영역의 절반
-        // (Win+← 로 왼쪽에 붙였을 때 폭까지만 줄어듦, 틀 테두리 오차 4px 여유). 큰 모니터는 960 까지,
+        // (Win+← 로 왼쪽에 붙였을 때 '보이는 창' 폭과 정확히 같게). 큰 모니터는 960 까지,
         // 단 minW 보다는 작아지지 않음.
         // 세로 = minH, 단 작업 영역이 더 낮으면 작업 영역 높이.
         public const int BigScreenMinW = 960;   // 화면 절반이 이보다 넓은 큰 모니터에서도 이 폭까지는 줄일 수 있음(논리 px)
+        // 윈도우 창 붙이기는 '눈에 보이는 창 테두리'(DWM 확장 틀) 기준으로 화면 절반에 맞춘다.
+        // 보이는 테두리 중 화면(안쪽) 밖 부분 = 확장 틀 폭 - 안쪽 폭(물리 px). Windows 11 은 보통 0.
+        public int VisibleBorder()
+        {
+            try
+            {
+                RECT eb, cr, wr;
+                GetClientRect(Handle, out cr);
+                GetWindowRect(Handle, out wr);
+                if (IsIconic(Handle)) return 0;
+                if (DwmGetWindowAttribute(Handle, 9, out eb, Marshal.SizeOf(typeof(RECT))) == 0)   // DWMWA_EXTENDED_FRAME_BOUNDS
+                {
+                    int v = (eb.right - eb.left) - (cr.right - cr.left);
+                    if (v >= 0 && v <= (wr.right - wr.left) - (cr.right - cr.left)) return v;
+                }
+            }
+            catch (Exception) { }
+            return 0;
+        }
+
+        // 맨 윗줄 ≪ / ≫ 버튼: 윈도우 기본 '창 붙이기'(Win+← / Win+→)를 그대로 보냄. dir < 0 왼쪽, > 0 오른쪽
+        public void Snap(int dir)
+        {
+            form.BeginInvoke((MethodInvoker)delegate
+            {
+                const byte VK_LWIN = 0x5B, VK_LEFT = 0x25, VK_RIGHT = 0x27;
+                const uint EXT = 0x1, UP = 0x2;
+                byte arrow = dir < 0 ? VK_LEFT : VK_RIGHT;
+                SetForegroundWindow(Handle);
+                keybd_event(VK_LWIN, 0, EXT, UIntPtr.Zero);
+                keybd_event(arrow, 0, EXT, UIntPtr.Zero);
+                keybd_event(arrow, 0, EXT | UP, UIntPtr.Zero);
+                keybd_event(VK_LWIN, 0, EXT | UP, UIntPtr.Zero);
+            });
+        }
+
         public int[] MinClient()
         {
             double s = Dpi() / 96.0;
             Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
-            int w = Math.Min(wa.Width / 2 - (int)Math.Ceiling(4 * s), (int)Math.Round(BigScreenMinW * s));   // 큰 모니터는 960까지
+            int w = Math.Min(wa.Width / 2 - VisibleBorder(), (int)Math.Round(BigScreenMinW * s));   // 큰 모니터는 960까지
             w = Math.Max(w, (int)Math.Round(minW * s));
             int h = Math.Min((int)Math.Round(minH * s), wa.Height);
             return new int[] { w, h };

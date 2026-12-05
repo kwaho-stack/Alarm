@@ -67,8 +67,8 @@ button { font-family: inherit; cursor: pointer; }
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
 /* 창이 좁아 여백이 38px(왼쪽 탭 선택 박스 끝 ~ 세로줄 거리)보다 작아질 때부터는 여백 38px 고정, 박스가 줄어듦 */
 :root { --side: max(38px, calc((100vw - 815px) / 2)); }
-/* 초과근무 기록 알람 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
-.app[data-tab="alarm"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
+/* 초과근무 기록 알람·캘린더 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
+.app[data-tab="alarm"], .app[data-tab="calendar"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
@@ -90,6 +90,16 @@ button { font-family: inherit; cursor: pointer; }
 .titlebar__btn svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
 .titlebar__btn:hover { background: rgba(0, 0, 0, 0.06); }
 .titlebar__btn--close:hover { background: #e81123; color: #ffffff; }
+/* 창 붙이기 ≪ | ≫ — 최소화 버튼 왼쪽. 버튼 폭(46)·간격은 최소화/최대화와 같게, 둥근 네모로 감쌈 */
+.titlebar__snap {
+  position: relative; display: flex; align-items: center; height: 30px; margin-right: 8px;
+  border: 1px solid rgba(23, 23, 23, 0.14); border-radius: 8px; overflow: hidden;
+}
+.titlebar__btn--snap { height: 28px; }
+.titlebar__sep {
+  position: absolute; left: 50%; top: 8px; width: 1px; height: 12px; margin-left: -0.5px;
+  background: rgba(23, 23, 23, 0.18); pointer-events: none;
+}
 /* 위쪽 가장자리(5px)·위 모서리(10px) 크기 조절 손잡이 — 투명, 최대화 중에는 숨김 */
 .rz { position: fixed; top: 0; z-index: 300; }
 .rz--top { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
@@ -314,7 +324,8 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 일정관리 · 캘린더 ===== */
 /* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
 .cal-panel { padding: 20px var(--side) 0 calc(29px + var(--side)); }
-.cal { position: relative; height: 576px; display: flex; flex-direction: column; padding: 22px 20px 14px; }
+/* 세로: 창 윗선 ~ 캘린더 윗선(60px) = 캘린더 아랫선 ~ 창 아랫선 → 창 높이 따라 늘고 줄어듦 */
+.cal { position: relative; height: calc(100vh - 120px); min-height: 420px; display: flex; flex-direction: column; padding: 22px 20px 14px; }
 .cal__head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 14px; }
 .cal__title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-display); }
 .cal__month { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }

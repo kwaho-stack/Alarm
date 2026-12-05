@@ -124,6 +124,8 @@
     }));
 
     // 직접 만든 제목줄 버튼
+    $("#tb-snap-l").addEventListener("click", () => { if (!preview) { try { api().snap("left"); } catch (e) { /* 무시 */ } } });
+    $("#tb-snap-r").addEventListener("click", () => { if (!preview) { try { api().snap("right"); } catch (e) { /* 무시 */ } } });
     $("#tb-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
     $("#tb-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
     // 맨 윗줄(버튼 제외): 누른 채 4px 이상 움직이면 창 이동(윈도우 기본 창 끌기 — 화면 끝 붙이기·
@@ -402,6 +404,9 @@
     const first = new Date(y, m, 1).getDay();
     const today = new Date();
     const grid = $("#cal-grid");
+    // 칸 높이에 들어가는 만큼 일정 줄 수(창이 커지면 더 많이): 칸 = 위아래 여백 10 + 날짜 26, 한 줄 = 일정 19 + 간격 3
+    const cellH = grid.clientHeight / 6;
+    const lines = cellH > 0 ? Math.max(1, Math.floor((cellH - 36) / 22)) : 2;
     grid.textContent = "";
     for (let i = 0; i < 42; i++) {
       const d = new Date(y, m, 1 - first + i);
@@ -427,8 +432,8 @@
         cell.appendChild(h);
       }
       const evs = occ(key);
-      // 칸에는 두 줄까지: 공휴일 이름이 한 줄을 차지하고, 넘치면 마지막 줄은 '+N'
-      const room = hol[d.getDate()] && inMonth ? 1 : 2;
+      // 칸에 들어가는 줄 수만큼: 공휴일 이름이 한 줄을 차지하고, 넘치면 마지막 줄은 '+N'
+      const room = Math.max(1, hol[d.getDate()] && inMonth ? lines - 1 : lines);
       const shown = evs.length > room ? room - 1 : evs.length;
       evs.slice(0, shown).forEach(({ base, ev }) => {
         const e = document.createElement("span");
@@ -646,6 +651,12 @@
   function closeEvnow() { $("#evnow").hidden = true; evnowDue = []; }
 
   function wireCal() {
+    // 창 크기가 바뀌면 칸 크기에 맞춰 일정 줄 수 다시 계산
+    let calResizeT = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(calResizeT);
+      calResizeT = setTimeout(() => { if (!$("#panel-calendar").hidden) renderCal(); }, 150);
+    });
     const go = (dm) => { closePop(); const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
     $("#cal-prev").addEventListener("click", () => go(-1));
     $("#cal-next").addEventListener("click", () => go(1));

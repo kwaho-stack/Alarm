@@ -14,7 +14,6 @@
 
 import datetime as _dt
 import json
-import math
 import os
 import socket
 import sys
@@ -683,6 +682,12 @@ class JsApi:
             _safe(_FRAME.ToggleMaximize)
         return True
 
+    def snap(self, side):
+        """맨 윗줄 ≪ / ≫ 버튼 → 윈도우 창 붙이기(Win+← / Win+→)"""
+        if _FRAME is not None and side in ("left", "right"):
+            _safe(lambda: _FRAME.Snap(-1 if side == "left" else 1))
+        return True
+
     def resize_edge(self, edge):
         if _FRAME is not None and edge in ("top", "topleft", "topright"):
             _safe(lambda: _FRAME.BeginResize(edge))
@@ -812,7 +817,7 @@ def selftest(out_path):
             from System.Windows.Forms import Screen
             wa = Screen.FromHandle(f.Handle).WorkingArea
             s = dpi / 96
-            want = (max(min(wa.Width // 2 - math.ceil(4 * s), round(960 * s)), round(MIN_W * s)),
+            want = (max(min(wa.Width // 2 - h.VisibleBorder(), round(960 * s)), round(MIN_W * s)),
                     min(round(MIN_H * s), wa.Height))
             assert tuple(h.MinClient()) == want, (tuple(h.MinClient()), want)   # 화면 절반 규칙
             assert small == want, (small, want)
