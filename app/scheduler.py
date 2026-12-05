@@ -66,11 +66,13 @@ def day_info(day):
     return {"holiday": False, "reason": None}
 
 
-_EVENT_COLORS = ("", "green", "amber", "blue")
+_EVENT_COLORS = ("", "green", "amber", "blue", "red")
+_EVENT_REPEAT = ("", "weekly", "monthly")
+_EVENT_BEFORE = (0, 5, 10, 30, 60)
 
 
 def clean_events(data):
-    """캘린더 일정 검증: {"YYYY-MM-DD": [{id, title(40자), color}]} 만 남긴다."""
+    """캘린더 일정 검증: {"YYYY-MM-DD": [{id, title(40자), color, time("HH:MM"|""), repeat, alarm, before}]}"""
     import re
     out = {}
     if not isinstance(data, dict):
@@ -86,10 +88,60 @@ def clean_events(data):
             if not title:
                 continue
             color = ev.get("color") or ""
+            tm = str(ev.get("time") or "")
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", tm):
+                tm = ""
+            rep = ev.get("repeat") or ""
+            try:
+                before = int(ev.get("before") or 0)
+            except (TypeError, ValueError):
+                before = 0
             keep.append({"id": str(ev.get("id") or "")[:24] or f"{day}-{len(keep)}",
-                         "title": title, "color": color if color in _EVENT_COLORS else ""})
+                         "title": title, "color": color if color in _EVENT_COLORS else "",
+                         "time": tm, "repeat": rep if rep in _EVENT_REPEAT else "",
+                         "alarm": bool(ev.get("alarm")) and bool(tm),          # 알림은 시간이 있을 때만
+                         "before": before if before in _EVENT_BEFORE else 0})
         if keep:
             out[day] = keep
+    return out
+
+
+def occurrences(events, day):
+    """그날 보이는 일정(반복 포함) [(원래 날짜 'YYYY-MM-DD', 일정)] — 시간순(하루 종일 먼저)."""
+    key = f"{day.year:04d}-{day.month:02d}-{day.day:02d}"
+    out = [(key, ev) for ev in events.get(key, [])]
+    for base, evs in events.items():
+        if base >= key:
+            continue
+        try:
+            b = _dt.date.fromisoformat(base)
+        except ValueError:
+            continue
+        for ev in evs:
+            rep = ev.get("repeat")
+            if (rep == "weekly" and b.weekday() == day.weekday()) or (rep == "monthly" and b.day == day.day):
+                out.append((base, ev))
+    out.sort(key=lambda x: x[1].get("time") or "")
+    return out
+
+
+EVENT_GRACE_MIN = 3      # 알림 시각을 이만큼 지나도(절전·잠깐 꺼짐) 아직 알림
+
+
+def due_events(events, now, fired):
+    """지금 알려야 할 일정 [(알림 키, 원래 날짜, 일정, 일정 시각)]. fired: 이미 알린 키 집합."""
+    out = []
+    for base, ev in occurrences(events, now.date()):
+        if not (ev.get("alarm") and ev.get("time")):
+            continue
+        hh, mm = map(int, ev["time"].split(":"))
+        at = _dt.datetime.combine(now.date(), _dt.time(hh, mm))
+        notify_at = at - _dt.timedelta(minutes=int(ev.get("before") or 0))
+        k = f"{now.date().isoformat()}|{ev.get('id')}|{ev['time']}|{ev.get('before') or 0}"
+        if k in fired:
+            continue
+        if notify_at <= now < notify_at + _dt.timedelta(minutes=EVENT_GRACE_MIN):
+            out.append((k, base, ev, at))
     return out
 
 

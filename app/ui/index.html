@@ -128,10 +128,41 @@
           <ul class="calpop__list" id="calpop-list" hidden></ul>
           <input class="calpop__input" id="calpop-title" type="text" maxlength="40" placeholder="일정 제목" autocomplete="off" />
           <div class="calpop__colors" id="calpop-colors">
-            <button type="button" class="calpop__color is-on" data-color="" style="--c:#8b6dff" aria-label="보라"></button>
-            <button type="button" class="calpop__color" data-color="green" style="--c:#2bb673" aria-label="초록"></button>
-            <button type="button" class="calpop__color" data-color="amber" style="--c:#f0a23b" aria-label="주황"></button>
-            <button type="button" class="calpop__color" data-color="blue" style="--c:#5b7ff0" aria-label="파랑"></button>
+            <button type="button" class="calpop__color cal-c is-on" data-color="" aria-label="보라"></button>
+            <button type="button" class="calpop__color cal-c cal-c--green" data-color="green" aria-label="초록"></button>
+            <button type="button" class="calpop__color cal-c cal-c--amber" data-color="amber" aria-label="주황"></button>
+            <button type="button" class="calpop__color cal-c cal-c--blue" data-color="blue" aria-label="파랑"></button>
+            <button type="button" class="calpop__color cal-c cal-c--red" data-color="red" aria-label="연한 빨강"></button>
+          </div>
+          <!-- 2단계: 시간 · 반복 · 알림 -->
+          <div class="calpop__opts">
+            <div class="calpop__opt">
+              <span class="calpop__lbl">시간</span>
+              <div class="seg" id="calpop-when">
+                <button type="button" data-v="" class="is-on">하루 종일</button>
+                <button type="button" data-v="time">시간 지정</button>
+              </div>
+            </div>
+            <div class="calpop__opt" id="calpop-time-row" hidden>
+              <span class="calpop__lbl"></span>
+              <input class="calpop__time" id="calpop-time" type="time" value="09:00" />
+            </div>
+            <div class="calpop__opt">
+              <span class="calpop__lbl">반복</span>
+              <div class="seg" id="calpop-repeat">
+                <button type="button" data-v="" class="is-on">안 함</button>
+                <button type="button" data-v="weekly">매주</button>
+                <button type="button" data-v="monthly">매월</button>
+              </div>
+            </div>
+            <div class="calpop__opt" id="calpop-alarm-row" hidden>
+              <span class="calpop__lbl">알림</span>
+              <label class="calpop__chk"><input type="checkbox" id="calpop-alarm" /><span class="calpop__box"></span>알림 받기</label>
+              <select class="calpop__before" id="calpop-before">
+                <option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option>
+                <option value="30">30분 전</option><option value="60">1시간 전</option>
+              </select>
+            </div>
           </div>
           <div class="calpop__foot">
             <button class="calpop__del" id="calpop-del" type="button" hidden>삭제</button>
@@ -142,6 +173,26 @@
         </div>
       </div>
     </section>
+
+    <!-- 지금 일정: 알림 시각이 되면 창이 앞으로 오면서 표시 -->
+    <div class="evnow" id="evnow" hidden>
+      <div class="evnow__card" role="dialog" aria-labelledby="evnow-title">
+        <div class="evnow__badge"><span class="evnow__bell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg></span><span id="evnow-label">지금 일정</span></div>
+        <div class="evnow__time" id="evnow-time">14:00</div>
+        <div class="evnow__title" id="evnow-title">부서장 보고</div>
+        <ul class="evnow__more" id="evnow-more" hidden></ul>
+        <div class="evnow__today">
+          <div class="evnow__sub">오늘 일정</div>
+          <ul class="evnow__list" id="evnow-list"></ul>
+        </div>
+        <div class="evnow__foot">
+          <button class="calpop__btn" id="evnow-snooze" type="button">10분 뒤 다시</button>
+          <button class="calpop__btn" id="evnow-cal" type="button">캘린더 보기</button>
+          <span class="calpop__sp"></span>
+          <button class="calpop__btn calpop__btn--primary" id="evnow-ok" type="button">확인</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 키 비활성화 (for-officer 그대로) -->
     <section class="keylock-panel" id="panel-keylock" hidden>

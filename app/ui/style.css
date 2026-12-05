@@ -350,22 +350,36 @@ button { font-family: inherit; cursor: pointer; }
 .cal__cell.is-today .cal__num { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 3px 8px rgba(139, 109, 255, 0.35); }
 .cal__cell.is-sel:not(.is-today) .cal__num { background: var(--accent-soft); color: var(--accent); }
 .cal__hol { max-width: 100%; font-size: 10.5px; font-weight: 600; color: #e5647a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 일정 색(연한 바탕 + 진한 글씨) — 캘린더 꼬리표·입력창 색 버튼·목록 점이 같은 색을 씀 */
+.cal-c { --cb: #f0ebff; --cf: #7857f5; }
+.cal-c--green { --cb: #e6f7ef; --cf: #1f9d63; }
+.cal-c--amber { --cb: #fff3e0; --cf: #d9822b; }
+.cal-c--blue { --cb: #e8efff; --cf: #4a6fe3; }
+.cal-c--red { --cb: #fdecee; --cf: #e0566e; }
 .cal__ev {
   width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 15px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background: var(--accent-soft); color: var(--accent-press);
+  background: var(--cb); color: var(--cf);
 }
+/* 끌어서 옮기기 */
+.cal__ev.is-dragging { opacity: 0.35; }
+.cal__cell.is-drop { background: rgba(139, 109, 255, 0.08); border-radius: 10px; box-shadow: inset 0 0 0 1.5px rgba(139, 109, 255, 0.45); }
+.cal__ghost {
+  position: fixed; z-index: 300; pointer-events: none; padding: 3px 8px; border-radius: 7px;
+  font-size: 11px; font-weight: 600; line-height: 15px; white-space: nowrap;
+  background: var(--cb); color: var(--cf);
+  box-shadow: 0 8px 20px rgba(28, 27, 51, 0.18), 0 1px 3px rgba(28, 27, 51, 0.08);
+  transform: rotate(-2deg);
+}
+body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal__ev { cursor: pointer; transition: filter 0.12s var(--ease); }
 .cal__ev:hover { filter: brightness(0.96); }
 .cal__more { font-size: 10.5px; font-weight: 700; color: var(--ink-soft); line-height: 13px; }
 .cal__add svg { stroke-width: 2.2; }
-.cal__ev--green { background: #e6f7ef; color: #1f9d63; }
-.cal__ev--amber { background: #fff3e0; color: #d9822b; }
-.cal__ev--blue { background: #e8efff; color: #4a6fe3; }
 
 /* 일정 입력창 */
 .calpop {
-  position: absolute; z-index: 20; width: 264px; padding: 14px 14px 12px;
+  position: absolute; z-index: 20; width: 288px; padding: 14px 14px 12px;
   background: #ffffff; border-radius: 14px;
   box-shadow: 0 0 0 1px rgba(28, 27, 51, 0.06), 0 12px 32px rgba(28, 27, 51, 0.16), 0 2px 6px rgba(28, 27, 51, 0.06);
   animation: calpop-in 0.14s var(--ease-emphasized);
@@ -379,7 +393,7 @@ button { font-family: inherit; cursor: pointer; }
 .calpop__list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto; }
 .calpop__list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .calpop__list li:hover, .calpop__list li.is-edit { background: var(--surface-2); }
-.calpop__list li i { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
 .calpop__list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calpop__input {
   width: 100%; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; outline: none;
@@ -388,13 +402,87 @@ button { font-family: inherit; cursor: pointer; }
 }
 .calpop__input::placeholder { color: var(--ink-faint); font-weight: 500; }
 .calpop__input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.16); }
-.calpop__colors { display: flex; gap: 10px; padding: 12px 2px 14px; }
+.calpop__colors { display: flex; gap: 10px; padding: 12px 2px 12px; }
+/* 시간 · 반복 · 알림 */
+.calpop__opts { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 14px; border-top: 1px solid rgba(112, 115, 124, 0.14); }
+.calpop__opt { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.calpop__lbl { flex: 0 0 30px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); }
+.seg button {
+  height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
+  font-size: 12px; font-weight: 600; color: var(--ink-soft); transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.seg button:hover { color: var(--ink); }
+.seg button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.calpop__time {
+  height: 30px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 9px; outline: none;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: #fff; user-select: text;
+}
+.calpop__time:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.16); }
+.calpop__chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.calpop__chk input { position: absolute; opacity: 0; pointer-events: none; }
+.calpop__box {
+  position: relative; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line);
+  background: #fff; transition: background 0.12s var(--ease), box-shadow 0.12s var(--ease);
+}
+.calpop__chk input:checked + .calpop__box { background: var(--accent); box-shadow: none; }
+.calpop__chk input:checked + .calpop__box::after {
+  content: ""; position: absolute; left: 6px; top: 2.5px; width: 4px; height: 9px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.calpop__before {
+  margin-left: auto; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; outline: none;
+  background: var(--surface-2); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.calpop__before:disabled { opacity: 0.45; }
+/* 꼬리표: 시간 · 알림 · 반복 표시 */
+.cal__ev b { font-weight: 800; margin-right: 3px; font-variant-numeric: tabular-nums; }
+.ev-ico { display: inline-block; width: 9px; height: 9px; margin-left: 2px; vertical-align: -0.5px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.calpop__list li em { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+/* ===== 지금 일정(알림 시각에 창이 앞으로 오며 표시) ===== */
+.evnow {
+  position: fixed; inset: 40px 0 0 0; z-index: 150; display: flex; align-items: center; justify-content: center;
+  background: rgba(23, 21, 40, 0.28); backdrop-filter: blur(2px); animation: evnow-fade 0.18s var(--ease);
+}
+@keyframes evnow-fade { from { opacity: 0; } to { opacity: 1; } }
+.evnow__card {
+  width: 380px; padding: 24px 24px 18px; border-radius: 20px; background: #fff;
+  box-shadow: 0 24px 60px rgba(28, 27, 51, 0.28), 0 2px 8px rgba(28, 27, 51, 0.08);
+  animation: evnow-pop 0.24s var(--ease-emphasized);
+}
+@keyframes evnow-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+.evnow__badge {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
+}
+.evnow__bell { display: inline-flex; transform-origin: 50% 10%; animation: evnow-ring 1.2s var(--ease) 0.2s 2; }
+.evnow__bell svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes evnow-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
+.evnow__time { margin-top: 14px; font-family: var(--font-display); font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.evnow__title { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.evnow__title::before { content: ""; flex: 0 0 5px; align-self: stretch; min-height: 22px; border-radius: 3px; background: var(--cf, var(--accent)); }
+.evnow__more { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
+.evnow__today { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(112, 115, 124, 0.14); }
+.evnow__sub { font-size: 12px; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; }
+.evnow__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 150px; overflow-y: auto; }
+.evnow__list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.evnow__list li i { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--cf); }
+.evnow__list li em { flex: 0 0 44px; font-style: normal; font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.evnow__list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evnow__list li.is-now { background: var(--accent-soft); }
+.evnow__list li.is-past { opacity: 0.45; }
+.evnow__foot { display: flex; align-items: center; gap: 6px; margin-top: 18px; }
 .calpop__color {
-  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--c);
-  box-shadow: 0 0 0 2px #fff, 0 0 0 2px transparent; transition: box-shadow 0.12s var(--ease), transform 0.12s var(--ease);
+  position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--cb);
+  box-shadow: inset 0 0 0 1.5px var(--cf); transition: box-shadow 0.12s var(--ease), transform 0.12s var(--ease);
+}
+.calpop__color.is-on::after {
+  content: ""; position: absolute; left: 7px; top: 5px; width: 5px; height: 9px;
+  border: solid var(--cf); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 .calpop__color:hover { transform: scale(1.08); }
-.calpop__color.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+.calpop__color.is-on { box-shadow: inset 0 0 0 1.5px var(--cf), 0 0 0 2px #fff, 0 0 0 3.5px var(--cf); }
 .calpop__foot { display: flex; align-items: center; gap: 6px; }
 .calpop__sp { flex: 1; }
 .calpop__btn { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; }

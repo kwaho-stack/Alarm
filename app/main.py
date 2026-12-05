@@ -13,6 +13,7 @@
 """
 
 import datetime as _dt
+import json
 import os
 import socket
 import sys
@@ -357,6 +358,9 @@ class App:
         self.activated = auth.is_activated()        # 최초 1회 비밀번호 인증 여부
         self._services_started = False
         self.updater = updater.Updater(on_restart=self.quit)   # 새 exe 를 띄운 뒤 지금 프로그램 종료
+        self._ev_fired = set()      # 이미 알린 일정(오늘 날짜|id|시각|미리)
+        self._ev_snooze = []        # [(다시 알릴 시각, 원래 날짜, 일정)]
+        self._ev_lock = threading.Lock()
 
     def start_services(self):
         """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
@@ -370,6 +374,69 @@ class App:
         register_autostart()
         self.start_tray()
         self.scheduler.start()
+        self.start_event_reminders()
+
+    # ------------------------------------------------ 캘린더 일정 알림
+    def start_event_reminders(self):
+        """알림을 켠 일정 시각이 되면: 윈도우 알림 + 창을 앞으로 + '지금 일정' 화면."""
+        def _loop():
+            while True:
+                try:
+                    self.event_tick()
+                except Exception:
+                    pass
+                time.sleep(15)
+        threading.Thread(target=_loop, name="event-reminder", daemon=True).start()
+
+    def event_tick(self, now=None):
+        now = now or _dt.datetime.now()
+        events = scheduler.load_events()
+        with self._ev_lock:
+            due = scheduler.due_events(events, now, self._ev_fired)
+            for k, *_ in due:
+                self._ev_fired.add(k)
+            if len(self._ev_fired) > 500:
+                self._ev_fired = {k for k in self._ev_fired if k.startswith(now.date().isoformat())}
+            items = [(ev, at) for _k, _b, ev, at in due]
+            keep = []
+            for t, ev, at in self._ev_snooze:          # '10분 뒤 다시' 한 일정
+                if t <= now:
+                    items.append((ev, at))
+                else:
+                    keep.append((t, ev, at))
+            self._ev_snooze = keep
+        if items:
+            self.notify_events(items, events, now)
+        return items
+
+    def notify_events(self, items, events, now):
+        first = items[0][0]
+        self.notify(f"{items[0][1]:%H:%M} 일정", first.get("title", "") + (f" 외 {len(items) - 1}건" if len(items) > 1 else ""))
+        today = []
+        for _b, ev in scheduler.occurrences(events, now.date()):
+            tm = ev.get("time") or ""
+            today.append({"id": ev.get("id"), "title": ev.get("title"), "color": ev.get("color") or "", "time": tm,
+                          "past": bool(tm) and tm < f"{now:%H:%M}"})
+        payload = {"due": [{"id": ev.get("id"), "title": ev.get("title"), "color": ev.get("color") or "",
+                            "time": f"{at:%H:%M}", "before": int(ev.get("before") or 0)} for ev, at in items],
+                   "today": today, "now": f"{now:%H:%M}"}
+        self.show()
+        try:
+            if self.window:
+                self.window.evaluate_js("window.onEventDue && window.onEventDue(" + json.dumps(payload, ensure_ascii=False) + ")")
+        except Exception:
+            pass
+
+    def snooze_event(self, event_id, minutes):
+        now = _dt.datetime.now()
+        for _b, ev in scheduler.occurrences(scheduler.load_events(), now.date()):
+            if ev.get("id") == event_id and ev.get("time"):
+                hh, mm = map(int, ev["time"].split(":"))
+                at = _dt.datetime.combine(now.date(), _dt.time(hh, mm))
+                with self._ev_lock:
+                    self._ev_snooze.append((now + _dt.timedelta(minutes=int(minutes)), ev, at))
+                return True
+        return False
 
     def unlock(self, password):
         if self.activated:
@@ -521,6 +588,11 @@ class JsApi:
         if not self._app.activated:
             return False
         return scheduler.save_events(events)
+
+    def event_snooze(self, event_id, minutes=10):
+        if not self._app.activated:
+            return False
+        return self._app.snooze_event(str(event_id), max(1, min(120, int(minutes))))
 
     def get_holidays(self, year, month):
         """캘린더용: 그 달의 공휴일 {일: 이름} (주말 제외)."""
