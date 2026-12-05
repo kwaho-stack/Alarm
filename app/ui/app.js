@@ -404,9 +404,10 @@
     const first = new Date(y, m, 1).getDay();
     const today = new Date();
     const grid = $("#cal-grid");
-    // 칸 높이에 들어가는 만큼 일정 줄 수(창이 커지면 더 많이): 칸 = 위아래 여백 10 + 날짜 26, 한 줄 = 일정 19 + 간격 3
-    const cellH = grid.clientHeight / 6;
-    const lines = cellH > 0 ? Math.max(1, Math.floor((cellH - 36) / 22)) : 2;
+    // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
+    // 칸 = 위아래 여백 10 + 날짜 26 / 일정 한 줄 = 간격 3 + 19 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 13
+    const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
+    const avail0 = cellH > 0 ? cellH - 36 : 44;
     grid.textContent = "";
     for (let i = 0; i < 42; i++) {
       const d = new Date(y, m, 1 - first + i);
@@ -432,9 +433,9 @@
         cell.appendChild(h);
       }
       const evs = occ(key);
-      // 칸에 들어가는 줄 수만큼: 공휴일 이름이 한 줄을 차지하고, 넘치면 마지막 줄은 '+N'
-      const room = Math.max(1, hol[d.getDate()] && inMonth ? lines - 1 : lines);
-      const shown = evs.length > room ? room - 1 : evs.length;
+      // 다 들어가면 다 보이고, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
+      const avail = avail0 - (hol[d.getDate()] && inMonth ? 16 : 0);
+      const shown = evs.length * 22 <= avail ? evs.length : Math.max(0, Math.floor((avail - 16) / 22));
       evs.slice(0, shown).forEach(({ base, ev }) => {
         const e = document.createElement("span");
         e.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "");

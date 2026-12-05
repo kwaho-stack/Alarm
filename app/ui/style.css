@@ -326,7 +326,11 @@ button { font-family: inherit; cursor: pointer; }
 .cal-panel { padding: 20px var(--side) 0 calc(29px + var(--side)); }
 /* 세로: 창 윗선 ~ 캘린더 윗선(60px) = 캘린더 아랫선 ~ 창 아랫선 → 창 높이 따라 늘고 줄어듦 */
 .cal { position: relative; height: calc(100vh - 120px); min-height: 420px; display: flex; flex-direction: column; padding: 22px 20px 14px; }
-.cal__head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 14px; }
+/* 1월 2027 줄 아래: 살짝 띄우고 옅은 선으로 구분 */
+.cal__head {
+  display: flex; align-items: center; justify-content: space-between; padding: 0 4px 12px; margin-bottom: 10px;
+  border-bottom: 1px solid rgba(23, 23, 23, 0.08);
+}
 .cal__title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-display); }
 .cal__month { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
 .cal__year { font-size: 15px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
@@ -343,17 +347,19 @@ button { font-family: inherit; cursor: pointer; }
 }
 .cal__arrow:hover { background: var(--surface-2); }
 .cal__arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cal__dow { display: grid; grid-template-columns: repeat(7, 1fr); padding-bottom: 8px; }
+.cal__dow { display: grid; grid-template-columns: repeat(7, 1fr); padding-bottom: 6px; }
 .cal__dow span { text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
 .cal__dow .is-sun { color: #e5647a; }
 .cal__dow .is-sat { color: #5b7ff0; }
-.cal__grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); }   /* 일정이 많아도 칸 크기 고정 */
+.cal__grid { flex: 1; min-height: 0; display: grid; gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); }   /* 일정이 많아도 칸 크기 고정 */
 .cal__cell {
   position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 6px 5px 4px;
   display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default;
+  background: #f7f7fa; border-radius: 10px;   /* 날마다 옅은 회색 둥근 칸(칸 사이 4px) */
   transition: background 0.12s var(--ease);
 }
-.cal__cell:hover { background: rgba(139, 109, 255, 0.05); border-radius: 10px; }
+.cal__cell.is-out { background: #fbfbfc; }
+.cal__cell:hover { background: #f0edff; }
 .cal__num {
   width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center;
   font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
