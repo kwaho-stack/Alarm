@@ -442,7 +442,8 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 
 /* ===== 지금 일정(알림 시각에 창이 앞으로 오며 표시) ===== */
 .evnow {
-  position: fixed; inset: 40px 0 0 0; z-index: 150; display: flex; align-items: center; justify-content: center;
+  /* 맨 윗줄(제목줄, z 200)까지 덮어 함께 흐리게 */
+  position: fixed; inset: 0; z-index: 250; display: flex; align-items: center; justify-content: center;
   background: rgba(23, 21, 40, 0.28); backdrop-filter: blur(2px); animation: evnow-fade 0.18s var(--ease);
 }
 @keyframes evnow-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -459,7 +460,8 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .evnow__bell { display: inline-flex; transform-origin: 50% 10%; animation: evnow-ring 1.2s var(--ease) 0.2s 2; }
 .evnow__bell svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes evnow-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
-.evnow__time { margin-top: 14px; font-family: var(--font-display); font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.evnow__time { margin-top: 14px; padding-left: 15px; font-size: 20px;   /* 시작 = 제목 글씨(색 막대 5 + 간격 10) */
+  font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;   /* 제목과 같은 크기 */ color: var(--ink); font-variant-numeric: tabular-nums; }
 .evnow__title { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .evnow__title::before { content: ""; flex: 0 0 5px; align-self: stretch; min-height: 22px; border-radius: 3px; background: var(--cf, var(--accent)); }
 .evnow__more { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink-soft); }

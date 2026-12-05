@@ -298,12 +298,18 @@ def on_ui_thread(window, fn):
 
 
 def bring_to_front(window):
-    """트레이 '열기'·두 번째 실행 때 창을 맨 앞으로(잠깐 항상 위 → 해제)."""
+    """트레이 '열기'·두 번째 실행·일정 알림 때 창을 맨 앞으로(잠깐 항상 위 → 해제).
+    크기는 그대로: 최소화돼 있으면 최소화 전 상태(보통 크기·최대화)로만 되돌린다."""
     if not sys.platform.startswith("win"):
         return
 
     def run():
+        import ctypes
         form = window.native
+        u = ctypes.windll.user32
+        hwnd = ctypes.c_void_p(int(form.Handle.ToInt64()))
+        if u.IsIconic(hwnd):
+            u.ShowWindow(hwnd, 9)          # SW_RESTORE: 최소화 전 상태로(최대화였으면 최대화)
         form.TopMost = True
         form.TopMost = False
         form.Activate()
@@ -452,11 +458,9 @@ class App:
         w = self.window
         if not w:
             return
-        for fn in ("restore", "show"):
-            try:
-                getattr(w, fn)()
-            except Exception:
-                pass
+        # pywebview 의 restore() 는 최대화한 창도 '보통 크기'로 바꿔 버려서 쓰지 않는다
+        # (사용 중에 일정 알림이 뜨면 창 크기가 바뀌던 원인). 최소화돼 있을 때만 이전 상태로 되돌린다.
+        _safe(w.show)
         bring_to_front(w)
 
     def on_closing(self):
@@ -940,7 +944,35 @@ def selftest(out_path):
                 time.sleep(0.01)
             assert done.is_set(), "bring_to_front did not finish (deadlock)"
             assert not f.TopMost
-            return "ok"
+
+            # 크기 유지: 최대화한 창은 최대화 그대로, 최대화 상태에서 최소화했으면 다시 최대화로
+            import ctypes
+            from System.Windows.Forms import FormWindowState
+            u = ctypes.windll.user32
+            hwnd = ctypes.c_void_p(int(f.Handle.ToInt64()))
+
+            def front_and_wait():
+                ev = threading.Event()
+                threading.Thread(target=lambda: (bring_to_front(W), ev.set()), daemon=True).start()
+                end = time.time() + 5.0
+                while not ev.is_set() and time.time() < end:
+                    Application.DoEvents()
+                    time.sleep(0.01)
+                Application.DoEvents()
+            f.WindowState = FormWindowState.Maximized
+            Application.DoEvents()
+            front_and_wait()
+            assert f.WindowState == FormWindowState.Maximized, ("max", str(f.WindowState))
+            u.ShowWindow(hwnd, 6)              # SW_MINIMIZE
+            Application.DoEvents()
+            front_and_wait()
+            assert not u.IsIconic(hwnd) and u.IsZoomed(hwnd), ("min→max", str(f.WindowState))
+            f.WindowState = FormWindowState.Normal
+            Application.DoEvents()
+            size = (f.Width, f.Height)
+            front_and_wait()
+            assert (f.Width, f.Height) == size and f.WindowState == FormWindowState.Normal, ("normal", size, f.Width, f.Height)
+            return "ok; size kept (normal/maximized/minimized→maximized)"
         finally:
             f.Dispose()
     check("front-from-thread", _front_from_thread)

@@ -676,12 +676,6 @@
       if (!preview && api()) evnowDue.forEach((d) => { try { api().event_snooze(d.id, 10); } catch (e) { /* 무시 */ } });
       closeEvnow();
     });
-    $("#evnow-cal").addEventListener("click", () => {
-      closeEvnow();
-      const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = ymd(calY, calM, t.getDate());
-      const nav = $('.navitem[data-tab="calendar"]');
-      if (nav) nav.click();
-    });
     $("#evnow").addEventListener("keydown", (e) => { if (e.key === "Escape") closeEvnow(); });
     $("#calpop-title").addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); savePop(); }
