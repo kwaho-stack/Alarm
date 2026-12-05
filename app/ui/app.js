@@ -405,9 +405,9 @@
     const today = new Date();
     const grid = $("#cal-grid");
     // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
-    // 칸 = 위아래 여백 10 + 날짜 26 / 일정 한 줄 = 간격 3 + 19 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 13
+    // 칸 = 위아래 여백 7 + 날짜 26 / 일정 한 줄 = 간격 3 + 19 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 13
     const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
-    const avail0 = cellH > 0 ? cellH - 36 : 44;
+    const avail0 = cellH > 0 ? cellH - 33 : 44;
     grid.textContent = "";
     for (let i = 0; i < 42; i++) {
       const d = new Date(y, m, 1 - first + i);
