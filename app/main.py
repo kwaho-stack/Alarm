@@ -987,6 +987,36 @@ def selftest(out_path):
         finally:
             f.Dispose()
     check("front-from-thread", _front_from_thread)
+
+    def _snap_half():
+        # 맨 윗줄 ≪ / ≫: 최대화·반대쪽 절반 상태에서도 직접 옮기기로 정확히 왼쪽/오른쪽 절반이 되는지
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from System.Windows.Forms import Application, Form, FormStartPosition, FormWindowState, FormBorderStyle
+        f = Form()
+        try:
+            f.FormBorderStyle = getattr(FormBorderStyle, "None")
+            f.StartPosition = FormStartPosition.Manual
+            f.ShowInTaskbar = False
+            h = load_frame_helper()(f, MIN_W, MIN_H)
+            f.Show()
+            Application.DoEvents()
+            f.WindowState = FormWindowState.Maximized
+            Application.DoEvents()
+            h.MoveToHalf(-1)
+            Application.DoEvents()
+            assert f.WindowState == FormWindowState.Normal, ("max→left", str(f.WindowState))
+            from System.Windows.Forms import Screen
+            wa = Screen.FromHandle(f.Handle).WorkingArea
+            wide = wa.Width // 2 >= h.MinClient()[0]      # 빌드 서버(1024px)는 절반이 최소 폭보다 좁음 → 끝에 붙는지만
+            assert h.AtSide(-1) and (h.AtHalf(-1) or not wide), "not at left half"
+            h.MoveToHalf(1)
+            Application.DoEvents()
+            assert h.AtSide(1) and (h.AtHalf(1) or not wide), "not at right half"
+            return "ok; maximized→left, left→right (" + ("exact half" if wide else "screen narrower than min width") + ")"
+        finally:
+            f.Dispose()
+    check("snap-half", _snap_half)
     def _version():
         v = updater.current_version()
         if getattr(sys, "frozen", False):

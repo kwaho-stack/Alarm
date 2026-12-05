@@ -133,20 +133,101 @@ namespace OTAlarmNative
             return 0;
         }
 
-        // 맨 윗줄 ≪ / ≫ 버튼: 윈도우 기본 '창 붙이기'(Win+← / Win+→)를 그대로 보냄. dir < 0 왼쪽, > 0 오른쪽
+        // 맨 윗줄 ≪ / ≫ 버튼: 어떤 상태(최대화·반대쪽에 붙음·보통)에서 눌러도 무조건 왼쪽/오른쪽 절반으로.
+        // dir < 0 왼쪽, > 0 오른쪽.
+        //  1) 최대화면 먼저 원래 크기로(Win+← 를 최대화 창에 보내면 '가운데'로만 돌아오기 때문)
+        //  2) 이미 그쪽 절반이면 끝
+        //  3) 다른 곳에 붙어 있으면(화면 위아래를 꽉 채움) 직접 절반 자리로 옮김
+        //  4) 보통 창이면 윈도우 기본 창 붙이기(Win+←/→)를 보내고, 0.4초 뒤에도 절반이 아니면 직접 옮김
+        //     (윈도우 '창 맞춤' 설정이 꺼져 있어도 절반으로 가게)
         public void Snap(int dir)
         {
             form.BeginInvoke((MethodInvoker)delegate
             {
+                if (IsIconic(Handle)) SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
+                if (IsZoomed(Handle)) SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
+                SetForegroundWindow(Handle);
+                if (AtHalf(dir)) return;
+                if (Arranged()) { MoveToHalf(dir); return; }
                 const byte VK_LWIN = 0x5B, VK_LEFT = 0x25, VK_RIGHT = 0x27;
                 const uint EXT = 0x1, UP = 0x2;
                 byte arrow = dir < 0 ? VK_LEFT : VK_RIGHT;
-                SetForegroundWindow(Handle);
                 keybd_event(VK_LWIN, 0, EXT, UIntPtr.Zero);
                 keybd_event(arrow, 0, EXT, UIntPtr.Zero);
                 keybd_event(arrow, 0, EXT | UP, UIntPtr.Zero);
                 keybd_event(VK_LWIN, 0, EXT | UP, UIntPtr.Zero);
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                t.Interval = 400;
+                t.Tick += delegate
+                {
+                    t.Stop(); t.Dispose();
+                    if (!IsWindow(Handle) || IsIconic(Handle)) return;
+                    if (IsZoomed(Handle)) SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
+                    if (!AtHalf(dir)) MoveToHalf(dir);
+                };
+                t.Start();
             });
+        }
+
+        // 눈에 보이는 창 테두리(DWM 확장 틀, 물리 px). 못 구하면 창 틀에서 좌·우·아래 크기 조절 틀을 뺀 값
+        RECT Visible()
+        {
+            RECT eb, wr;
+            GetWindowRect(Handle, out wr);
+            if (DwmGetWindowAttribute(Handle, 9, out eb, Marshal.SizeOf(typeof(RECT))) == 0 && eb.right > eb.left) return eb;
+            int fr = Frame();
+            eb.left = wr.left + fr; eb.right = wr.right - fr; eb.top = wr.top; eb.bottom = wr.bottom - fr;
+            return eb;
+        }
+
+        RECT HalfRect(int dir)
+        {
+            Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
+            int mid = wa.Left + wa.Width / 2;
+            RECT r;
+            r.top = wa.Top; r.bottom = wa.Bottom;
+            r.left = dir < 0 ? wa.Left : mid;
+            r.right = dir < 0 ? mid : wa.Right;
+            return r;
+        }
+
+        static bool Near(int a, int b) { return Math.Abs(a - b) <= 2; }
+
+        public bool AtHalf(int dir)
+        {
+            RECT v = Visible(), h = HalfRect(dir);
+            return Near(v.left, h.left) && Near(v.right, h.right) && Near(v.top, h.top) && Near(v.bottom, h.bottom);
+        }
+
+        // 그쪽 끝(왼쪽 끝/오른쪽 끝)에 위아래 꽉 차게 붙어 있는지(셀프테스트용, 아주 작은 화면 포함)
+        public bool AtSide(int dir)
+        {
+            Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
+            RECT v = Visible();
+            bool edge = dir < 0 ? Near(v.left, wa.Left) : Near(v.right, wa.Right);
+            return edge && Near(v.top, wa.Top) && Near(v.bottom, wa.Bottom);
+        }
+
+        // 화면 위아래를 꽉 채운 상태 = 어딘가(왼쪽·오른쪽 등)에 붙어 있음
+        bool Arranged()
+        {
+            Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
+            RECT v = Visible();
+            return Near(v.top, wa.Top) && Near(v.bottom, wa.Bottom);
+        }
+
+        // 보이는 테두리가 화면(작업 영역) 왼쪽/오른쪽 절반과 정확히 겹치게 직접 옮김
+        public void MoveToHalf(int dir)
+        {
+            if (IsZoomed(Handle)) SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
+            RECT wr, v = Visible(), h = HalfRect(dir);
+            GetWindowRect(Handle, out wr);
+            int dl = v.left - wr.left, dt = v.top - wr.top, dr = wr.right - v.right, db = wr.bottom - v.bottom;
+            int x = h.left - dl, y = h.top - dt;
+            int w = (h.right - h.left) + dl + dr, hh = (h.bottom - h.top) + dt + db;
+            int[] mt = MinTrack();
+            if (w < mt[0]) { if (dir > 0) x -= mt[0] - w; w = mt[0]; }   // 화면 절반이 최소 폭보다 좁은 아주 작은 화면: 그쪽 끝에 맞춤
+            SetWindowPos(Handle, IntPtr.Zero, x, y, w, hh, SWP_NOZORDER | SWP_NOACTIVATE);
         }
 
         public int[] MinClient()
