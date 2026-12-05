@@ -223,7 +223,6 @@ button { font-family: inherit; cursor: pointer; }
 .home-hero__date { font-size: 15px; color: var(--ink-soft); margin: 0 0 18px; }
 .home-hero__today { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .home-hero__today strong { color: var(--accent); font-weight: 800; }
-.home-hero__today.is-holiday strong { color: #ff6b6b; }
 .home-hero__art {
   position: absolute; right: 30px; bottom: -26px; width: 176px; height: 176px;
   opacity: 0.5; pointer-events: none;
@@ -268,13 +267,14 @@ button { font-family: inherit; cursor: pointer; }
 
 .alarm__row {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 0 16px; border-top: 1px solid var(--line);
+  padding: 12px 0 14px; border-top: 1px solid var(--line);
 }
 .alarm__label { font-size: 15px; font-weight: 600; }
 
-.stepper { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
+.stepper { display: inline-flex; align-items: center; gap: 2px; padding: 2px;   /* 높이 30 = 로그인 버튼 */
+  border-radius: 10px; background: var(--surface-2); }
 .stepper__btn {
-  width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent;
+  width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent;
   font-size: 17px; font-weight: 500; color: var(--ink-soft);
   transition: background 0.15s var(--ease), color 0.15s var(--ease);
 }
@@ -356,7 +356,8 @@ button { font-family: inherit; cursor: pointer; }
 .lock__btn[disabled] { opacity: 0.6; pointer-events: none; }
 
 /* ===== 두 번째 박스: 인사랑 열기 버튼(원래 크기) ===== */
-.alarm__open { display: block; width: 100%; height: 37px; padding: 0 16px; line-height: 37px; font-size: 15px; font-weight: 700; margin-bottom: 20px; }
+.alarm__open { display: block; width: 100%; height: 30px; padding: 0 16px; line-height: 30px;   /* 높이 = 로그인 버튼 */
+  font-size: 15px; font-weight: 700; margin-bottom: 20px; }
 
 /* ===== 세 번째 박스: 이번 달 초과근무 가능 시간 ===== */
 .ot { margin-top: 24px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; }
