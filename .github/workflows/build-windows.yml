@@ -8,6 +8,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - "app/**"
+      - "tests/**"
       - "tools/**"
       - "otalarm.spec"
       - ".github/workflows/build-windows.yml"
