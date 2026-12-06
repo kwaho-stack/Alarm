@@ -528,8 +528,9 @@
   function segVal(id) { const b = $("#" + id + " .is-on"); return b ? b.dataset.v : ""; }
   function setSeg(id, v) { $$("#" + id + " button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === (v || ""))); }
   function syncWhen() {
-    const timed = segVal("calpop-when") === "time";
-    $("#calpop-time-row").hidden = !timed;
+    // 시간칸에 뭐라도 적혀 있으면 시간 지정(알림 줄 보임), 비어 있으면 하루 종일
+    const timed = $("#calpop-time").value.trim() !== "";
+    $("#calpop-tseg").classList.toggle("is-filled", timed);
     $("#calpop-alarm-row").hidden = !timed;
     $("#calpop-before").disabled = !$("#calpop-alarm").checked;
     if (!$("#calpop").hidden && pop.key) placePop(pop.key);
@@ -621,8 +622,7 @@
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     $("#calpop-title").value = cur ? cur.title : "";
     setPopColor(cur ? cur.color : "");
-    setSeg("calpop-when", cur && cur.time ? "time" : "");
-    $("#calpop-time").value = (cur && cur.time) || "09:00";
+    $("#calpop-time").value = (cur && cur.time) || "";
     $("#calpop-time").classList.remove("is-error");
     setSeg("calpop-repeat", cur ? cur.repeat : "");
     $("#calpop-alarm").checked = !!(cur && cur.alarm);
@@ -646,14 +646,17 @@
     const title = $("#calpop-title").value.trim();
     if (!pop.key) return;
     if (!title) { $("#calpop-title").focus(); return; }
-    const tm = normTime($("#calpop-time").value);
-    if (segVal("calpop-when") === "time" && !tm) { $("#calpop-time").classList.add("is-error"); $("#calpop-time").focus(); return; }
-    const timed = segVal("calpop-when") === "time" && !!tm;
+    const tv = $("#calpop-time").value.trim(), tm = normTime(tv);
+    if (tv && !tm) { $("#calpop-time").classList.add("is-error"); $("#calpop-time").focus(); return; }
+    const timed = !!tm;
+    // 반복: 고른 버튼 값. 예전 '매월' 일정은 버튼이 없으니 다른 걸 누르지 않으면 그대로 둠
+    const rb = $("#calpop-repeat .is-on");
+    const curEv = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     const alarm = timed && $("#calpop-alarm").checked;
     const fields = {
       title, color: pop.color,
       time: timed ? tm : "",
-      repeat: segVal("calpop-repeat"),
+      repeat: rb ? rb.dataset.v : (curEv && curEv.repeat) || "",
       alarm,
       before: alarm ? parseInt($("#calpop-before").value, 10) || 0 : 0,
     };
@@ -736,17 +739,14 @@
     $("#calpop-cancel").addEventListener("click", closePop);
     $("#calpop-x").addEventListener("click", closePop);
     $("#calpop-del").addEventListener("click", deletePop);
-    ["calpop-when", "calpop-repeat"].forEach((id) => $$("#" + id + " button").forEach((b) => b.addEventListener("click", () => {
-      setSeg(id, b.dataset.v);
-      syncWhen();
-      if (id === "calpop-when" && b.dataset.v === "time") { $("#calpop-time").focus(); $("#calpop-time").select(); }
-    })));
+    $$("#calpop-repeat button").forEach((b) => b.addEventListener("click", () => setSeg("calpop-repeat", b.dataset.v)));
     // 24시간제 시간 입력: 숫자만 쳐도 '14:30' 모양으로, 칸을 벗어나면 맞는 시간으로 정리
     const tIn = $("#calpop-time");
     tIn.addEventListener("input", () => {
       tIn.classList.remove("is-error");
       const d = tIn.value.replace(/\D/g, "").slice(0, 4);
       tIn.value = d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d;
+      syncWhen();
     });
     tIn.addEventListener("focus", () => tIn.select());
     tIn.addEventListener("blur", () => { const t = normTime(tIn.value); if (t) tIn.value = t; else if (tIn.value) tIn.classList.add("is-error"); });
@@ -758,6 +758,14 @@
       closeEvnow();
     });
     $("#evnow").addEventListener("keydown", (e) => { if (e.key === "Escape") closeEvnow(); });
+    // 제목은 한 줄 글(줄바꿈 없이) — 붙여넣은 줄바꿈은 띄어쓰기로
+    $("#calpop-title").addEventListener("input", (e) => {
+      const t = e.target;
+      if (!/[\r\n]/.test(t.value)) return;
+      // 한글 입력 중 Enter로 줄바꿈이 들어온 경우 → 줄바꿈 지우고 저장
+      if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") { t.value = t.value.replace(/\r?\n/g, ""); savePop(); return; }
+      const p = t.selectionStart; t.value = t.value.replace(/\r?\n/g, " "); t.selectionStart = t.selectionEnd = p;
+    });
     $("#calpop-title").addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); savePop(); }
       else if (e.key === "Escape") closePop();

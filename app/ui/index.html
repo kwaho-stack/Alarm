@@ -136,7 +136,8 @@
           </div>
           <div class="calpop__body">
           <ul class="calpop__list" id="calpop-list" hidden></ul>
-          <input class="calpop__input" id="calpop-title" type="text" maxlength="40" placeholder="일정 제목" autocomplete="off" />
+          <!-- 두 줄 높이: 길면 다음 줄로 넘어감(Enter는 저장) -->
+          <textarea class="calpop__input calpop__input--title" id="calpop-title" rows="2" maxlength="40" placeholder="일정 제목" autocomplete="off"></textarea>
           <div class="calpop__colors" id="calpop-colors">
             <button type="button" class="calpop__color cal-c is-on" data-color="" aria-label="보라"></button>
             <button type="button" class="calpop__color cal-c cal-c--green" data-color="green" aria-label="초록"></button>
@@ -149,21 +150,17 @@
           </div>
           <!-- 2단계: 시간 · 반복 · 알림 -->
           <div class="calpop__opts">
+            <!-- 시간 지정: 비워 두면 하루 종일, 시간을 넣으면 시간 지정(24시간제, 숫자만 쳐도 14:30 처럼 맞춰짐) -->
             <div class="calpop__opt calpop__opt--full">
-              <div class="seg" id="calpop-when">
-                <button type="button" data-v="" class="is-on">하루 종일</button>
-                <button type="button" data-v="time">시간 지정</button>
+              <div class="tseg" id="calpop-tseg">
+                <span>시간 지정</span>
+                <input class="tseg__in" id="calpop-time" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off" aria-label="시간(24시간제)" />
               </div>
-            </div>
-            <div class="calpop__opt calpop__opt--full" id="calpop-time-row" hidden>
-              <!-- 24시간제: 숫자만 쳐도 14:30 처럼 맞춰짐 -->
-              <input class="calpop__time" id="calpop-time" type="text" inputmode="numeric" maxlength="5" value="09:00" placeholder="09:00" autocomplete="off" aria-label="시간(24시간제)" />
             </div>
             <div class="calpop__opt calpop__opt--full">
               <div class="seg" id="calpop-repeat">
                 <button type="button" data-v="" class="is-on">반복 안 함</button>
                 <button type="button" data-v="weekly">매주</button>
-                <button type="button" data-v="monthly">매월</button>
               </div>
             </div>
             <div class="calpop__opt" id="calpop-alarm-row" hidden>

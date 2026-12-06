@@ -444,6 +444,22 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 }
 .calpop__input::placeholder { color: var(--ink-faint); font-weight: 500; }
 .calpop__input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.16); }
+/* 일정 제목: 두 줄 높이(60px), 길면 다음 줄로 */
+.calpop__input--title { display: block; height: 60px; padding: 8px 10px; line-height: 20px; resize: none; overflow: hidden; }
+/* 시간 지정: 아래 반복 버튼과 같은 회색 틀, 왼쪽 절반 글씨 · 오른쪽 절반 시간 입력칸 */
+.tseg { flex: 1; display: flex; align-items: stretch; height: 30px; padding: 2px; border-radius: 9px; background: var(--surface-2); }
+.tseg > span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-soft); transition: color 0.12s var(--ease); }
+.tseg.is-filled > span { color: var(--ink); }
+.tseg__in {
+  flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 0; border-radius: 7px; outline: none;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); text-align: center;
+  letter-spacing: 0.04em; font-variant-numeric: tabular-nums; user-select: text;
+  transition: box-shadow 0.15s var(--ease);
+}
+.tseg__in::placeholder { color: var(--ink-faint); font-weight: 500; }
+.tseg__in:focus { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px rgba(139, 109, 255, 0.16); }
+.tseg__in.is-error { box-shadow: 0 0 0 1.5px #e0566e, 0 0 0 4px rgba(224, 86, 110, 0.14); }
 .calpop__colors { display: flex; justify-content: space-between; padding: 12px 2px 12px; }
 /* 시간 · 반복 · 알림 */
 .calpop__opts { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 14px; border-top: 1px solid rgba(112, 115, 124, 0.14); }
