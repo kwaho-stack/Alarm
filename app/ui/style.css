@@ -433,8 +433,8 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
 .calpop__list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calpop__input {
-  width: 100%; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; outline: none;
-  font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: #fff; user-select: text;
+  width: 100%; height: 30px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 9px; outline: none;   /* 입력창 안 높이는 모두 로그인 버튼과 같은 30px */
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: #fff; user-select: text;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 .calpop__input::placeholder { color: var(--ink-faint); font-weight: 500; }
@@ -442,7 +442,9 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__colors { display: flex; justify-content: space-between; padding: 12px 2px 12px; }
 /* 시간 · 반복 · 알림 */
 .calpop__opts { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 14px; border-top: 1px solid rgba(112, 115, 124, 0.14); }
-.calpop__opt { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.calpop__opt { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.calpop .seg { height: 30px; align-items: stretch; }
+.calpop .seg button { height: 26px; font-size: 13px; }
 .calpop__lbl { flex: 0 0 30px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
 .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); }
 /* 하루 종일/시간 지정 · 반복 · 시간 입력: 위 일정 제목 상자와 같은 폭(꽉 차게) */
@@ -473,8 +475,8 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
   border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 .calpop__before {
-  margin-left: auto; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; outline: none;
-  background: var(--surface-2); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink);
+  margin-left: auto; height: 30px; padding: 0 6px; border: 0; border-radius: 8px; outline: none;
+  background: var(--surface-2); font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
 }
 .calpop__before:disabled { opacity: 0.45; }
 /* 꼬리표: 시간 · 알림 · 반복 표시 */
