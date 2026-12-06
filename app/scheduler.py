@@ -66,7 +66,7 @@ def day_info(day):
     return {"holiday": False, "reason": None}
 
 
-_EVENT_COLORS = ("", "green", "amber", "blue", "red")
+_EVENT_COLORS = ("", "green", "amber", "blue", "red", "pink", "teal", "prism")
 _EVENT_REPEAT = ("", "weekly", "monthly")
 _EVENT_BEFORE = (0, 5, 10, 30, 60)
 

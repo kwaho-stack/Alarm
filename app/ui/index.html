@@ -142,24 +142,25 @@
             <button type="button" class="calpop__color cal-c cal-c--amber" data-color="amber" aria-label="주황"></button>
             <button type="button" class="calpop__color cal-c cal-c--blue" data-color="blue" aria-label="파랑"></button>
             <button type="button" class="calpop__color cal-c cal-c--red" data-color="red" aria-label="연한 빨강"></button>
+            <button type="button" class="calpop__color cal-c cal-c--pink" data-color="pink" aria-label="분홍"></button>
+            <button type="button" class="calpop__color cal-c cal-c--teal" data-color="teal" aria-label="청록"></button>
+            <button type="button" class="calpop__color cal-c cal-c--prism" data-color="prism" aria-label="프리즘(여러 색)"></button>
           </div>
           <!-- 2단계: 시간 · 반복 · 알림 -->
           <div class="calpop__opts">
-            <div class="calpop__opt">
-              <span class="calpop__lbl">시간</span>
+            <div class="calpop__opt calpop__opt--full">
               <div class="seg" id="calpop-when">
                 <button type="button" data-v="" class="is-on">하루 종일</button>
                 <button type="button" data-v="time">시간 지정</button>
               </div>
             </div>
-            <div class="calpop__opt" id="calpop-time-row" hidden>
-              <span class="calpop__lbl"></span>
-              <input class="calpop__time" id="calpop-time" type="time" value="09:00" />
+            <div class="calpop__opt calpop__opt--full" id="calpop-time-row" hidden>
+              <!-- 24시간제: 숫자만 쳐도 14:30 처럼 맞춰짐 -->
+              <input class="calpop__time" id="calpop-time" type="text" inputmode="numeric" maxlength="5" value="09:00" placeholder="09:00" autocomplete="off" aria-label="시간(24시간제)" />
             </div>
-            <div class="calpop__opt">
-              <span class="calpop__lbl">반복</span>
+            <div class="calpop__opt calpop__opt--full">
               <div class="seg" id="calpop-repeat">
-                <button type="button" data-v="" class="is-on">안 함</button>
+                <button type="button" data-v="" class="is-on">반복 안 함</button>
                 <button type="button" data-v="weekly">매주</button>
                 <button type="button" data-v="monthly">매월</button>
               </div>

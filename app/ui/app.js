@@ -390,8 +390,8 @@
   const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   function chipHtml(ev) {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ESC_MAP[c]);
-    // 칸이 좁아 시간은 짧게(10:00 → 10시), 알림·반복 표시는 입력창 목록에서
-    const t = ev.time ? (ev.time.endsWith(":00") ? parseInt(ev.time, 10) + "시" : ev.time) : "";
+    // 시간은 늘 17:00 처럼(24시간제), 알림·반복 표시는 입력창 목록에서
+    const t = ev.time || "";
     return (t ? "<b>" + t + "</b>" : "") + esc(ev.title);
   }
 
@@ -455,7 +455,10 @@
         if (dragJustEnded) return;
         calSel = key;
         if (!inMonth) { calY = d.getFullYear(); calM = d.getMonth(); renderCal().then(() => openPop(key)); return; }
-        renderCal().then(() => openPop(key));
+        // 같은 달이면 다시 그리지 않음(누를 때 칸 색이 깜빡이지 않게)
+        $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
+        cell.classList.add("is-sel");
+        openPop(key);
       });
       grid.appendChild(cell);
     }
@@ -530,6 +533,17 @@
     $("#calpop-before").disabled = !$("#calpop-alarm").checked;
     if (!$("#calpop").hidden && pop.key) placePop(pop.key);
   }
+  // 24시간제 시간 입력: "930" → 09:30, "1430" → 14:30, "9" → 09:00. 틀리면 ""
+  function normTime(v) {
+    const d = String(v || "").replace(/\D/g, "");
+    let h, m;
+    if (d.length <= 2) { h = d; m = "0"; } else if (d.length === 3) { h = d.slice(0, 1); m = d.slice(1); } else { h = d.slice(0, 2); m = d.slice(2, 4); }
+    if (!h) return "";
+    h = parseInt(h, 10); m = parseInt(m, 10);
+    if (!(h >= 0 && h <= 23 && m >= 0 && m <= 59)) return "";
+    return pad(h) + ":" + pad(m);
+  }
+
   function placePop(key) {
     const el = $("#calpop"), cal = $(".cal");
     const cell = $('.cal__cell[data-key="' + key + '"]');
@@ -574,6 +588,7 @@
     setPopColor(cur ? cur.color : "");
     setSeg("calpop-when", cur && cur.time ? "time" : "");
     $("#calpop-time").value = (cur && cur.time) || "09:00";
+    $("#calpop-time").classList.remove("is-error");
     setSeg("calpop-repeat", cur ? cur.repeat : "");
     $("#calpop-alarm").checked = !!(cur && cur.alarm);
     $("#calpop-before").value = String((cur && cur.before) || 0);
@@ -591,11 +606,13 @@
     const title = $("#calpop-title").value.trim();
     if (!pop.key) return;
     if (!title) { $("#calpop-title").focus(); return; }
-    const timed = segVal("calpop-when") === "time" && /^\d{2}:\d{2}$/.test($("#calpop-time").value);
+    const tm = normTime($("#calpop-time").value);
+    if (segVal("calpop-when") === "time" && !tm) { $("#calpop-time").classList.add("is-error"); $("#calpop-time").focus(); return; }
+    const timed = segVal("calpop-when") === "time" && !!tm;
     const alarm = timed && $("#calpop-alarm").checked;
     const fields = {
       title, color: pop.color,
-      time: timed ? $("#calpop-time").value : "",
+      time: timed ? tm : "",
       repeat: segVal("calpop-repeat"),
       alarm,
       before: alarm ? parseInt($("#calpop-before").value, 10) || 0 : 0,
@@ -681,8 +698,18 @@
     ["calpop-when", "calpop-repeat"].forEach((id) => $$("#" + id + " button").forEach((b) => b.addEventListener("click", () => {
       setSeg(id, b.dataset.v);
       syncWhen();
-      if (id === "calpop-when" && b.dataset.v === "time") $("#calpop-time").focus();
+      if (id === "calpop-when" && b.dataset.v === "time") { $("#calpop-time").focus(); $("#calpop-time").select(); }
     })));
+    // 24시간제 시간 입력: 숫자만 쳐도 '14:30' 모양으로, 칸을 벗어나면 맞는 시간으로 정리
+    const tIn = $("#calpop-time");
+    tIn.addEventListener("input", () => {
+      tIn.classList.remove("is-error");
+      const d = tIn.value.replace(/\D/g, "").slice(0, 4);
+      tIn.value = d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d;
+    });
+    tIn.addEventListener("focus", () => tIn.select());
+    tIn.addEventListener("blur", () => { const t = normTime(tIn.value); if (t) tIn.value = t; else if (tIn.value) tIn.classList.add("is-error"); });
+    tIn.addEventListener("keydown", (e) => { if (e.key === "Enter") savePop(); });
     $("#calpop-alarm").addEventListener("change", syncWhen);
     $("#evnow-ok").addEventListener("click", closeEvnow);
     $("#evnow-snooze").addEventListener("click", () => {
