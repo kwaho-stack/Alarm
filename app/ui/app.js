@@ -440,7 +440,14 @@
         e.innerHTML = chipHtml(ev);
         e.title = (ev.time ? ev.time + " " : "") + ev.title;
         e.addEventListener("mousedown", (x) => startDrag(x, e, base, ev));
-        // 일정을 눌러도 칸(날짜)을 누른 것과 같음 → 클릭은 칸으로 넘김
+        // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
+        if (inMonth) e.addEventListener("click", (x) => {
+          x.stopPropagation();
+          if (dragJustEnded) return;
+          if (!$("#calpop").hidden && pop.id === ev.id && pop.key === key) { closePop(); return; }
+          calSel = key;
+          openPop(key, ev.id, base);
+        });
         cell.appendChild(e);
       });
       if (evs.length > shown) {
@@ -504,7 +511,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (!d.on) return;                       // 그냥 누른 것 → 칸 클릭으로 처리
+    if (!d.on) return;                       // 그냥 누른 것 → 일정 클릭(수정)으로 처리
     dragJustEnded = true;
     setTimeout(() => { dragJustEnded = false; }, 0);
     if (d.ghost) d.ghost.remove();
