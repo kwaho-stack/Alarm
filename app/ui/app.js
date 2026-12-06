@@ -33,7 +33,7 @@
     let ov = null;
     try { const o = JSON.parse(localStorage.getItem("otalarm.dayOverride") || "null"); if (o && o.date === now.toDateString()) ov = o.holiday; } catch (e) { /* 무시 */ }
     const holiday = ov === null ? raw : ov;
-    const hoursFor = (d) => ((d.getDay() === 0 || d.getDay() === 6) ? [...Array(24).keys()] : [18, 19, 20, 21, 22, 23]);
+    const hoursFor = (d) => ((d.getDay() === 0 || d.getDay() === 6) ? [...Array(24).keys()] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 18, 19, 20, 21, 22, 23]);
     let next = null;
     for (let i = 0; i < 3 && !next; i++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
@@ -390,7 +390,12 @@
     try { return !!(await api().events_save(calEvents)); } catch (e) { return false; }
   }
 
-  // 그날 보이는 일정(매주·매월 반복 포함) [{ base: 원래 날짜, ev }] — 하루 종일 먼저, 그다음 시간순
+  // 일정을 만든 때(id 앞 8자리 = 만든 시각). 알 수 없으면 0(맨 앞)
+  function made(ev) {
+    const id = String(ev.id || "");
+    return /^[0-9a-z]{12}$/.test(id) ? parseInt(id.slice(0, 8), 36) : 0;
+  }
+  // 그날 보이는 일정(매주·매월 반복 포함) [{ base: 원래 날짜, ev }] — 하루 종일 먼저(먼저 넣은 게 위), 그다음 시간순
   function occ(key) {
     const out = (calEvents[key] || []).map((ev) => ({ base: key, ev }));
     const [yy, mm, dd] = key.split("-").map(Number);
@@ -403,7 +408,7 @@
           out.push({ base: b, ev });
       });
     });
-    return out.sort((a, b) => (a.ev.time || "").localeCompare(b.ev.time || ""));
+    return out.sort((a, b) => (a.ev.time || "").localeCompare(b.ev.time || "") || made(a.ev) - made(b.ev));
   }
   const ICO_BELL = '<svg class="ev-ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>';
   const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
