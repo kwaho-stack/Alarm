@@ -623,6 +623,13 @@ class JsApi:
         self._app.store.set_minute(minute)
         return self._app.status()
 
+    def toggle_day(self):
+        """오늘 평일↔휴일 전환(오늘만, 알람 시간도 그에 맞게)."""
+        if not self._app.activated:
+            return {"locked": True}
+        self._app.store.toggle_day(_dt.datetime.now())
+        return self._app.status()
+
     def set_enabled(self, on):
         if not self._app.activated:
             return {"locked": True}

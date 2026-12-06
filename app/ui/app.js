@@ -29,7 +29,10 @@
 
   function previewStatus() {
     const now = new Date();
-    const holiday = now.getDay() === 0 || now.getDay() === 6;
+    const raw = now.getDay() === 0 || now.getDay() === 6;
+    let ov = null;
+    try { const o = JSON.parse(localStorage.getItem("otalarm.dayOverride") || "null"); if (o && o.date === now.toDateString()) ov = o.holiday; } catch (e) { /* 무시 */ }
+    const holiday = ov === null ? raw : ov;
     const hoursFor = (d) => ((d.getDay() === 0 || d.getDay() === 6) ? [...Array(24).keys()] : [18, 19, 20, 21, 22, 23]);
     let next = null;
     for (let i = 0; i < 3 && !next; i++) {
@@ -41,7 +44,7 @@
     }
     return {
       date: now.getFullYear() + "년 " + (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일",
-      holiday, reason: holiday ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next, last_done: previewDone,
+      holiday, reason: holiday && ov === null ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next, last_done: previewDone,
       ot: previewOt(now),
       enabled: (() => { try { return localStorage.getItem("otalarm.enabled") !== "0"; } catch (e) { return true; } })(),
     };
@@ -52,8 +55,11 @@
     minute = st.minute;
     $("#date").textContent = st.date + (st.holiday && st.reason && !/요일$/.test(st.reason) ? " · " + st.reason : "");
     const today = $("#today");
-    today.innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
+    $("#today-text").innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
+    const sw = $("#day-swap"), tip = st.holiday ? "평일 전환" : "휴일 전환";
+    sw.dataset.tip = tip;
+    sw.setAttribute("aria-label", tip);
     $("#lead").textContent = "매 시각 자동으로 인사랑 페이지를 오픈합니다.";
     if (st.ot) {
       $("#ot-title").textContent = st.ot.month + "월 초과근무 가능 시간";
@@ -168,6 +174,19 @@
     $("#tb-max").addEventListener("click", () => { if (!preview) { try { api().toggle_maximize(); } catch (x) { /* 무시 */ } } });
     window.addEventListener("resize", syncMax);
     syncMax();
+
+    // 오늘 평일↔휴일 전환(오늘만)
+    $("#day-swap").addEventListener("click", async () => {
+      if (preview) {
+        const st = previewStatus(), now = new Date(), raw = now.getDay() === 0 || now.getDay() === 6, nv = !st.holiday;
+        try {
+          if (nv === raw) localStorage.removeItem("otalarm.dayOverride");
+          else localStorage.setItem("otalarm.dayOverride", JSON.stringify({ date: now.toDateString(), holiday: nv }));
+        } catch (x) { /* 무시 */ }
+        render(previewStatus()); return;
+      }
+      try { render(await api().toggle_day()); } catch (x) { /* 무시 */ }
+    });
 
     $("#alarm-on").addEventListener("change", async (e) => {
       const on = e.target.checked;

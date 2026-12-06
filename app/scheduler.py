@@ -56,8 +56,18 @@ def holiday_name(day):
     return name
 
 
-def day_info(day):
-    """{'holiday': bool, 'reason': '토요일'|'설날'|None}"""
+# 사용자가 '평일 전환/휴일 전환'으로 직접 바꾼 날 {"YYYY-MM-DD": 휴일 여부} — 그날만 적용
+_OVERRIDE = {}
+
+
+def day_key(day):
+    return f"{day.year:04d}-{day.month:02d}-{day.day:02d}"
+
+
+def day_info(day, raw=False):
+    """{'holiday': bool, 'reason': '토요일'|'설날'|None}. raw=True 면 직접 바꾼 것을 무시한 원래 판단."""
+    if not raw and day_key(day) in _OVERRIDE:
+        return {"holiday": bool(_OVERRIDE[day_key(day)]), "reason": None, "manual": True}
     name = holiday_name(day)
     if name:
         return {"holiday": True, "reason": name}
@@ -250,6 +260,12 @@ class Store:
         self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE))
         self.enabled = bool(cfg.get("enabled", True))     # 자동 알람 켜짐/꺼짐
         self.update_auto = bool(cfg.get("update_auto", True))   # 시작할 때 새 버전 확인
+        # 직접 바꾼 평일/휴일 — 오늘 것만 살림(지난 날 것은 자동으로 버려짐)
+        ov = cfg.get("day_override")
+        today = day_key(_dt.date.today())
+        self.day_override = {today: bool(ov[today])} if isinstance(ov, dict) and today in ov else {}
+        _OVERRIDE.clear()
+        _OVERRIDE.update(self.day_override)
         st = self._read("state.json")
         self.fired = set(st.get("fired", [])) if isinstance(st, dict) else set()
 
@@ -303,9 +319,21 @@ class Store:
         self._save_config()
         return v
 
+    def toggle_day(self, day):
+        """그날 평일↔휴일 전환. 원래 판단과 같아지면 직접 바꾼 기록을 지움. 바뀐 휴일 여부를 돌려줌."""
+        k = day_key(day)
+        new = not day_info(day)["holiday"]
+        with self.lock:
+            self.day_override = {} if new == day_info(day, raw=True)["holiday"] else {k: new}
+            _OVERRIDE.clear()
+            _OVERRIDE.update(self.day_override)
+        self._save_config()
+        return new
+
     def _save_config(self):
         with self.lock:
-            data = {"minute": self.minute, "enabled": self.enabled, "update_auto": self.update_auto}
+            data = {"minute": self.minute, "enabled": self.enabled, "update_auto": self.update_auto,
+                    "day_override": dict(self.day_override)}
         self._write("config.json", data)
 
     def mark_fired(self, key, now):

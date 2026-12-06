@@ -238,6 +238,22 @@ button { font-family: inherit; cursor: pointer; }
 .home-hero__date { font-size: 15px; color: var(--ink-soft); margin: 0 0 18px; }
 .home-hero__today { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .home-hero__today strong { color: var(--accent); font-weight: 800; }
+.home-hero__today { display: flex; align-items: center; gap: 6px; }
+/* 평일↔휴일 전환 버튼: 검은 둥근 화살표, 올리면 옅은 회색 바탕 + 오른쪽에 설명(배너 밖으로 안 잘리게) */
+.daysw {
+  position: relative; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 8px;
+  background: transparent; color: #171717; display: inline-flex; align-items: center; justify-content: center;
+  transition: background 0.12s var(--ease);
+}
+.daysw:hover { background: rgba(23, 23, 23, 0.07); }
+.daysw svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.daysw::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  padding: 5px 9px; border-radius: 7px; background: #23222e; color: #fff;
+  font-size: 12px; font-weight: 600; letter-spacing: 0; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.12s var(--ease); z-index: 5;
+}
+.daysw:hover::after { opacity: 1; }
 .home-hero__art {
   position: absolute; right: 30px; bottom: -26px; width: 176px; height: 176px;
   opacity: 0.5; pointer-events: none;
