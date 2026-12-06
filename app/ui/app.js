@@ -550,38 +550,27 @@
     const c = $('.cal__cell[data-key="' + key + '"]');
     if (c) c.classList.add("is-sel");
   }
-  // 누른 칸 바로 옆 가로 3칸에 붙는 말풍선. 좌우는 칸 경계, 위는 누른 칸 줄의 윗선,
-  // 아래는 내용 높이를 줄 단위로 올려 줄 경계에 맞춤(아래 자리가 없으면 통째로 위로).
-  // 오른쪽에 3칸이 없으면 왼쪽 3칸. 3칸 폭이 260px보다 좁으면(작은 모니터) 달력 격자 전체를 덮음.
+  // 누른 칸 옆에 뜨는 말풍선(폭 300px, 높이는 내용만큼). 오른쪽에 자리가 없으면 왼쪽,
+  // 양옆 다 없으면(작은 모니터) 칸 위에 겹쳐서. 위아래는 칸 윗선 근처, 캘린더 밖으로 안 나가게.
   function placePop(key) {
-    const el = $("#calpop"), cal = $(".cal"), grid = $("#cal-grid");
-    const cells = Array.from(grid.querySelectorAll(".cal__cell"));
-    const cell = grid.querySelector('.cal__cell[data-key="' + key + '"]');
-    const cr = cal.getBoundingClientRect(), gr = grid.getBoundingClientRect();
-    const box = (k) => cells[k].getBoundingClientRect();
-    const i = cell ? cells.indexOf(cell) : -1;
-    const set = (l, t, w, h) => {
-      el.style.left = (l - cr.left) + "px"; el.style.top = (t - cr.top) + "px";
-      el.style.width = w + "px"; el.style.height = h + "px";
-    };
+    const el = $("#calpop"), cal = $(".cal");
+    const cell = $("#cal-grid").querySelector('.cal__cell[data-key="' + key + '"]');
+    const cr = cal.getBoundingClientRect();
+    const r = (cell || $("#cal-add")).getBoundingClientRect();
     el.classList.remove("is-tail-r", "is-tail-l");
-    const full = () => set(gr.left, gr.top, gr.width, gr.height);
-    if (i < 0 || cells.length < 42) { full(); return; }
-    const c = i % 7, row = Math.floor(i / 7), right = c + 3 <= 6, s = right ? c + 1 : c - 3;
-    const L = box(s).left, R = box(s + 2).right;
-    if (R - L < 260) { full(); return; }
-    // 내용 높이 재기(달력 높이까지)
-    el.style.width = (R - L) + "px"; el.style.height = "auto"; el.style.maxHeight = gr.height + "px";
-    const need = el.offsetHeight;
-    el.style.maxHeight = "";
-    const rowTop = (r) => box(r * 7).top, rowBot = (r) => box(r * 7).bottom;
-    let n = 1;
-    while (n < 6 && rowBot(n - 1) - rowTop(0) < need) n++;
-    const r0 = Math.min(row, 6 - n), top = rowTop(r0), h = rowBot(r0 + n - 1) - top;
-    set(L, top, R - L, h);
-    el.classList.add(right ? "is-tail-r" : "is-tail-l");
-    const ty = Math.max(12, Math.min(box(i).top + 18 - top, h - 24));
-    el.style.setProperty("--tail-y", ty + "px");
+    el.style.height = ""; el.style.width = "";
+    const w = el.offsetWidth, h = el.offsetHeight, gap = 10;
+    let left, tail = "";
+    if (cell && r.right + gap + w <= cr.right) { left = r.right + gap; tail = "is-tail-r"; }
+    else if (cell && r.left - gap - w >= cr.left) { left = r.left - gap - w; tail = "is-tail-l"; }
+    else left = Math.max(cr.left, Math.min(r.left + r.width / 2 - w / 2, cr.right - w));
+    const top = Math.max(cr.top, Math.min(r.top - 14, cr.bottom - h));
+    el.style.left = (left - cr.left) + "px";
+    el.style.top = (top - cr.top) + "px";
+    if (tail) {
+      el.classList.add(tail);
+      el.style.setProperty("--tail-y", Math.max(12, Math.min(r.top + 16 - top, h - 24)) + "px");
+    }
   }
   // 입력창 위쪽 그날 일정 목록(줄 누르면 수정, 오른쪽 휴지통은 바로 삭제)
   function renderPopList() {

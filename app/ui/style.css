@@ -67,8 +67,10 @@ button { font-family: inherit; cursor: pointer; }
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
 /* 창이 좁아 여백이 38px(왼쪽 탭 선택 박스 끝 ~ 세로줄 거리)보다 작아질 때부터는 여백 38px 고정, 박스가 줄어듦 */
 :root { --side: max(38px, calc((100vw - 815px) / 2)); }
-/* 초과근무 기록 알람·캘린더·키 비활성화 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
-.app[data-tab="alarm"], .app[data-tab="calendar"], .app[data-tab="keylock"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
+/* 초과근무 기록 알람·키 비활성화 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
+.app[data-tab="alarm"], .app[data-tab="keylock"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
+/* 캘린더 탭: 좌우 여백 38px 그대로, 캘린더가 창 폭만큼 계속 늘어남 */
+.app[data-tab="calendar"] { --side: 38px; }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
@@ -325,7 +327,7 @@ button { font-family: inherit; cursor: pointer; }
 /* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
 .cal-panel { padding: 20px var(--side) 0 calc(29px + var(--side)); }
 /* 세로: 창 윗선 ~ 캘린더 윗선(60px) = 캘린더 아랫선 ~ 창 아랫선 → 창 높이 따라 늘고 줄어듦 */
-.cal { position: relative; height: calc(100vh - 120px); min-height: 420px; display: flex; flex-direction: column; padding: 22px 20px 14px; }
+.cal { position: relative; height: calc(100vh - 120px); min-height: 420px; display: flex; flex-direction: column; }   /* 감싸는 흰 박스 없이 박스 자리까지 꽉 */
 /* 1월 2027 줄 아래: 살짝 띄우고 옅은 선으로 구분 */
 .cal__head {
   display: flex; align-items: center; justify-content: space-between; padding: 0 4px 12px; margin-bottom: 10px;
@@ -411,9 +413,9 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 
 /* 일정 입력창 */
 .calpop {
-  position: absolute; z-index: 20; width: 288px; padding: 14px 14px 12px;
-  display: flex; flex-direction: column;   /* 칸 경계에 딱 맞춤: 위치·크기는 placePop */
-  background: #ffffff; border-radius: 10px;
+  position: absolute; z-index: 20; width: 300px; padding: 14px 14px 12px;
+  display: flex; flex-direction: column;   /* 누른 칸 옆에 뜸: 위치는 placePop, 높이는 내용만큼 */
+  background: #ffffff; border-radius: 14px;
   box-shadow: 0 0 0 1px rgba(28, 27, 51, 0.06), 0 12px 32px rgba(28, 27, 51, 0.16), 0 2px 6px rgba(28, 27, 51, 0.06);
   animation: calpop-in 0.14s var(--ease-emphasized);
 }
@@ -431,7 +433,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__x { width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-soft); }
 .calpop__x:hover { background: var(--surface-2); color: var(--ink); }
 .calpop__x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.calpop__list { flex: 0 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }   /* 일정이 많으면 목록만 스크롤 */
+.calpop__list { flex: 0 1 auto; min-height: 0; max-height: 160px; overflow-y: auto; list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }   /* 일정이 많으면 목록만 스크롤 */
 .calpop__list li { display: flex; align-items: center; gap: 8px; height: 30px; flex-shrink: 0; padding: 0 4px 0 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .calpop__list li:hover, .calpop__list li.is-edit { background: var(--surface-2); }
 .calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
@@ -532,7 +534,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 }
 .calpop__color:hover { transform: scale(1.08); }
 .calpop__color.is-on { box-shadow: inset 0 0 0 1.5px var(--cf), 0 0 0 2px #fff, 0 0 0 3.5px var(--cf); }
-.calpop__foot { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 8px; }
+.calpop__foot { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 8px; }
 .calpop__sp { flex: 1; }
 .calpop__btn { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; }
 .calpop__btn:hover { background: var(--fill-strong); }
