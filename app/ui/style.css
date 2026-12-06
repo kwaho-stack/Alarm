@@ -325,15 +325,14 @@ button { font-family: inherit; cursor: pointer; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
 /* ===== 일정관리 · 캘린더 ===== */
 /* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
-.cal-panel { padding: 20px var(--side) 0 calc(29px + var(--side)); }
-/* 세로: 창 윗선 ~ 캘린더 윗선(60px) = 캘린더 아랫선 ~ 창 아랫선 → 창 높이 따라 늘고 줄어듦 */
-.cal { position: relative; height: calc(100vh - 120px); min-height: 420px; display: flex; flex-direction: column; }   /* 감싸는 흰 박스 없이 박스 자리까지 꽉 */
-/* 1월 2027 줄 아래: 살짝 띄우고 옅은 선으로 구분 */
+.cal-panel { padding: 17px var(--side) 0 calc(29px + var(--side)); }   /* '12월' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선 */
+/* 세로: 캘린더 아랫선 ~ 창 아랫선(22px) = 제목줄 ~ '12월' 글씨 사이 → 창 높이 따라 늘고 줄어듦 */
+.cal { position: relative; height: calc(100vh - 79px); min-height: 420px; display: flex; flex-direction: column; }   /* 감싸는 흰 박스 없이 박스 자리까지 꽉 */
+/* 12월 2026 줄: 아래 선 없이 살짝 띄움. 글씨 왼쪽 끝 = 위 제목 '캘린더' 왼쪽 끝 */
 .cal__head {
-  display: flex; align-items: center; justify-content: space-between; padding: 0 4px 12px; margin-bottom: 10px;
-  border-bottom: 1px solid rgba(23, 23, 23, 0.08);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 4px 12px 0; margin-bottom: 10px;
 }
-.cal__title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-display); }
+.cal__title { margin: 0 0 0 -2px; display: flex; align-items: baseline; gap: 8px; font-family: var(--font-display); }
 .cal__month { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
 .cal__year { font-size: 15px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .cal__nav { display: flex; align-items: center; gap: 4px; }
