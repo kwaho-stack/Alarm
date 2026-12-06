@@ -408,11 +408,17 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 /* 일정 입력창 */
 .calpop {
   position: absolute; z-index: 20; width: 288px; padding: 14px 14px 12px;
-  display: flex; flex-direction: column; overflow: hidden;   /* 칸 경계에 딱 맞춤: 위치·크기는 placePop */
+  display: flex; flex-direction: column;   /* 칸 경계에 딱 맞춤: 위치·크기는 placePop */
   background: #ffffff; border-radius: 10px;
   box-shadow: 0 0 0 1px rgba(28, 27, 51, 0.06), 0 12px 32px rgba(28, 27, 51, 0.16), 0 2px 6px rgba(28, 27, 51, 0.06);
   animation: calpop-in 0.14s var(--ease-emphasized);
 }
+/* 누른 칸을 가리키는 꼬리 */
+.calpop.is-tail-r::before, .calpop.is-tail-l::before {
+  content: ""; position: absolute; top: var(--tail-y, 18px); width: 12px; height: 12px; background: #fff; transform: rotate(45deg);
+}
+.calpop.is-tail-r::before { left: -6px; box-shadow: -1px 1px 0 rgba(28, 27, 51, 0.06); }
+.calpop.is-tail-l::before { right: -6px; box-shadow: 1px -1px 0 rgba(28, 27, 51, 0.06); }
 @keyframes calpop-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 .calpop__body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .calpop__body > :not(.calpop__list) { flex-shrink: 0; }

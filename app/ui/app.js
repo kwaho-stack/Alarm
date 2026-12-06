@@ -552,24 +552,38 @@
     const c = $('.cal__cell[data-key="' + key + '"]');
     if (c) c.classList.add("is-sel");
   }
-  // 누른 칸 바로 옆 가로 3칸 × 세로 전체(요일 줄 아래 첫 줄~마지막 줄)를 칸 경계에 딱 맞춰 덮음.
+  // 누른 칸 바로 옆 가로 3칸에 붙는 말풍선. 좌우는 칸 경계, 위는 누른 칸 줄의 윗선,
+  // 아래는 내용 높이를 줄 단위로 올려 줄 경계에 맞춤(아래 자리가 없으면 통째로 위로).
   // 오른쪽에 3칸이 없으면 왼쪽 3칸. 3칸 폭이 260px보다 좁으면(작은 모니터) 달력 격자 전체를 덮음.
   function placePop(key) {
     const el = $("#calpop"), cal = $(".cal"), grid = $("#cal-grid");
     const cells = Array.from(grid.querySelectorAll(".cal__cell"));
     const cell = grid.querySelector('.cal__cell[data-key="' + key + '"]');
     const cr = cal.getBoundingClientRect(), gr = grid.getBoundingClientRect();
-    let L = gr.left, R = gr.right;
+    const box = (k) => cells[k].getBoundingClientRect();
     const i = cell ? cells.indexOf(cell) : -1;
-    if (i >= 0 && cells.length >= 7) {
-      const c = i % 7, s = c + 3 <= 6 ? c + 1 : c - 3;
-      const l = cells[s].getBoundingClientRect().left, r = cells[s + 2].getBoundingClientRect().right;
-      if (r - l >= 260) { L = l; R = r; }
-    }
-    el.style.left = (L - cr.left) + "px";
-    el.style.top = (gr.top - cr.top) + "px";
-    el.style.width = (R - L) + "px";
-    el.style.height = gr.height + "px";
+    const set = (l, t, w, h) => {
+      el.style.left = (l - cr.left) + "px"; el.style.top = (t - cr.top) + "px";
+      el.style.width = w + "px"; el.style.height = h + "px";
+    };
+    el.classList.remove("is-tail-r", "is-tail-l");
+    const full = () => set(gr.left, gr.top, gr.width, gr.height);
+    if (i < 0 || cells.length < 42) { full(); return; }
+    const c = i % 7, row = Math.floor(i / 7), right = c + 3 <= 6, s = right ? c + 1 : c - 3;
+    const L = box(s).left, R = box(s + 2).right;
+    if (R - L < 260) { full(); return; }
+    // 내용 높이 재기(달력 높이까지)
+    el.style.width = (R - L) + "px"; el.style.height = "auto"; el.style.maxHeight = gr.height + "px";
+    const need = el.offsetHeight;
+    el.style.maxHeight = "";
+    const rowTop = (r) => box(r * 7).top, rowBot = (r) => box(r * 7).bottom;
+    let n = 1;
+    while (n < 6 && rowBot(n - 1) - rowTop(0) < need) n++;
+    const r0 = Math.min(row, 6 - n), top = rowTop(r0), h = rowBot(r0 + n - 1) - top;
+    set(L, top, R - L, h);
+    el.classList.add(right ? "is-tail-r" : "is-tail-l");
+    const ty = Math.max(12, Math.min(box(i).top + 18 - top, h - 24));
+    el.style.setProperty("--tail-y", ty + "px");
   }
   function openPop(key, id, base) {
     const [yy, mm, dd] = key.split("-").map(Number);
