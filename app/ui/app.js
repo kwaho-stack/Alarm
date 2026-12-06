@@ -552,19 +552,24 @@
     const c = $('.cal__cell[data-key="' + key + '"]');
     if (c) c.classList.add("is-sel");
   }
+  // 누른 칸 바로 옆 가로 3칸 × 세로 전체(요일 줄 아래 첫 줄~마지막 줄)를 칸 경계에 딱 맞춰 덮음.
+  // 오른쪽에 3칸이 없으면 왼쪽 3칸. 3칸 폭이 260px보다 좁으면(작은 모니터) 달력 격자 전체를 덮음.
   function placePop(key) {
-    const el = $("#calpop"), cal = $(".cal");
-    const cell = $('.cal__cell[data-key="' + key + '"]');
-    const cr = cal.getBoundingClientRect();
-    const r = cell ? cell.getBoundingClientRect() : $("#cal-add").getBoundingClientRect();
-    const w = el.offsetWidth, h = el.offsetHeight, gap = 8;
-    let left = r.right - cr.left + gap;
-    if (left + w > cr.width - 8) left = r.left - cr.left - w - gap;       // 오른쪽에 자리가 없으면 왼쪽
-    left = Math.max(8, Math.min(left, cr.width - w - 8));
-    let top = r.top - cr.top;
-    top = Math.max(8, Math.min(top, cr.height - h - 8));
-    el.style.left = left + "px";
-    el.style.top = top + "px";
+    const el = $("#calpop"), cal = $(".cal"), grid = $("#cal-grid");
+    const cells = Array.from(grid.querySelectorAll(".cal__cell"));
+    const cell = grid.querySelector('.cal__cell[data-key="' + key + '"]');
+    const cr = cal.getBoundingClientRect(), gr = grid.getBoundingClientRect();
+    let L = gr.left, R = gr.right;
+    const i = cell ? cells.indexOf(cell) : -1;
+    if (i >= 0 && cells.length >= 7) {
+      const c = i % 7, s = c + 3 <= 6 ? c + 1 : c - 3;
+      const l = cells[s].getBoundingClientRect().left, r = cells[s + 2].getBoundingClientRect().right;
+      if (r - l >= 260) { L = l; R = r; }
+    }
+    el.style.left = (L - cr.left) + "px";
+    el.style.top = (gr.top - cr.top) + "px";
+    el.style.width = (R - L) + "px";
+    el.style.height = gr.height + "px";
   }
   function openPop(key, id, base) {
     const [yy, mm, dd] = key.split("-").map(Number);

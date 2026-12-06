@@ -128,12 +128,13 @@
         <div class="cal__dow"><span class="is-sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="is-sat">토</span></div>
         <div class="cal__grid" id="cal-grid"></div>
 
-        <!-- 일정 입력창: 날짜를 누르면 그 옆에 뜸 -->
+        <!-- 일정 입력창: 누른 칸 옆 가로 3칸 × 세로 전체를 덮음(좁으면 달력 전체) -->
         <div class="calpop" id="calpop" hidden>
           <div class="calpop__head">
             <span class="calpop__date" id="calpop-date">12월 5일 (토)</span>
             <button class="calpop__x" id="calpop-x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </div>
+          <div class="calpop__body">
           <ul class="calpop__list" id="calpop-list" hidden></ul>
           <input class="calpop__input" id="calpop-title" type="text" maxlength="40" placeholder="일정 제목" autocomplete="off" />
           <div class="calpop__colors" id="calpop-colors">
@@ -173,6 +174,7 @@
                 <option value="30">30분 전</option><option value="60">1시간 전</option>
               </select>
             </div>
+          </div>
           </div>
           <div class="calpop__foot">
             <button class="calpop__del" id="calpop-del" type="button" hidden>삭제</button>
