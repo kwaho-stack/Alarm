@@ -23,12 +23,16 @@ class T(unittest.TestCase):
         # 노동절은 공무원 근무일 → 평일
         self.assertFalse(sc.day_info(dt.datetime(2026, 5, 1))["holiday"])
 
-    def test_weekday_evening_only(self):
+    def test_weekday_evening_to_morning(self):
+        # 평일: 18시 ~ 다음 날 08시(0~8시, 18~23시)
         self.assertEqual(sc.due_slot(5, MON.replace(hour=19, minute=5, second=3), set()), MON.replace(hour=19, minute=5))
         self.assertIsNone(sc.due_slot(5, MON.replace(hour=19, minute=4, second=59), set()))
         self.assertIsNone(sc.due_slot(5, MON.replace(hour=17, minute=5), set()))
         self.assertIsNone(sc.due_slot(5, MON.replace(hour=10, minute=5), set()))
+        self.assertIsNone(sc.due_slot(5, MON.replace(hour=9, minute=5), set()))
         self.assertIsNotNone(sc.due_slot(5, MON.replace(hour=23, minute=5), set()))
+        for h in (0, 3, 8):
+            self.assertIsNotNone(sc.due_slot(5, MON.replace(hour=h, minute=6), set()), h)
 
     def test_holiday_every_hour(self):
         for h in (0, 9, 13, 18, 23):
@@ -46,9 +50,27 @@ class T(unittest.TestCase):
 
     def test_next_slot(self):
         self.assertEqual(sc.next_slot(5, MON.replace(hour=9)), MON.replace(hour=18, minute=5))
-        self.assertEqual(sc.next_slot(5, MON.replace(hour=23, minute=30)), dt.datetime(2026, 12, 1, 18, 5))
+        self.assertEqual(sc.next_slot(5, MON.replace(hour=23, minute=30)), dt.datetime(2026, 12, 1, 0, 5))
+        self.assertEqual(sc.next_slot(5, dt.datetime(2026, 12, 1, 8, 10)), dt.datetime(2026, 12, 1, 18, 5))
         fri = dt.datetime(2026, 12, 4, 23, 30)
         self.assertEqual(sc.next_slot(5, fri), SAT.replace(hour=0, minute=5))
+
+    def test_day_override(self):
+        # '평일 전환/휴일 전환': 그날만 바뀌고, 다시 누르면 원래대로(기록도 지워짐), 다시 켜도 유지
+        today = dt.datetime.combine(dt.date.today(), dt.time())
+        raw = sc.day_info(today, raw=True)["holiday"]
+        with tempfile.TemporaryDirectory() as d:
+            st = sc.Store(d)
+            try:
+                self.assertEqual(st.toggle_day(today), not raw)
+                self.assertEqual(sc.day_info(today)["holiday"], not raw)
+                self.assertEqual(len(sc.slots_on(today, 5)), len(sc.HOLIDAY_HOURS if not raw else sc.WEEKDAY_HOURS))
+                sc.Store(d)
+                self.assertEqual(sc.day_info(today)["holiday"], not raw)
+                self.assertEqual(st.toggle_day(today), raw)
+                self.assertEqual(sc._OVERRIDE, {})
+            finally:
+                sc._OVERRIDE.clear()
 
     def test_store(self):
         with tempfile.TemporaryDirectory() as d:
