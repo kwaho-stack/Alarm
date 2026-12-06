@@ -404,7 +404,7 @@
     const today = new Date();
     const grid = $("#cal-grid");
     // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
-    // 칸 = 위아래 여백 7 + 날짜 26 / 일정 한 줄 = 간격 3 + 19 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 13
+    // 칸 = 위아래 여백 7 + 날짜 26 / 일정 한 줄 = 간격 3 + 21 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 15
     const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
     const avail0 = cellH > 0 ? cellH - 33 : 44;
     grid.textContent = "";
@@ -432,8 +432,8 @@
       }
       const evs = occ(key);
       // 다 들어가면 다 보이고, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
-      const avail = avail0 - (hol[d.getDate()] && inMonth ? 16 : 0);
-      const shown = evs.length * 22 <= avail ? evs.length : Math.max(0, Math.floor((avail - 16) / 22));
+      const avail = avail0 - (hol[d.getDate()] && inMonth ? 18 : 0);
+      const shown = evs.length * 24 <= avail ? evs.length : Math.max(0, Math.floor((avail - 18) / 24));
       evs.slice(0, shown).forEach(({ base, ev }) => {
         const e = document.createElement("span");
         e.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "");
