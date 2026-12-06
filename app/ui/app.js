@@ -57,9 +57,7 @@
     const today = $("#today");
     $("#today-text").innerHTML = "오늘은 <strong>" + (st.holiday ? "휴일" : "평일") + "</strong>입니다";
     today.classList.toggle("is-holiday", !!st.holiday);
-    const sw = $("#day-swap"), tip = st.holiday ? "평일 전환" : "휴일 전환";
-    sw.dataset.tip = tip;
-    sw.setAttribute("aria-label", tip);
+    $("#day-swap").setAttribute("aria-label", st.holiday ? "평일 전환" : "휴일 전환");
     $("#lead").textContent = "매 시각 자동으로 인사랑 페이지를 오픈합니다.";
     if (st.ot) {
       $("#ot-title").textContent = st.ot.month + "월 초과근무 가능 시간";
@@ -352,8 +350,8 @@
   const calHol = {};            // "YYYY-MM" → { 일: 이름 }
   let calEvents = {};           // "YYYY-MM-DD" → [{ id, title, color }]
   let calLoaded = false;
-  const PREVIEW_HOL = { "2026-12-25": "기독탄신일", "2027-01-01": "신정", "2027-02-06": "설날 전날",
-    "2027-02-07": "설날", "2027-02-08": "설날 다음날", "2027-02-09": "설날 대체 휴일" };
+  const PREVIEW_HOL = { "2026-12-25": "성탄절", "2027-01-01": "신정", "2027-02-06": "설날 연휴",
+    "2027-02-07": "설날", "2027-02-08": "설날 연휴", "2027-02-09": "대체공휴일" };
   const ymd = (y, m, d) => y + "-" + pad(m + 1) + "-" + pad(d);
 
   async function loadHol(y, m) {
@@ -428,7 +426,7 @@
     const today = new Date();
     const grid = $("#cal-grid");
     // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
-    // 칸 = 위아래 여백 7 + 날짜 26 / 일정 한 줄 = 간격 3 + 21 / 공휴일 이름·'+N' 한 줄 = 간격 3 + 15
+    // 칸 = 위아래 여백 7 + 날짜 26 / 일정·공휴일 이름 한 줄 = 간격 3 + 21 / '+N' 한 줄 = 간격 3 + 15
     const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
     const avail0 = cellH > 0 ? cellH - 33 : 44;
     grid.textContent = "";
@@ -456,7 +454,7 @@
       }
       const evs = occ(key);
       // 다 들어가면 다 보이고, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
-      const avail = avail0 - (hol[d.getDate()] && inMonth ? 18 : 0);
+      const avail = avail0 - (hol[d.getDate()] && inMonth ? 24 : 0);
       const shown = evs.length * 24 <= avail ? evs.length : Math.max(0, Math.floor((avail - 18) / 24));
       evs.slice(0, shown).forEach(({ base, ev }) => {
         const e = document.createElement("span");

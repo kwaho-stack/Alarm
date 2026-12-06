@@ -48,12 +48,33 @@ def _load_table():
     return _kr_table
 
 
+def short_holiday(name):
+    """화면용 짧은 이름: 기독탄신일→성탄절, 신정연휴→신정, 설날·추석 전날/다음날→설날·추석 연휴, ○○ 대체 휴일→대체공휴일."""
+    out = []
+    for part in (p.strip() for p in str(name).split(";")):
+        if not part:
+            continue
+        if "대체 휴일" in part or "대체휴일" in part:
+            part = "대체공휴일"
+        elif part in ("설날 전날", "설날 다음날"):
+            part = "설날 연휴"
+        elif part in ("추석 전날", "추석 다음날"):
+            part = "추석 연휴"
+        elif part == "기독탄신일":
+            part = "성탄절"
+        elif part == "신정연휴":
+            part = "신정"
+        if part not in out:
+            out.append(part)
+    return "; ".join(out)
+
+
 def holiday_name(day):
-    """공휴일이면 이름, 아니면 None (주말 제외)."""
+    """공휴일이면 (화면용 짧은) 이름, 아니면 None (주말 제외)."""
     name = _load_table().get(f"{day.year:04d}-{day.month:02d}-{day.day:02d}")
     if not name or any(k in name for k in _NOT_OFF):
         return None
-    return name
+    return short_holiday(name)
 
 
 # 사용자가 '평일 전환/휴일 전환'으로 직접 바꾼 날 {"YYYY-MM-DD": 휴일 여부} — 그날만 적용
