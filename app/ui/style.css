@@ -367,6 +367,8 @@ button { font-family: inherit; cursor: pointer; }
 .cal__cell.is-sun .cal__num, .cal__cell.is-hol .cal__num { color: #e5647a; }
 .cal__cell.is-sat .cal__num { color: #5b7ff0; }
 .cal__cell.is-out .cal__num { opacity: 0.35; }
+/* 누른 칸: 모습은 그대로, 보라 테두리만 */
+.cal__cell.is-sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .cal__cell.is-today .cal__num { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 3px 8px rgba(139, 109, 255, 0.35); }
 .cal__hol { max-width: 100%; font-size: 10.5px; font-weight: 600; color: #e5647a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 일정 색(연한 바탕 + 진한 글씨) — 캘린더 꼬리표·입력창 색 버튼·목록 점이 같은 색을 씀 */

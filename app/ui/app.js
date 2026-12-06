@@ -420,7 +420,6 @@
       if (d.getDay() === 6) cell.classList.add("is-sat");
       if (!inMonth) cell.classList.add("is-out");
       if (d.toDateString() === today.toDateString()) cell.classList.add("is-today");
-      if (calSel === key) cell.classList.add("is-sel");
       const num = document.createElement("span");
       num.className = "cal__num";
       num.textContent = d.getDate();
@@ -442,7 +441,8 @@
         e.innerHTML = chipHtml(ev);
         e.title = (ev.time ? ev.time + " " : "") + ev.title;
         e.addEventListener("mousedown", (x) => startDrag(x, e, base, ev));
-        e.addEventListener("click", (x) => { x.stopPropagation(); if (dragJustEnded) return; openPop(key, ev.id, base); });
+        // 전월·다음월 칸의 일정은 칸 누른 것과 같게(달만 넘어감)
+        e.addEventListener("click", (x) => { if (!inMonth) return; x.stopPropagation(); if (dragJustEnded) return; openPop(key, ev.id, base); });
         cell.appendChild(e);
       });
       if (evs.length > shown) {
@@ -453,15 +453,18 @@
       }
       cell.addEventListener("click", () => {
         if (dragJustEnded) return;
+        // 전월·다음월 칸: 달만 넘어감
+        if (!inMonth) { closePop(); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); return; }
+        // 열린 칸을 다시 누르면 테두리·입력창 해제
+        if (!$("#calpop").hidden && pop.key === key) { closePop(); return; }
+        // 다시 그리지 않음(누를 때 칸 색이 깜빡이지 않게)
         calSel = key;
-        if (!inMonth) { calY = d.getFullYear(); calM = d.getMonth(); renderCal().then(() => openPop(key)); return; }
-        // 같은 달이면 다시 그리지 않음(누를 때 칸 색이 깜빡이지 않게)
-        $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
-        cell.classList.add("is-sel");
         openPop(key);
       });
       grid.appendChild(cell);
     }
+    // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
+    if (!$("#calpop").hidden && pop.key) { markSel(pop.key); placePop(pop.key); }
   }
 
   // ----- 일정 끌어서 다른 날로 옮기기 -----
@@ -544,6 +547,11 @@
     return pad(h) + ":" + pad(m);
   }
 
+  function markSel(key) {
+    $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
+    const c = $('.cal__cell[data-key="' + key + '"]');
+    if (c) c.classList.add("is-sel");
+  }
   function placePop(key) {
     const el = $("#calpop"), cal = $(".cal");
     const cell = $('.cal__cell[data-key="' + key + '"]');
@@ -595,13 +603,18 @@
     $("#calpop-del").hidden = !cur;
     $("#calpop-save").textContent = cur ? "수정" : "저장";
     $("#calpop").hidden = false;
+    markSel(key);
     syncWhen();
     placePop(key);
     const ti = $("#calpop-title");
     ti.focus();
     ti.select();
   }
-  function closePop() { $("#calpop").hidden = true; pop = { key: null, id: null, base: null, color: "" }; }
+  function closePop() {
+    $("#calpop").hidden = true;
+    pop = { key: null, id: null, base: null, color: "" };
+    $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
+  }
   async function savePop() {
     const title = $("#calpop-title").value.trim();
     if (!pop.key) return;
