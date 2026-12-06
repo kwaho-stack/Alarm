@@ -390,9 +390,8 @@
   const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   function chipHtml(ev) {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ESC_MAP[c]);
-    // 시간은 늘 17:00 처럼(24시간제), 알림·반복 표시는 입력창 목록에서
-    const t = ev.time || "";
-    return (t ? "<b>" + t + "</b>" : "") + esc(ev.title);
+    // 칸에는 제목만(시간 있는 일정은 앞에 작은 점: is-timed). 시간·알림·반복은 입력창 목록에서
+    return esc(ev.title);
   }
 
   async function renderCal() {
@@ -437,12 +436,11 @@
       const shown = evs.length * 22 <= avail ? evs.length : Math.max(0, Math.floor((avail - 16) / 22));
       evs.slice(0, shown).forEach(({ base, ev }) => {
         const e = document.createElement("span");
-        e.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "");
+        e.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "");
         e.innerHTML = chipHtml(ev);
         e.title = (ev.time ? ev.time + " " : "") + ev.title;
         e.addEventListener("mousedown", (x) => startDrag(x, e, base, ev));
-        // 전월·다음월 칸의 일정은 칸 누른 것과 같게(달만 넘어감)
-        e.addEventListener("click", (x) => { if (!inMonth) return; x.stopPropagation(); if (dragJustEnded) return; openPop(key, ev.id, base); });
+        // 일정을 눌러도 칸(날짜)을 누른 것과 같음 → 클릭은 칸으로 넘김
         cell.appendChild(e);
       });
       if (evs.length > shown) {
@@ -486,7 +484,7 @@
       drag.on = true;
       closePop();
       const g = document.createElement("div");
-      g.className = "cal__ghost cal-c" + (drag.ev.color ? " cal-c--" + drag.ev.color : "");
+      g.className = "cal__ghost cal-c" + (drag.ev.color ? " cal-c--" + drag.ev.color : "") + (drag.ev.time ? " is-timed" : "");
       g.innerHTML = chipHtml(drag.ev);
       document.body.appendChild(g);
       drag.ghost = g;
@@ -506,7 +504,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (!d.on) return;                       // 그냥 누른 것 → 클릭(수정)으로 처리
+    if (!d.on) return;                       // 그냥 누른 것 → 칸 클릭으로 처리
     dragJustEnded = true;
     setTimeout(() => { dragJustEnded = false; }, 0);
     if (d.ghost) d.ghost.remove();
@@ -585,11 +583,9 @@
     const ty = Math.max(12, Math.min(box(i).top + 18 - top, h - 24));
     el.style.setProperty("--tail-y", ty + "px");
   }
-  function openPop(key, id, base) {
-    const [yy, mm, dd] = key.split("-").map(Number);
-    const dt = new Date(yy, mm - 1, dd);
-    pop = { key, id: id || null, base: base || key, color: "" };
-    $("#calpop-date").textContent = mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
+  // 입력창 위쪽 그날 일정 목록(줄 누르면 수정, 오른쪽 휴지통은 바로 삭제)
+  function renderPopList() {
+    const key = pop.key;
     const evs = occ(key);
     const list = $("#calpop-list");
     list.textContent = "";
@@ -607,9 +603,32 @@
         tm.innerHTML = (ev.repeat === "weekly" ? "매주 " : ev.repeat === "monthly" ? "매월 " : "") + (ev.time || "") + (ev.alarm ? ICO_BELL : "");
         li.appendChild(tm);
       }
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "calpop__trash";
+      del.setAttribute("aria-label", "삭제");
+      del.innerHTML = ICO_TRASH;
+      del.addEventListener("click", (x) => { x.stopPropagation(); deleteEv(b, ev.id); });
+      li.appendChild(del);
       li.addEventListener("click", () => openPop(key, ev.id, b));
       list.appendChild(li);
     });
+  }
+  // 휴지통: 바로 삭제하고 입력창은 그대로(고치던 일정을 지웠으면 새 일정 입력으로, 쓰던 내용은 유지)
+  async function deleteEv(base, id) {
+    const key = pop.key;
+    calEvents[base] = (calEvents[base] || []).filter((e) => e.id !== id);
+    await saveEvents();
+    if (key && pop.id === id) openPop(key);
+    else if (key) renderPopList();
+    await renderCal();   // 칸 다시 그림 + 열린 입력창 위치·크기 다시 맞춤
+  }
+  function openPop(key, id, base) {
+    const [yy, mm, dd] = key.split("-").map(Number);
+    const dt = new Date(yy, mm - 1, dd);
+    pop = { key, id: id || null, base: base || key, color: "" };
+    $("#calpop-date").textContent = mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
+    renderPopList();
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     $("#calpop-title").value = cur ? cur.title : "";
     setPopColor(cur ? cur.color : "");
@@ -658,6 +677,7 @@
     calSel = key;
     renderCal();
   }
+  const ICO_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
   async function deletePop() {
     if (!pop.base || !pop.id) return;
     calEvents[pop.base] = (calEvents[pop.base] || []).filter((e) => e.id !== pop.id);

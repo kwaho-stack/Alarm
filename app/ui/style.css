@@ -372,15 +372,15 @@ button { font-family: inherit; cursor: pointer; }
 .cal__cell.is-today .cal__num { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 3px 8px rgba(139, 109, 255, 0.35); }
 .cal__hol { max-width: 100%; font-size: 10.5px; font-weight: 600; color: #e5647a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 일정 색(연한 바탕 + 진한 글씨) — 캘린더 꼬리표·입력창 색 버튼·목록 점이 같은 색을 씀 */
-.cal-c { --cb: #f0ebff; --cf: #7857f5; }
-.cal-c--green { --cb: #e6f7ef; --cf: #1f9d63; }
-.cal-c--amber { --cb: #fff3e0; --cf: #d9822b; }
-.cal-c--blue { --cb: #e8efff; --cf: #4a6fe3; }
-.cal-c--red { --cb: #fdecee; --cf: #e0566e; }
-.cal-c--pink { --cb: #fce8f4; --cf: #cc4a97; }
-.cal-c--teal { --cb: #e2f5f4; --cf: #138a84; }
+.cal-c { --cb: #e6dffe; --cf: #7857f5; }   /* 바탕 = 글자색 8% 섞은 파스텔 */
+.cal-c--green { --cb: #d6f0e4; --cf: #1f9d63; }
+.cal-c--amber { --cb: #fcead2; --cf: #d9822b; }
+.cal-c--blue { --cb: #dbe5fd; --cf: #4a6fe3; }
+.cal-c--red { --cb: #fbe0e4; --cf: #e0566e; }
+.cal-c--pink { --cb: #f8dbed; --cf: #cc4a97; }
+.cal-c--teal { --cb: #d1eceb; --cf: #138a84; }
 /* 프리즘: 여러 색을 섞은 무지개 */
-.cal-c--prism { --cb: linear-gradient(100deg, #ffe4e6 0%, #fff1d6 25%, #e3f6e8 50%, #e2ecff 75%, #f0e6ff 100%); --cf: #6650d8; }
+.cal-c--prism { --cb: linear-gradient(100deg, #fdd9dc 0%, #fce8c8 25%, #d3efdd 50%, #d6e2fd 75%, #e6dbfe 100%); --cf: #6650d8; }
 .calpop__color.cal-c--prism { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
 .calpop__color.cal-c--prism.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--cf); }
 .calpop__list li.cal-c--prism i, .evnow__list li.cal-c--prism i { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
@@ -388,6 +388,10 @@ button { font-family: inherit; cursor: pointer; }
   width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 15px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background: var(--cb); color: var(--cf);
+}
+.cal__ev.is-timed::before, .cal__ghost.is-timed::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%;
+  background: var(--cf); vertical-align: 1px;
 }
 /* 끌어서 옮기기 */
 .cal__ev.is-dragging { opacity: 0.35; }
@@ -428,7 +432,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__x:hover { background: var(--surface-2); color: var(--ink); }
 .calpop__x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .calpop__list { flex: 0 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }   /* 일정이 많으면 목록만 스크롤 */
-.calpop__list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.calpop__list li { display: flex; align-items: center; gap: 8px; height: 30px; flex-shrink: 0; padding: 0 4px 0 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .calpop__list li:hover, .calpop__list li.is-edit { background: var(--surface-2); }
 .calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
 .calpop__list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -445,7 +449,6 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__opt { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .calpop .seg { height: 30px; align-items: stretch; }
 .calpop .seg button { height: 26px; font-size: 13px; }
-.calpop__lbl { flex: 0 0 30px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
 .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); }
 /* 하루 종일/시간 지정 · 반복 · 시간 입력: 위 일정 제목 상자와 같은 폭(꽉 차게) */
 .calpop__opt--full .seg { flex: 1; }
@@ -535,7 +538,13 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__btn:hover { background: var(--fill-strong); }
 .calpop__btn--primary { background: var(--accent); color: #fff; }
 .calpop__btn--primary:hover { background: var(--accent-press); }
-.calpop__del { height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: #e5647a; font-size: 13px; font-weight: 600; }
+/* 일정 줄 오른쪽 끝 휴지통: 누르면 바로 삭제(입력창은 그대로) */
+.calpop__trash { flex: 0 0 24px; height: 24px; margin-left: 2px; padding: 4px; border: 0; border-radius: 7px; background: transparent; color: #e5647a; display: inline-flex; }
+.calpop__list li span + .calpop__trash { margin-left: auto; }
+.calpop__trash:hover { background: #fdeef1; }
+.calpop__trash svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 삭제 버튼: 취소 버튼과 같은 규격, 글자만 빨강 */
+.calpop__del { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--surface-2); color: #e5647a; font-size: 13px; font-weight: 600; }
 .calpop__del:hover { background: #fdeef1; }
 
 .keylock-panel { padding: 13.5px var(--side) 0 calc(29px + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
