@@ -393,17 +393,44 @@
     const id = String(ev.id || "");
     return /^[0-9a-z]{12}$/.test(id) ? parseInt(id.slice(0, 8), 36) : 0;
   }
-  // 그날 보이는 일정(매주·매월 반복 포함) [{ base: 원래 날짜, ev }] — 하루 종일 먼저(먼저 넣은 게 위), 그다음 시간순
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // 날짜 키 "YYYY-MM-DD" ↔ Date, 며칠 더하기·차이
+  const k2d = (k) => { const [a, b, c] = k.split("-").map(Number); return new Date(a, b - 1, c); };
+  const d2k = (d) => ymd(d.getFullYear(), d.getMonth(), d.getDate());
+  const addDays = (k, n) => { const d = k2d(k); d.setDate(d.getDate() + n); return d2k(d); };
+  const diffDays = (a, b) => Math.round((k2d(b) - k2d(a)) / 86400000);   // b - a (일)
+  // 기간 일정 길이(일). 끝날이 없으면 1
+  const spanLen = (base, ev) => (ev.end && ev.end > base ? Math.min(366, diffDays(base, ev.end) + 1) : 1);
+  // 반복 규칙상 s 날에 시작하는지(s >= 시작일)
+  function startsOn(base, ev, s) {
+    const r = ev.repeat || "";
+    if (!r) return s === base;
+    const sd = k2d(s), bd = k2d(base);
+    if (r === "weekly") return (ev.days && ev.days.length ? ev.days : [bd.getDay()]).includes(sd.getDay());
+    if (r === "monthly") return sd.getDate() === bd.getDate();
+    if (r === "yearly") return sd.getDate() === bd.getDate() && sd.getMonth() === bd.getMonth();
+    return false;
+  }
+  // 그날(key)이 걸리는 회차의 시작일(없으면 null)
+  function occStart(base, ev, key) {
+    if (key < base) return null;
+    const L = spanLen(base, ev);
+    for (let o = 0; o < L; o++) {
+      const s = addDays(key, -o);
+      if (s < base) break;
+      if (startsOn(base, ev, s)) return s;
+    }
+    return null;
+  }
+  // 그날 보이는 일정(기간·반복 포함) [{ base: 원래 날짜, ev, start, end: 이번 회차 시작·끝 }]
+  // — 하루 종일 먼저(먼저 넣은 게 위), 그다음 시간순
   function occ(key) {
-    const out = (calEvents[key] || []).map((ev) => ({ base: key, ev }));
-    const [yy, mm, dd] = key.split("-").map(Number);
-    const dow = new Date(yy, mm - 1, dd).getDay();
+    const out = [];
     Object.keys(calEvents).forEach((b) => {
-      if (b >= key) return;
-      const [by, bm, bd] = b.split("-").map(Number);
+      if (b > key) return;
       calEvents[b].forEach((ev) => {
-        if ((ev.repeat === "weekly" && new Date(by, bm - 1, bd).getDay() === dow) || (ev.repeat === "monthly" && bd === dd))
-          out.push({ base: b, ev });
+        const s = occStart(b, ev, key);
+        if (s) out.push({ base: b, ev, start: s, end: addDays(s, spanLen(b, ev) - 1) });
       });
     });
     return out.sort((a, b) => (a.ev.time || "").localeCompare(b.ev.time || "") || made(a.ev) - made(b.ev));
@@ -416,6 +443,9 @@
     return esc(ev.title);
   }
 
+  // 칸 위에 일정·기간 막대·휴일 이름·'+N'을 줄(lane) 단위로 얹음(막대가 여러 칸에 이어지도록)
+  // 줄 높이 24 = 꼬리표 21 + 간격 3. 첫 줄은 칸 윗선에서 33(여백 4 + 날짜 26 + 간격 3)
+  const LANE = 24, LANE_TOP = 33;
   async function renderCal() {
     await loadEvents();
     const y = calY, m = calM;
@@ -424,12 +454,13 @@
     const hol = await loadHol(y, m);
     const first = new Date(y, m, 1).getDay();
     const today = new Date();
-    const grid = $("#cal-grid");
+    const grid = $("#cal-grid"), layer = $("#cal-layer");
     // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
-    // 칸 = 위아래 여백 7 + 날짜 26 / 일정·공휴일 이름 한 줄 = 간격 3 + 21 / '+N' 한 줄 = 간격 3 + 15
     const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
-    const avail0 = cellH > 0 ? cellH - 33 : 44;
+    const avail0 = cellH > 0 ? cellH - LANE_TOP : 44;
     grid.textContent = "";
+    layer.textContent = "";
+    const days = [];
     for (let i = 0; i < 42; i++) {
       const d = new Date(y, m, 1 - first + i);
       const inMonth = d.getMonth() === m;
@@ -445,39 +476,9 @@
       num.className = "cal__num";
       num.textContent = d.getDate();
       cell.appendChild(num);
-      if (inMonth && hol[d.getDate()]) {
-        cell.classList.add("is-hol");
-        const h = document.createElement("span");
-        h.className = "cal__hol";
-        h.textContent = hol[d.getDate()].split(";")[0];
-        cell.appendChild(h);
-      }
-      const evs = occ(key);
-      // 다 들어가면 다 보이고, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
-      const avail = avail0 - (hol[d.getDate()] && inMonth ? 24 : 0);
-      const shown = evs.length * 24 <= avail ? evs.length : Math.max(0, Math.floor((avail - 18) / 24));
-      evs.slice(0, shown).forEach(({ base, ev }) => {
-        const e = document.createElement("span");
-        e.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "");
-        e.innerHTML = chipHtml(ev);
-        e.title = (ev.time ? ev.time + " " : "") + ev.title;
-        e.addEventListener("mousedown", (x) => startDrag(x, e, base, ev));
-        // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
-        if (inMonth) e.addEventListener("click", (x) => {
-          x.stopPropagation();
-          if (dragJustEnded) return;
-          if (!$("#calpop").hidden && pop.id === ev.id && pop.key === key) { closePop(); return; }
-          calSel = key;
-          openPop(key, ev.id, base);
-        });
-        cell.appendChild(e);
-      });
-      if (evs.length > shown) {
-        const more = document.createElement("span");
-        more.className = "cal__more";
-        more.textContent = "+" + (evs.length - shown);
-        cell.appendChild(more);
-      }
+      const holName = inMonth && hol[d.getDate()] ? hol[d.getDate()].split(";")[0] : "";
+      if (holName) cell.classList.add("is-hol");
+      cell.addEventListener("mousedown", (x) => startRange(x, key, inMonth));
       cell.addEventListener("click", () => {
         if (dragJustEnded) return;
         // 전월·다음월 칸: 달만 넘어감
@@ -489,23 +490,118 @@
         openPop(key);
       });
       grid.appendChild(cell);
+      days.push({ key, inMonth, cell, holName, list: occ(key) });
+    }
+    const cr = $(".cal").getBoundingClientRect();
+    const rect = (i) => days[i].cell.getBoundingClientRect();
+    const put = (el, left, top, width) => {
+      el.style.left = (left - cr.left) + "px";
+      el.style.top = (top - cr.top) + "px";
+      el.style.width = width + "px";
+      layer.appendChild(el);
+    };
+    for (let r = 0; r < 6; r++) {
+      // 1) 이 주(7칸)의 일정 조각: 같은 회차는 이어진 한 조각(c0~c1)
+      const segs = [], byId = {};
+      for (let c = 0; c < 7; c++) {
+        days[r * 7 + c].list.forEach((o) => {
+          const sid = o.base + "|" + o.ev.id + "|" + o.start;
+          if (byId[sid]) byId[sid].c1 = c;
+          else { byId[sid] = { o, c0: c, c1: c }; segs.push(byId[sid]); }
+        });
+      }
+      // 2) 줄 배정: 휴일 이름은 그 칸 첫 줄, 기간 막대(긴 것 먼저) → 하루 일정(하루 종일 먼저, 먼저 넣은 순·시간순)
+      const used = Array.from({ length: 7 }, () => new Set());
+      for (let c = 0; c < 7; c++) if (days[r * 7 + c].holName) used[c].add(0);
+      const multi = segs.filter((s) => s.o.start !== s.o.end);
+      const single = segs.filter((s) => s.o.start === s.o.end);
+      multi.sort((a, b) => a.c0 - b.c0 || (b.c1 - b.c0) - (a.c1 - a.c0) || made(a.o.ev) - made(b.o.ev));
+      [...multi, ...single].forEach((s) => {
+        let lane = 0;
+        const free = (l) => { for (let c = s.c0; c <= s.c1; c++) if (used[c].has(l)) return false; return true; };
+        while (!free(lane)) lane++;
+        s.lane = lane;
+        for (let c = s.c0; c <= s.c1; c++) used[c].add(lane);
+      });
+      // 3) 칸마다 보이는 줄 수: 다 들어가면 다, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
+      const limit = used.map((u) => {
+        const need = u.size ? Math.max(...u) + 1 : 0;
+        return need * LANE <= avail0 ? need : Math.max(0, Math.floor((avail0 - 18) / LANE));
+      });
+      // 4) 휴일 이름
+      for (let c = 0; c < 7; c++) {
+        const dd = days[r * 7 + c];
+        if (!dd.holName || limit[c] < 1) continue;
+        const a = rect(r * 7 + c), h = document.createElement("span");
+        h.className = "cal__hol";
+        h.textContent = dd.holName;
+        put(h, a.left + 5, a.top + LANE_TOP, a.width - 10);
+      }
+      // 5) 일정·막대: 보이는 칸이 이어진 만큼씩 그림(주가 바뀌거나 가려진 칸에서 끊김 → 그쪽 모서리는 각지게)
+      segs.forEach((s) => {
+        let c = s.c0;
+        while (c <= s.c1) {
+          if (s.lane >= limit[c]) { c++; continue; }
+          let e = c;
+          while (e + 1 <= s.c1 && s.lane < limit[e + 1]) e++;
+          const kA = days[r * 7 + c].key, kB = days[r * 7 + e].key;
+          const contL = kA > s.o.start, contR = kB < s.o.end;
+          const a = rect(r * 7 + c), b = rect(r * 7 + e);
+          const ev = s.o.ev, base = s.o.base;
+          const el = document.createElement("span");
+          el.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "") +
+            (s.o.start !== s.o.end ? " is-bar" : "") + (contL ? " is-cl" : "") + (contR ? " is-cr" : "");
+          el.innerHTML = chipHtml(ev);
+          el.title = (ev.time ? ev.time + " " : "") + ev.title;
+          el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
+          // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
+          el.addEventListener("click", (x) => {
+            x.stopPropagation();
+            if (dragJustEnded) return;
+            const cell = cellAt(x.clientX, x.clientY);
+            const ck = cell ? cell.dataset.key : kA;
+            if (cell && cell.classList.contains("is-out")) { cell.click(); return; }
+            if (!$("#calpop").hidden && pop.id === ev.id && pop.key === ck) { closePop(); return; }
+            calSel = ck;
+            openPop(ck, ev.id, base);
+          });
+          const left = a.left + (contL ? 0 : 5), right = b.right - (contR ? 0 : 5);
+          put(el, left, a.top + LANE_TOP + s.lane * LANE, right - left);
+          c = e + 1;
+        }
+      });
+      // 6) '+N': 그 칸에서 가려진 일정 수
+      for (let c = 0; c < 7; c++) {
+        const hidden = segs.filter((s) => s.c0 <= c && c <= s.c1 && s.lane >= limit[c]).length;
+        if (!hidden) continue;
+        const a = rect(r * 7 + c), mo = document.createElement("span");
+        mo.className = "cal__more";
+        mo.textContent = "+" + hidden;
+        put(mo, a.left + 5, a.top + LANE_TOP + limit[c] * LANE, a.width - 10);
+      }
     }
     // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
-    if (!$("#calpop").hidden && pop.key) { markSel(pop.key); placePop(pop.key); }
+    if (!$("#calpop").hidden && pop.key) { markSel(); placePop(pop.anchor || pop.key); }
   }
 
-  // ----- 일정 끌어서 다른 날로 옮기기 -----
+  // ----- 일정 끌어서 다른 날로 옮기기(Ctrl 누르고 놓으면 복사) -----
   // (브라우저 기본 끌기 대신 마우스로 직접: 4px 이상 움직이면 시작, 놓은 칸으로 이동)
   let drag = null, dragJustEnded = false;
-  function startDrag(x, el, key, ev) {
+  function startDrag(x, el, base, ev, start) {
     if (x.button !== 0) return;
     x.preventDefault();
-    drag = { el, key, ev, x0: x.clientX, y0: x.clientY, on: false, ghost: null, over: null };
+    x.stopPropagation();   // 칸 끌어서 기간 선택과 겹치지 않게
+    const c = cellAt(x.clientX, x.clientY);
+    drag = { el, base, ev, from: c ? c.dataset.key : start, x0: x.clientX, y0: x.clientY, on: false, ghost: null, over: null };
   }
+  // 그 자리의 칸(일정 꼬리표가 위에 얹혀 있어도 아래 칸을 찾음)
   function cellAt(x, y) {
-    const t = document.elementFromPoint(x, y);
-    return t ? t.closest(".cal__cell") : null;
+    for (const t of document.elementsFromPoint(x, y)) { const c = t.closest && t.closest(".cal__cell"); if (c) return c; }
+    return null;
   }
+  const setCopy = (on) => { if (drag && drag.ghost) drag.ghost.classList.toggle("is-copy", !!on); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Control") setCopy(true); });
+  document.addEventListener("keyup", (e) => { if (e.key === "Control") setCopy(false); });
   document.addEventListener("mousemove", (x) => {
     if (!drag) return;
     if (!drag.on) {
@@ -514,22 +610,24 @@
       closePop();
       const g = document.createElement("div");
       g.className = "cal__ghost cal-c" + (drag.ev.color ? " cal-c--" + drag.ev.color : "") + (drag.ev.time ? " is-timed" : "");
-      g.innerHTML = chipHtml(drag.ev);
+      g.innerHTML = chipHtml(drag.ev) + '<span class="cal__ghost-tag">Ctrl 복사</span>';
       document.body.appendChild(g);
       drag.ghost = g;
-      drag.el.classList.add("is-dragging");
       document.body.classList.add("is-caldrag");
     }
+    setCopy(x.ctrlKey);
+    drag.el.classList.toggle("is-dragging", !x.ctrlKey);   // 복사면 원래 것은 그대로
     drag.ghost.style.left = (x.clientX + 10) + "px";
     drag.ghost.style.top = (x.clientY - 10) + "px";
     const c = cellAt(x.clientX, x.clientY);
     if (c !== drag.over) {
       if (drag.over) drag.over.classList.remove("is-drop");
       drag.over = c;
-      if (c && c.dataset.key !== drag.key) c.classList.add("is-drop");
+      if (c && c.dataset.key !== drag.from) c.classList.add("is-drop");
     }
   });
-  document.addEventListener("mouseup", async () => {
+  document.addEventListener("mouseup", async (x) => {
+    if (range) { endRange(); return; }
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -540,29 +638,114 @@
     document.body.classList.remove("is-caldrag");
     if (d.over) d.over.classList.remove("is-drop");
     const to = d.over && d.over.dataset.key;
-    if (!to || to === d.key) { d.el.classList.remove("is-dragging"); return; }
-    calEvents[d.key] = (calEvents[d.key] || []).filter((e) => e.id !== d.ev.id);
-    (calEvents[to] = calEvents[to] || []).push(d.ev);
+    d.el.classList.remove("is-dragging");
+    if (!to || to === d.from) return;
+    const delta = diffDays(d.from, to);
+    if (x.ctrlKey) {
+      // 복사: 놓은 날에 같은 일정 하나(반복은 빼고, 기간 일정은 같은 길이로)
+      const s = occStart(d.base, d.ev, d.from) || d.base, L = spanLen(d.base, d.ev);
+      const ns = addDays(s, delta);
+      const cp = Object.assign({}, d.ev, { id: newId(), repeat: "", days: [], end: L > 1 ? addDays(ns, L - 1) : "" });
+      (calEvents[ns] = calEvents[ns] || []).push(cp);
+    } else {
+      // 옮기기: 일정 전체(기간·반복 포함)를 끈 날수만큼 밀기
+      const nb = addDays(d.base, delta);
+      calEvents[d.base] = (calEvents[d.base] || []).filter((e) => e.id !== d.ev.id);
+      if (d.ev.end) d.ev.end = addDays(d.ev.end, delta);
+      if (d.ev.repeat === "weekly" && d.ev.days && d.ev.days.length) d.ev.days = d.ev.days.map((w) => (((w + delta) % 7) + 7) % 7).sort();
+      (calEvents[nb] = calEvents[nb] || []).push(d.ev);
+    }
     calSel = to;
     await saveEvents();
     renderCal();
   });
 
+  // ----- 칸을 누르고 끌어서 여러 날 선택 → 놓으면 기간이 채워진 입력창 -----
+  let range = null;
+  function startRange(x, key, inMonth) {
+    if (x.button !== 0 || !inMonth) return;
+    x.preventDefault();   // 끄는 동안 글자 선택 안 되게
+    range = { k0: key, k1: key, on: false };
+  }
+  function markRange(a, b) {
+    const lo = a < b ? a : b, hi = a < b ? b : a;
+    $$(".cal__cell").forEach((c) => c.classList.toggle("is-range", !!a && c.dataset.key >= lo && c.dataset.key <= hi));
+  }
+  document.addEventListener("mousemove", (x) => {
+    if (!range) return;
+    const c = cellAt(x.clientX, x.clientY);
+    if (!c || c.dataset.key === range.k1) return;
+    range.k1 = c.dataset.key;
+    if (!range.on && range.k1 !== range.k0) { range.on = true; closePop(); }
+    if (range.on) markRange(range.k0, range.k1);
+  });
+  function endRange() {
+    const r = range;
+    range = null;
+    if (!r.on) return;                       // 한 칸만 → 칸 클릭으로 처리
+    dragJustEnded = true;
+    setTimeout(() => { dragJustEnded = false; }, 0);
+    const lo = r.k0 < r.k1 ? r.k0 : r.k1, hi = r.k0 < r.k1 ? r.k1 : r.k0;
+    if (lo === hi) { markRange(null); return; }
+    calSel = lo;
+    openPop(lo, null, null, { from: lo, to: hi, anchor: r.k1, open: true });
+  }
+
   // ----- 일정 입력창 -----
-  let pop = { key: null, id: null, base: null, color: "" };
+  // from·to: 기간(끝날 없으면 ""), rep: ""|weekly|monthly|yearly, days: 매주 요일(0=일), open: 다중 설정 펼침
+  // hl: 칸 끌어서 고른 기간(테두리 표시), anchor: 입력창을 붙일 칸
+  const POP0 = { key: null, id: null, base: null, color: "", from: null, to: "", rep: "", days: [], open: false, hl: null, anchor: null };
+  let pop = Object.assign({}, POP0);
   function setPopColor(c) {
     pop.color = c || "";
     $$(".calpop__color").forEach((b) => b.classList.toggle("is-on", (b.dataset.color || "") === pop.color));
   }
-  function segVal(id) { const b = $("#" + id + " .is-on"); return b ? b.dataset.v : ""; }
-  function setSeg(id, v) { $$("#" + id + " button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === (v || ""))); }
   function syncWhen() {
     // 시간칸에 뭐라도 적혀 있으면 시간 지정(알림 줄 보임), 비어 있으면 하루 종일
     const timed = $("#calpop-time").value.trim() !== "";
     $("#calpop-tseg").classList.toggle("is-filled", timed);
     $("#calpop-alarm-row").hidden = !timed;
     $("#calpop-before").disabled = !$("#calpop-alarm").checked;
-    if (!$("#calpop").hidden && pop.key) placePop(pop.key);
+    if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
+  }
+  // 다중 설정: 오른쪽 칸에 현재 상태, 펼치면 기간·반복
+  const md = (k) => { const d = k2d(k); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  const longDate = (k) => { const d = k2d(k); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ")"; };
+  const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];   // 월 … 일 순서로 표시
+  function repText() {
+    const f = k2d(pop.from);
+    if (pop.rep === "weekly") {
+      const ds = pop.days.length ? pop.days : [f.getDay()];
+      return "매주 " + DOW_ORDER.filter((w) => ds.includes(w)).map((w) => DAYS[w]).join("·");
+    }
+    if (pop.rep === "monthly") return "매월 " + f.getDate() + "일";
+    if (pop.rep === "yearly") return "매년 " + (f.getMonth() + 1) + "월 " + f.getDate() + "일";
+    return "";
+  }
+  function syncMulti() {
+    const span = pop.to && pop.to > pop.from ? md(pop.from) + " ~ " + md(pop.to) : "";
+    const rep = repText();
+    $("#calpop-multi-val").textContent = span && rep ? span + " · " + rep.split(" ")[0] : (span || rep || "반복 안 함");
+    $("#calpop-multi").classList.toggle("is-open", pop.open);
+    $("#calpop-from-t").textContent = longDate(pop.from);
+    $("#calpop-to-t").textContent = pop.to ? longDate(pop.to) : "끝나는 날";
+    $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
+    $("#calpop-to-x").hidden = !pop.to;
+    $("#calpop-from").value = pop.from;
+    $("#calpop-to").value = pop.to || "";
+    $$("#calpop-rep button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === pop.rep));
+    $("#calpop-days").hidden = pop.rep !== "weekly";
+    const ds = pop.days.length ? pop.days : [k2d(pop.from).getDay()];
+    $$("#calpop-days button").forEach((b) => b.classList.toggle("is-on", ds.includes(+b.dataset.d)));
+    const note = $("#calpop-note");
+    const f = k2d(pop.from);
+    let nt = "";
+    if (pop.rep === "monthly") nt = "매월 " + f.getDate() + "일" + (span ? "부터 " + spanLen(pop.from, { end: pop.to }) + "일간" : "에") + " 반복";
+    if (pop.rep === "yearly") nt = "매년 " + (f.getMonth() + 1) + "월 " + f.getDate() + "일" + (span ? " ~ " + k2d(pop.to).getDate() + "일에" : "에") + " 반복";
+    if (pop.rep === "weekly" && span) nt = "고른 요일마다 " + spanLen(pop.from, { end: pop.to }) + "일간";
+    note.textContent = nt;
+    note.hidden = !nt;
+    if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
   }
   // 24시간제 시간 입력: "930" → 09:30, "1430" → 14:30, "9" → 09:00. 틀리면 ""
   function normTime(v) {
@@ -575,9 +758,12 @@
     return pad(h) + ":" + pad(m);
   }
 
-  function markSel(key) {
+  // 누른 칸 테두리(칸을 끌어서 고른 기간이면 그 칸들 모두)
+  function markSel() {
     $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
-    const c = $('.cal__cell[data-key="' + key + '"]');
+    if (pop.hl) { markRange(pop.hl[0], pop.hl[1]); return; }
+    markRange(null);
+    const c = $('.cal__cell[data-key="' + pop.key + '"]');
     if (c) c.classList.add("is-sel");
   }
   // 누른 칸 옆에 뜨는 말풍선(폭 300px, 높이는 내용만큼). 오른쪽에 자리가 없으면 왼쪽,
@@ -609,7 +795,7 @@
     const list = $("#calpop-list");
     list.textContent = "";
     list.hidden = evs.length === 0;
-    evs.forEach(({ base: b, ev }) => {
+    evs.forEach(({ base: b, ev, start, end }) => {
       const li = document.createElement("li");
       if (ev.id === pop.id) li.className = "is-edit";
       const dot = document.createElement("i");
@@ -617,9 +803,11 @@
       const t = document.createElement("span");
       t.textContent = ev.title;
       li.append(dot, t);
-      if (ev.time || ev.repeat) {
+      const rep = { weekly: "매주 ", monthly: "매월 ", yearly: "매년 " }[ev.repeat] || "";
+      const span = start !== end ? md(start) + "~" + md(end) + " " : "";
+      if (ev.time || rep || span) {
         const tm = document.createElement("em");
-        tm.innerHTML = (ev.repeat === "weekly" ? "매주 " : ev.repeat === "monthly" ? "매월 " : "") + (ev.time || "") + (ev.alarm ? ICO_BELL : "");
+        tm.innerHTML = span + rep + (ev.time || "") + (ev.alarm ? ICO_BELL : "");
         li.appendChild(tm);
       }
       const del = document.createElement("button");
@@ -642,34 +830,40 @@
     else if (key) renderPopList();
     await renderCal();   // 칸 다시 그림 + 열린 입력창 위치·크기 다시 맞춤
   }
-  function openPop(key, id, base) {
+  // opts: { from, to, anchor, open } — 칸을 끌어서 고른 기간으로 새 일정
+  function openPop(key, id, base, opts) {
     const [yy, mm, dd] = key.split("-").map(Number);
     const dt = new Date(yy, mm - 1, dd);
-    pop = { key, id: id || null, base: base || key, color: "" };
-    $("#calpop-date").textContent = mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
-    renderPopList();
+    pop = Object.assign({}, POP0, { key, id: id || null, base: base || key });
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
+    if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice() });
+    else if (opts) Object.assign(pop, { from: opts.from, to: opts.to, hl: [opts.from, opts.to], anchor: opts.anchor || null, open: !!opts.open });
+    else pop.from = key;
+    $("#calpop-date").textContent = opts && opts.to
+      ? longDate(opts.from) + " ~ " + (k2d(opts.to).getMonth() === k2d(opts.from).getMonth() ? "" : (k2d(opts.to).getMonth() + 1) + "월 ") + k2d(opts.to).getDate() + "일"
+      : mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
+    renderPopList();
     $("#calpop-title").value = cur ? cur.title : "";
     setPopColor(cur ? cur.color : "");
     $("#calpop-time").value = (cur && cur.time) || "";
     $("#calpop-time").classList.remove("is-error");
-    setSeg("calpop-repeat", cur ? cur.repeat : "");
     $("#calpop-alarm").checked = !!(cur && cur.alarm);
     $("#calpop-before").value = String((cur && cur.before) || 0);
     $("#calpop-del").hidden = !cur;
     $("#calpop-save").textContent = cur ? "수정" : "저장";
     $("#calpop").hidden = false;
-    markSel(key);
+    markSel();
+    syncMulti();
     syncWhen();
-    placePop(key);
     const ti = $("#calpop-title");
     ti.focus();
     ti.select();
   }
   function closePop() {
     $("#calpop").hidden = true;
-    pop = { key: null, id: null, base: null, color: "" };
+    pop = Object.assign({}, POP0);
     $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
+    markRange(null);
   }
   async function savePop() {
     const title = $("#calpop-title").value.trim();
@@ -678,20 +872,25 @@
     const tv = $("#calpop-time").value.trim(), tm = normTime(tv);
     if (tv && !tm) { $("#calpop-time").classList.add("is-error"); $("#calpop-time").focus(); return; }
     const timed = !!tm;
-    // 반복: 고른 버튼 값. 예전 '매월' 일정은 버튼이 없으니 다른 걸 누르지 않으면 그대로 둠
-    const rb = $("#calpop-repeat .is-on");
-    const curEv = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     const alarm = timed && $("#calpop-alarm").checked;
+    const from = pop.from || pop.key;
     const fields = {
       title, color: pop.color,
       time: timed ? tm : "",
-      repeat: rb ? rb.dataset.v : (curEv && curEv.repeat) || "",
+      repeat: pop.rep,
+      days: pop.rep === "weekly" ? (pop.days.length ? pop.days.slice().sort() : [k2d(from).getDay()]) : [],
+      end: pop.to && pop.to > from ? pop.to : "",
       alarm,
       before: alarm ? parseInt($("#calpop-before").value, 10) || 0 : 0,
     };
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
-    if (cur) Object.assign(cur, fields);
-    else (calEvents[pop.key] = calEvents[pop.key] || []).push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, fields));
+    if (cur) {
+      Object.assign(cur, fields);
+      if (from !== pop.base) {   // 시작일을 바꿨으면 그 날로 옮김
+        calEvents[pop.base] = calEvents[pop.base].filter((e) => e.id !== cur.id);
+        (calEvents[from] = calEvents[from] || []).push(cur);
+      }
+    } else (calEvents[from] = calEvents[from] || []).push(Object.assign({ id: newId() }, fields));
     const key = pop.key;
     closePop();
     await saveEvents();
@@ -768,7 +967,37 @@
     $("#calpop-cancel").addEventListener("click", closePop);
     $("#calpop-x").addEventListener("click", closePop);
     $("#calpop-del").addEventListener("click", deletePop);
-    $$("#calpop-repeat button").forEach((b) => b.addEventListener("click", () => setSeg("calpop-repeat", b.dataset.v)));
+    // 다중 설정: 누르면 아래로 펼쳐짐(기간 · 반복)
+    $("#calpop-multi-tog").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });
+    const pick = (inp) => { try { inp.showPicker(); } catch (e) { inp.focus(); } };
+    const reHl = () => { if (pop.hl) { pop.hl = [pop.from, pop.to || pop.from]; markSel(); } };
+    $("#calpop-from-b").addEventListener("click", () => pick($("#calpop-from")));
+    $("#calpop-to-b").addEventListener("click", (e) => { if (!e.target.closest("#calpop-to-x")) pick($("#calpop-to")); });
+    $("#calpop-to-x").addEventListener("click", (e) => { e.stopPropagation(); pop.to = ""; reHl(); syncMulti(); });
+    $("#calpop-from").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { syncMulti(); return; }
+      const len = pop.to ? diffDays(pop.from, pop.to) : 0;   // 시작일을 바꾸면 기간 길이는 그대로
+      pop.from = v;
+      pop.to = len > 0 ? addDays(v, len) : "";
+      reHl(); syncMulti();
+    });
+    $("#calpop-to").addEventListener("change", (e) => {
+      const v = e.target.value;
+      pop.to = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > pop.from ? v : "";   // 시작일과 같거나 앞이면 하루짜리
+      reHl(); syncMulti();
+    });
+    $$("#calpop-rep button").forEach((b) => b.addEventListener("click", () => {
+      pop.rep = b.dataset.v;
+      if (pop.rep === "weekly" && !pop.days.length) pop.days = [k2d(pop.from).getDay()];
+      syncMulti();
+    }));
+    $$("#calpop-days button").forEach((b) => b.addEventListener("click", () => {
+      const w = +b.dataset.d;
+      if (!pop.days.length) pop.days = [k2d(pop.from).getDay()];
+      pop.days = pop.days.includes(w) ? pop.days.filter((x) => x !== w) : pop.days.concat(w);
+      syncMulti();
+    }));
     // 24시간제 시간 입력: 숫자만 쳐도 '14:30' 모양으로, 칸을 벗어나면 맞는 시간으로 정리
     const tIn = $("#calpop-time");
     tIn.addEventListener("input", () => {
@@ -803,7 +1032,7 @@
     // 입력창 바깥(캘린더 칸 제외)을 누르면 닫힘
     document.addEventListener("mousedown", (e) => {
       if ($("#calpop").hidden) return;
-      if (e.target.closest("#calpop") || e.target.closest(".cal__cell") || e.target.closest("#cal-add")) return;
+      if (e.target.closest("#calpop") || e.target.closest(".cal__cell") || e.target.closest(".cal__ev") || e.target.closest("#cal-add")) return;
       closePop();
     });
   }

@@ -133,6 +133,8 @@
         </div>
         <div class="cal__dow"><span class="is-sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="is-sat">토</span></div>
         <div class="cal__grid" id="cal-grid"></div>
+        <!-- 칸 위에 얹는 일정·기간 막대·휴일 이름(여러 칸에 이어지도록 칸 밖에서 그림) -->
+        <div class="cal__layer" id="cal-layer"></div>
 
         <!-- 일정 입력창: 누른 칸 옆에 뜨는 말풍선(폭 고정, 높이는 내용만큼) -->
         <div class="calpop" id="calpop" hidden>
@@ -163,10 +165,27 @@
                 <input class="tseg__in" id="calpop-time" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off" aria-label="시간(24시간제)" />
               </div>
             </div>
+            <!-- 다중 설정: 왼쪽 누르면 아래로 펼쳐짐(기간 · 반복), 오른쪽은 현재 상태 -->
             <div class="calpop__opt calpop__opt--full">
-              <div class="seg" id="calpop-repeat">
-                <button type="button" data-v="" class="is-on">반복 안 함</button>
-                <button type="button" data-v="weekly">매주</button>
+              <div class="mseg" id="calpop-multi">
+                <div class="mseg__head">
+                  <button type="button" class="mseg__lab" id="calpop-multi-tog">다중 설정 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+                  <span class="mseg__val" id="calpop-multi-val">반복 안 함</span>
+                </div>
+                <div class="mseg__body">
+                  <div class="mrow">
+                    <span class="mrow__k">기간</span>
+                    <button type="button" class="mdate" id="calpop-from-b"><span id="calpop-from-t"></span><input type="date" id="calpop-from" tabindex="-1" aria-label="시작일" /></button>
+                    <span class="mtil">~</span>
+                    <button type="button" class="mdate" id="calpop-to-b"><span id="calpop-to-t">끝나는 날</span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span><input type="date" id="calpop-to" tabindex="-1" aria-label="끝나는 날" /></button>
+                  </div>
+                  <div class="mrow">
+                    <span class="mrow__k">반복</span>
+                    <div class="mrep" id="calpop-rep"><button type="button" data-v="">안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
+                  </div>
+                  <div class="mdays" id="calpop-days" hidden><button type="button" data-d="0">일</button><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button></div>
+                  <div class="mnote" id="calpop-note" hidden></div>
+                </div>
               </div>
             </div>
             <div class="calpop__opt" id="calpop-alarm-row" hidden>

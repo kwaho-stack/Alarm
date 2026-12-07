@@ -98,18 +98,24 @@ def day_info(day, raw=False):
 
 
 _EVENT_COLORS = ("", "green", "amber", "blue", "red", "pink", "teal", "prism")
-_EVENT_REPEAT = ("", "weekly", "monthly")
+_EVENT_REPEAT = ("", "weekly", "monthly", "yearly")
 _EVENT_BEFORE = (0, 5, 10, 30, 60)
+MAX_SPAN_DAYS = 366     # 기간 일정 최대 길이
 
 
 def clean_events(data):
-    """캘린더 일정 검증: {"YYYY-MM-DD": [{id, title(40자), color, time("HH:MM"|""), repeat, alarm, before}]}"""
+    """캘린더 일정 검증: {"YYYY-MM-DD"(시작일): [{id, title(40자), color, time("HH:MM"|""), repeat, alarm, before,
+    end("YYYY-MM-DD"|"": 기간 일정의 끝날), days([0~6]: 매주 반복 요일, 0=일요일)}]}"""
     import re
     out = {}
     if not isinstance(data, dict):
         return out
     for day, evs in data.items():
         if not (isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)) or not isinstance(evs, list):
+            continue
+        try:
+            start = _dt.date.fromisoformat(day)
+        except ValueError:
             continue
         keep = []
         for ev in evs[:50]:
@@ -123,34 +129,89 @@ def clean_events(data):
             if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", tm):
                 tm = ""
             rep = ev.get("repeat") or ""
+            rep = rep if rep in _EVENT_REPEAT else ""
             try:
                 before = int(ev.get("before") or 0)
             except (TypeError, ValueError):
                 before = 0
+            end = str(ev.get("end") or "")
+            try:
+                e = _dt.date.fromisoformat(end) if end else None
+                if not e or e <= start or (e - start).days >= MAX_SPAN_DAYS:
+                    end = ""
+            except ValueError:
+                end = ""
+            days = []
+            if rep == "weekly" and isinstance(ev.get("days"), list):
+                days = sorted({int(d) for d in ev["days"] if isinstance(d, (int, float)) and 0 <= int(d) <= 6})
             keep.append({"id": str(ev.get("id") or "")[:24] or f"{day}-{len(keep)}",
                          "title": title, "color": color if color in _EVENT_COLORS else "",
-                         "time": tm, "repeat": rep if rep in _EVENT_REPEAT else "",
+                         "time": tm, "repeat": rep,
                          "alarm": bool(ev.get("alarm")) and bool(tm),          # 알림은 시간이 있을 때만
-                         "before": before if before in _EVENT_BEFORE else 0})
+                         "before": before if before in _EVENT_BEFORE else 0,
+                         "end": end, "days": days})
         if keep:
             out[day] = keep
     return out
 
 
+def _js_dow(d):
+    """요일 번호(0=일요일 … 6=토요일, 화면과 같은 방식)."""
+    return (d.weekday() + 1) % 7
+
+
+def _starts_on(b, ev, s):
+    """반복 규칙상 s 날에 일정이 시작하는지(s >= 시작일 b)."""
+    rep = ev.get("repeat") or ""
+    if not rep:
+        return s == b
+    if rep == "weekly":
+        days = ev.get("days") or [_js_dow(b)]
+        return _js_dow(s) in days
+    if rep == "monthly":
+        return s.day == b.day
+    if rep == "yearly":
+        return (s.month, s.day) == (b.month, b.day)
+    return False
+
+
+def _span(b, ev):
+    end = ev.get("end") or ""
+    try:
+        e = _dt.date.fromisoformat(end) if end else None
+    except ValueError:
+        e = None
+    return min(MAX_SPAN_DAYS, (e - b).days + 1) if e and e > b else 1
+
+
+def covers(base, ev, day):
+    """그날(day: date)이 이 일정(시작일 base 'YYYY-MM-DD')에 걸리는지 — 기간·반복 포함."""
+    try:
+        b = _dt.date.fromisoformat(base)
+    except ValueError:
+        return False
+    if day < b:
+        return False
+    for o in range(_span(b, ev)):
+        s = day - _dt.timedelta(days=o)
+        if s < b:
+            break
+        if _starts_on(b, ev, s):
+            return True
+    return False
+
+
 def occurrences(events, day):
-    """그날 보이는 일정(반복 포함) [(원래 날짜 'YYYY-MM-DD', 일정)] — 시간순(하루 종일 먼저)."""
-    key = f"{day.year:04d}-{day.month:02d}-{day.day:02d}"
-    out = [(key, ev) for ev in events.get(key, [])]
+    """그날 보이는 일정(기간·반복 포함) [(원래 날짜 'YYYY-MM-DD', 일정)] — 시간순(하루 종일 먼저)."""
+    if isinstance(day, _dt.datetime):
+        day = day.date()
+    key = day_key(day)
+    out = []
     for base, evs in events.items():
-        if base >= key:
-            continue
-        try:
-            b = _dt.date.fromisoformat(base)
-        except ValueError:
+        if base > key:
             continue
         for ev in evs:
-            rep = ev.get("repeat")
-            if (rep == "weekly" and b.weekday() == day.weekday()) or (rep == "monthly" and b.day == day.day):
+            if covers(base, ev, day):
                 out.append((base, ev))
     out.sort(key=lambda x: x[1].get("time") or "")
     return out

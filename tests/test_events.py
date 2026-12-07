@@ -22,7 +22,8 @@ class EventsTest(unittest.TestCase):
         out = scheduler.clean_events(data)
         self.assertEqual(list(out), ["2026-12-11"])
         self.assertEqual(out["2026-12-11"][0], {"id": "a", "title": "팀 회식", "color": "green",
-                                                "time": "", "repeat": "", "alarm": False, "before": 0})
+                                                "time": "", "repeat": "", "alarm": False, "before": 0,
+                                                "end": "", "days": []})
         self.assertEqual(len(out["2026-12-11"]), 2)
         self.assertEqual(len(out["2026-12-11"][1]["title"]), 40)
         self.assertEqual(out["2026-12-11"][1]["color"], "")
@@ -35,7 +36,7 @@ class EventsTest(unittest.TestCase):
             {"id": "c", "title": "잘못된 값", "time": "25:00", "before": 7, "repeat": "daily"},
         ]})["2026-12-11"]
         self.assertEqual(out[0], {"id": "a", "title": "보고", "color": "red", "time": "14:00",
-                                  "repeat": "weekly", "alarm": True, "before": 10})
+                                  "repeat": "weekly", "alarm": True, "before": 10, "end": "", "days": []})
         self.assertFalse(out[1]["alarm"])
         self.assertEqual((out[2]["time"], out[2]["before"], out[2]["repeat"]), ("", 0, ""))
 
@@ -48,6 +49,37 @@ class EventsTest(unittest.TestCase):
         got = [(b, e["id"]) for b, e in scheduler.occurrences(ev, dt.date(2026, 12, 16))]
         self.assertEqual(got, [("2026-11-16", "m"), ("2026-12-16", "x"), ("2026-12-02", "w")])
         self.assertEqual(scheduler.occurrences(ev, dt.date(2026, 12, 1)), [])    # 반복은 시작일 이전엔 없음
+
+    def test_clean_span_days(self):
+        out = scheduler.clean_events({"2026-12-08": [
+            {"id": "a", "title": "교육", "end": "2026-12-10"},
+            {"id": "b", "title": "끝이 앞", "end": "2026-12-01"},                   # 시작보다 앞 → 하루짜리
+            {"id": "c", "title": "요일", "repeat": "weekly", "days": [3, 1, 1, 9, "x"]},
+            {"id": "d", "title": "요일 무시", "repeat": "", "days": [1]},
+            {"id": "e", "title": "매년", "repeat": "yearly"},
+        ]})["2026-12-08"]
+        self.assertEqual(out[0]["end"], "2026-12-10")
+        self.assertEqual(out[1]["end"], "")
+        self.assertEqual(out[2]["days"], [1, 3])
+        self.assertEqual(out[3]["days"], [])
+        self.assertEqual(out[4]["repeat"], "yearly")
+
+    def test_occurrences_span_and_repeat(self):
+        ev = scheduler.clean_events({
+            "2026-12-08": [{"id": "s", "title": "교육", "end": "2026-12-10"}],                        # 화~목
+            "2026-12-07": [{"id": "w", "title": "월·수", "repeat": "weekly", "days": [1, 3]}],      # 월요일 시작
+            "2026-12-09": [{"id": "y", "title": "기념일", "repeat": "yearly", "end": "2026-12-10"}],
+            "2026-12-15": [{"id": "m", "title": "매월 이틀", "repeat": "monthly", "end": "2026-12-16"}],
+        })
+        ids = lambda d: [e["id"] for _b, e in scheduler.occurrences(ev, d)]
+        self.assertEqual(ids(dt.date(2026, 12, 7)), ["w"])
+        self.assertEqual(sorted(ids(dt.date(2026, 12, 9))), ["s", "w", "y"])
+        self.assertEqual(ids(dt.date(2026, 12, 11)), [])
+        self.assertEqual(ids(dt.date(2026, 12, 14)), ["w"])          # 다음 주 월요일
+        self.assertEqual(ids(dt.date(2026, 12, 15)), ["m"])          # 화요일: 매주(월·수)는 없음
+        self.assertEqual(ids(dt.date(2027, 1, 16)), ["m"])           # 매월 15~16일
+        self.assertEqual(sorted(ids(dt.date(2027, 12, 10))), ["y"])  # 매년 12/9~12/10
+        self.assertEqual(ids(dt.date(2027, 12, 11)), [])
 
     def test_due_events(self):
         ev = scheduler.clean_events({"2026-12-05": [

@@ -633,3 +633,69 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .ot__num { font-size: 36px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .ot__unit { font-size: 15px; font-weight: 600; color: var(--ink-soft); margin-left: 4px; }
 .ot__sub { margin: 0; font-size: 13px; color: var(--ink-soft); }
+
+/* ===== 캘린더: 칸 위에 얹는 일정 층(기간 막대가 여러 칸에 이어지도록) ===== */
+.cal__layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.cal__layer > * { position: absolute; }
+.cal__layer > .cal__ev { pointer-events: auto; }
+.cal__layer > .cal__hol, .cal__layer > .cal__more { pointer-events: none; }
+.cal__layer > .cal__more { text-align: center; }
+/* 기간 막대: 주가 바뀌거나 가려져 끊긴 쪽은 각지게 */
+.cal__ev.is-cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.cal__ev.is-cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* 칸을 끌어서 고른 기간 */
+.cal__cell.is-range { background: rgba(139, 109, 255, 0.12); box-shadow: inset 0 0 0 1.5px rgba(139, 109, 255, 0.55); }
+/* Ctrl 누르고 끌기 = 복사: 끄는 꼬리표에 + 표시와 안내 */
+.cal__ghost { overflow: visible; }
+.cal__ghost-tag { display: none; }
+.cal__ghost.is-copy::after {
+  content: "+"; position: absolute; right: -8px; top: -8px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 14px; font-weight: 800; line-height: 18px; text-align: center;
+  box-shadow: 0 2px 6px rgba(139, 109, 255, 0.45);
+}
+.cal__ghost.is-copy .cal__ghost-tag {
+  display: block; position: absolute; left: 0; top: calc(100% + 8px); padding: 3px 7px; border-radius: 6px;
+  background: #23222e; color: #fff; font-size: 11.5px; font-weight: 700; transform: rotate(2deg);
+}
+
+/* ===== 일정 입력창: 다중 설정(접힘 = 시간 지정 줄과 같은 5:5, 펼치면 회색 박스가 아래로 길어짐) ===== */
+.mseg { flex: 1; border-radius: 9px; background: var(--surface-2); padding: 2px; }
+.mseg__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 26px; }
+.mseg__lab {
+  display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; padding: 0; background: transparent;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.mseg__lab svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s var(--ease); }
+.mseg.is-open .mseg__lab svg { transform: rotate(180deg); }
+.mseg__val {
+  display: block; min-width: 0; padding: 0 6px; border-radius: 7px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font-size: 13px; font-weight: 600; line-height: 26px; color: var(--ink); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mseg__body { display: none; padding: 8px 6px 6px; }
+.mseg.is-open .mseg__body { display: flex; flex-direction: column; gap: 8px; }
+.mrow { display: flex; align-items: center; gap: 6px; }
+.mrow__k { flex: 0 0 30px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.mdate {
+  position: relative; flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; justify-content: center; gap: 2px;
+  border: 0; border-radius: 7px; padding: 0 4px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap;
+}
+.mdate.is-ph { color: var(--ink-faint); font-weight: 500; }
+.mdate input { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.mdate__x { margin-left: 2px; width: 16px; height: 16px; border-radius: 50%; line-height: 15px; font-size: 13px; color: var(--ink-soft); }
+.mdate__x:hover { background: var(--surface-2); color: var(--ink); }
+.mtil { font-size: 12px; color: var(--ink-faint); }
+.mrep { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+.mrep button { height: 26px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+.mrep button:hover { color: var(--ink); }
+.mrep button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.mdays { display: flex; gap: 4px; padding-left: 36px; }
+.mdays[hidden] { display: none; }
+.mdays button {
+  flex: 1; max-width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff;
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line);
+}
+.mdays button.is-on { background: var(--accent); color: #fff; box-shadow: none; }
+.mnote { padding-left: 36px; margin-top: -2px; font-size: 11.5px; color: var(--ink-faint); }
+.mnote[hidden] { display: none; }
