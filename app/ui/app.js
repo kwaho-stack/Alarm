@@ -480,6 +480,7 @@
       if (holName) cell.classList.add("is-hol");
       cell.addEventListener("mousedown", (x) => startRange(x, key, inMonth));
       cell.addEventListener("click", () => {
+        if (picking) { if (cell.classList.contains("is-pickable")) endPick(key); return; }
         if (dragJustEnded) return;
         // 전월·다음월 칸: 달만 넘어감
         if (!inMonth) { closePop(); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); return; }
@@ -588,6 +589,11 @@
     }
     // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
     if (!$("#calpop").hidden && pop.key) { markSel(); placePop(pop.anchor || pop.key); }
+    if (picking) {
+      markPickable();
+      const s = grid.querySelector('.cal__cell[data-key="' + pop.from + '"]');
+      if (s) s.classList.add("is-sel");
+    }
   }
 
   // ----- 일정 끌어서 다른 날로 옮기기(Ctrl 누르고 놓으면 복사) -----
@@ -669,7 +675,7 @@
   // ----- 칸을 누르고 끌어서 여러 날 선택 → 놓으면 기간이 채워진 입력창 -----
   let range = null;
   function startRange(x, key, inMonth) {
-    if (x.button !== 0 || !inMonth) return;
+    if (x.button !== 0 || !inMonth || picking) return;
     x.preventDefault();   // 끄는 동안 글자 선택 안 되게
     range = { k0: key, k1: key, on: false };
   }
@@ -733,12 +739,11 @@
     const rep = repText();
     $("#calpop-multi-val").textContent = span && rep ? span + " · " + rep.split(" ")[0] : (span || rep || "반복 안 함");
     $("#calpop-multi").classList.toggle("is-open", pop.open);
-    $("#calpop-from-t").textContent = longDate(pop.from);
-    $("#calpop-to-t").textContent = pop.to ? longDate(pop.to) : "끝나는 날";
+    $("#calpop-to-t").textContent = pop.to ? "~ " + longDate(pop.to) + "까지" : "~ 까지";
     $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
     $("#calpop-to-x").hidden = !pop.to;
-    $("#calpop-from").value = pop.from;
-    $("#calpop-to").value = pop.to || "";
+    $("#calpop-span").classList.toggle("is-filled", !!pop.to);
+    $("#calpop-multi").classList.toggle("is-filled", !!(pop.to || pop.rep));
     $$("#calpop-rep button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === pop.rep));
     $("#calpop-days").hidden = pop.rep !== "weekly";
     const ds = pop.days.length ? pop.days : [k2d(pop.from).getDay()];
@@ -845,9 +850,7 @@
     if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice() });
     else if (opts) Object.assign(pop, { from: opts.from, to: opts.to, hl: [opts.from, opts.to], anchor: opts.anchor || null, open: !!opts.open });
     else pop.from = key;
-    $("#calpop-date").textContent = opts && opts.to
-      ? longDate(opts.from) + " ~ " + (k2d(opts.to).getMonth() === k2d(opts.from).getMonth() ? "" : (k2d(opts.to).getMonth() + 1) + "월 ") + k2d(opts.to).getDate() + "일"
-      : mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
+    $("#calpop-date").textContent = opts && opts.to ? spanHead(opts.from, opts.to) : mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
     renderPopList();
     $("#calpop-title").value = cur ? cur.title : "";
     setPopColor(cur ? cur.color : "");
@@ -865,7 +868,41 @@
     ti.focus();
     ti.select();
   }
+  const spanHead = (a, b) => longDate(a) + " ~ " + (k2d(b).getMonth() === k2d(a).getMonth() ? "" : (k2d(b).getMonth() + 1) + "월 ") + k2d(b).getDate() + "일";
+
+  // ----- 끝나는 날 고르기: 입력창을 잠시 숨기고, 고를 수 있는 칸이 하얗게 깜빡임 → 누르면 설정 -----
+  let picking = false;
+  function markPickable() {
+    const max = pop.from ? addDays(pop.from, 365) : "";
+    $$(".cal__cell").forEach((c) => c.classList.toggle("is-pickable", picking && c.dataset.key > pop.from && c.dataset.key <= max));
+  }
+  function startPick() {
+    picking = true;
+    $("#calpop").hidden = true;
+    markRange(null);
+    $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
+    const s = $("#cal-grid").querySelector('.cal__cell[data-key="' + pop.from + '"]');
+    if (s) s.classList.add("is-sel");                 // 시작일은 테두리로 표시
+    $(".cal").classList.add("is-pick");
+    markPickable();
+  }
+  function endPick(key) {                             // key 없으면 취소(그대로 돌아감)
+    if (!picking) return;
+    picking = false;
+    $(".cal").classList.remove("is-pick");
+    $$(".cal__cell.is-pickable").forEach((c) => c.classList.remove("is-pickable"));
+    if (key) {
+      pop.to = key;
+      pop.hl = [pop.from, key];
+      pop.anchor = key;
+      $("#calpop-date").textContent = spanHead(pop.from, key);
+    }
+    $("#calpop").hidden = false;
+    markSel();
+    syncMulti();
+  }
   function closePop() {
+    if (picking) { picking = false; $(".cal").classList.remove("is-pick"); $$(".cal__cell.is-pickable").forEach((c) => c.classList.remove("is-pickable")); }
     $("#calpop").hidden = true;
     pop = Object.assign({}, POP0);
     $$(".cal__cell.is-sel").forEach((c) => c.classList.remove("is-sel"));
@@ -955,10 +992,10 @@
       clearTimeout(calResizeT);
       calResizeT = setTimeout(() => { if (!$("#panel-calendar").hidden) renderCal(); }, 150);
     });
-    const go = (dm) => { closePop(); const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
+    const go = (dm) => { if (!picking) closePop(); const d = new Date(calY, calM + dm, 1); calY = d.getFullYear(); calM = d.getMonth(); renderCal(); };
     $("#cal-prev").addEventListener("click", () => go(-1));
     $("#cal-next").addEventListener("click", () => go(1));
-    $("#cal-today").addEventListener("click", () => { closePop(); const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
+    $("#cal-today").addEventListener("click", () => { if (!picking) closePop(); const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
     $("#cal-add").addEventListener("click", (x) => {
       x.stopPropagation();
       const t = new Date();
@@ -975,25 +1012,29 @@
     $("#calpop-cancel").addEventListener("click", closePop);
     $("#calpop-x").addEventListener("click", closePop);
     $("#calpop-del").addEventListener("click", deletePop);
-    // 다중 설정: 누르면 아래로 펼쳐짐(기간 · 반복)
+    // 다중 일정: 누르면 아래로 펼쳐짐(기간 · 반복)
     $("#calpop-multi-tog").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });
-    const pick = (inp) => { try { inp.showPicker(); } catch (e) { inp.focus(); } };
-    const reHl = () => { if (pop.hl) { pop.hl = [pop.from, pop.to || pop.from]; markSel(); } };
-    $("#calpop-from-b").addEventListener("click", () => pick($("#calpop-from")));
-    $("#calpop-to-b").addEventListener("click", (e) => { if (!e.target.closest("#calpop-to-x")) pick($("#calpop-to")); });
-    $("#calpop-to-x").addEventListener("click", (e) => { e.stopPropagation(); pop.to = ""; reHl(); syncMulti(); });
-    $("#calpop-from").addEventListener("change", (e) => {
-      const v = e.target.value;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { syncMulti(); return; }
-      const len = pop.to ? diffDays(pop.from, pop.to) : 0;   // 시작일을 바꾸면 기간 길이는 그대로
-      pop.from = v;
-      pop.to = len > 0 ? addDays(v, len) : "";
-      reHl(); syncMulti();
+    // '~까지' → 캘린더에서 끝나는 날 고르기. ×는 끝나는 날 지우기(하루짜리)
+    $("#calpop-to-b").addEventListener("click", (e) => { if (!e.target.closest("#calpop-to-x")) startPick(); });
+    $("#calpop-to-x").addEventListener("click", (e) => {
+      e.stopPropagation();
+      pop.to = "";
+      if (pop.hl) pop.hl = null;
+      $("#calpop-date").textContent = longDate(pop.key);
+      markSel(); syncMulti();
     });
-    $("#calpop-to").addEventListener("change", (e) => {
-      const v = e.target.value;
-      pop.to = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > pop.from ? v : "";   // 시작일과 같거나 앞이면 하루짜리
-      reHl(); syncMulti();
+    // 고르는 동안: 마우스 올린 칸까지 기간 미리 보기, Esc·캘린더 밖 누르면 취소
+    $("#cal-grid").addEventListener("mouseover", (e) => {
+      if (!picking) return;
+      const c = e.target.closest(".cal__cell");
+      markRange(c && c.classList.contains("is-pickable") ? pop.from : null, c && c.dataset.key);
+    });
+    $("#cal-grid").addEventListener("mouseleave", () => { if (picking) markRange(null); });
+    document.addEventListener("keydown", (e) => { if (picking && e.key === "Escape") endPick(null); });
+    document.addEventListener("mousedown", (e) => {
+      if (!picking) return;
+      if (e.target.closest(".cal__cell") || e.target.closest("#cal-prev") || e.target.closest("#cal-next") || e.target.closest("#cal-today")) return;
+      endPick(null);
     });
     $$("#calpop-rep button").forEach((b) => b.addEventListener("click", () => {
       pop.rep = b.dataset.v;
