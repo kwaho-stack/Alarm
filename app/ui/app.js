@@ -337,8 +337,11 @@
       if (!anim) requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("no-anim")));
       try { localStorage.setItem("otalarm.sideMin", on ? "1" : ""); } catch (e) { /* 무시 */ }
     };
+    // 사이드바 접기: 일단 꺼 둠(늘 펼친 상태, 접기 버튼 숨김). 다시 켜려면 true
+    const SIDE_MIN_ENABLED = false;
     let sideMinOn = false;
-    try { sideMinOn = localStorage.getItem("otalarm.sideMin") === "1"; } catch (e) { sideMinOn = false; }
+    if (SIDE_MIN_ENABLED) { try { sideMinOn = localStorage.getItem("otalarm.sideMin") === "1"; } catch (e) { sideMinOn = false; } }
+    else $("#side-tog").hidden = true;
     sideMin(sideMinOn, false);
     // 접힌 상태에서는 > 버튼으로 펼침
     $("#side-open").addEventListener("click", () => { if (sideMinOn) $("#side-tog").click(); });

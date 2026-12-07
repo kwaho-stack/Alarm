@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>곁두리 캘린더</title>
+  <link rel="icon" href="logo-mark.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ===== 로그인 ===== -->
+  <section class="login" id="login" hidden>
+    <div class="login__brand">
+      <img class="login__logo" src="logo-mark.svg" alt="" />
+      <h1 class="login__name">곁두리 데스크</h1>
+      <p class="login__sub">PC와 핸드폰에서 같은 캘린더를 봐요</p>
+    </div>
+    <button class="gbtn" id="login-google" type="button">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <span>Google 계정으로 로그인</span>
+    </button>
+    <p class="login__note">로그인하면 PC 곁두리 데스크와 일정이 이어져요</p>
+  </section>
+
+  <!-- ===== 캘린더 ===== -->
+  <main class="cal" id="cal" hidden>
+    <header class="top">
+      <button class="top__title" id="top-title" type="button"><b id="cal-month">12월</b><span id="cal-year">2026</span></button>
+      <div class="top__nav">
+        <button class="ibtn" id="cal-prev" type="button" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg></button>
+        <button class="ibtn" id="cal-next" type="button" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
+        <button class="pill" id="cal-today" type="button">오늘</button>
+        <button class="avatar" id="me" type="button" aria-label="내 계정"><span id="me-ini">곁</span><i class="avatar__sync" id="sync" title="동기화됨"></i></button>
+      </div>
+    </header>
+
+    <div class="week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div class="grid-wrap">
+      <div class="grid" id="grid"></div>
+      <div class="layer" id="layer"></div>
+    </div>
+
+    <!-- 고른 날 일정 -->
+    <section class="day">
+      <div class="day__head">
+        <h2 class="day__date" id="day-date">12월 7일 (월)</h2>
+        <span class="day__lunar" id="day-lunar">음력 10.28</span>
+      </div>
+      <p class="day__hol" id="day-hol" hidden></p>
+      <ul class="day__list" id="day-list"></ul>
+      <p class="day__empty" id="day-empty" hidden>일정이 없어요</p>
+    </section>
+
+    <button class="fab" id="fab" type="button" aria-label="일정 추가"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+  </main>
+
+  <!-- ===== 일정 입력(아래에서 올라오는 시트) ===== -->
+  <div class="scrim" id="scrim" hidden></div>
+  <section class="sheet" id="sheet" hidden aria-modal="true" role="dialog">
+    <div class="sheet__grab"></div>
+    <div class="seg sheet__kind" id="kind">
+      <button type="button" data-kind="solar" class="is-on">일정</button>
+      <button type="button" data-kind="lunar">음력 일정</button>
+    </div>
+    <input class="sheet__title" id="ev-title" type="text" maxlength="40" placeholder="일정 제목" autocomplete="off" />
+    <div class="colors" id="ev-colors">
+      <button type="button" class="dot cal-c is-on" data-color="" aria-label="보라"></button>
+      <button type="button" class="dot cal-c cal-c--blue" data-color="blue" aria-label="파랑"></button>
+      <button type="button" class="dot cal-c cal-c--teal" data-color="teal" aria-label="청록"></button>
+      <button type="button" class="dot cal-c cal-c--green" data-color="green" aria-label="초록"></button>
+      <button type="button" class="dot cal-c cal-c--amber" data-color="amber" aria-label="주황"></button>
+      <button type="button" class="dot cal-c cal-c--red" data-color="red" aria-label="빨강"></button>
+      <button type="button" class="dot cal-c cal-c--pink" data-color="pink" aria-label="분홍"></button>
+      <button type="button" class="dot cal-c cal-c--prism" data-color="prism" aria-label="프리즘"></button>
+    </div>
+
+    <div class="rows" id="rows-solar">
+      <div class="row"><span class="row__k">날짜</span><label class="datev"><span id="ev-date-t"></span><input id="ev-date" type="date" /></label></div>
+      <div class="row"><span class="row__k">끝나는 날</span>
+        <div class="row__r"><label class="datev"><span id="ev-end-t"></span><input id="ev-end" type="date" /></label>
+          <button class="xbtn" id="ev-end-x" type="button" aria-label="끝나는 날 지우기" hidden><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button></div></div>
+      <div class="row">
+        <span class="row__k">시간</span>
+        <div class="row__r">
+          <input class="row__v" id="ev-time" type="time" />
+          <button class="sw" id="ev-timed" type="button" role="switch" aria-checked="false"><i></i></button>
+        </div>
+      </div>
+      <div class="row row--col">
+        <span class="row__k">반복</span>
+        <div class="seg seg--sm" id="ev-rep">
+          <button type="button" data-rep="" class="is-on">안 함</button>
+          <button type="button" data-rep="weekly">매주</button>
+          <button type="button" data-rep="monthly">매월</button>
+          <button type="button" data-rep="yearly">매년</button>
+        </div>
+        <div class="dows" id="ev-days" hidden>
+          <button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row__k">알림</span>
+        <div class="row__r">
+          <select class="row__v" id="ev-before">
+            <option value="0">정시</option><option value="10">10분 전</option><option value="30">30분 전</option><option value="60">1시간 전</option><option value="1440">하루 전</option>
+          </select>
+          <button class="sw" id="ev-alarm" type="button" role="switch" aria-checked="false"><i></i></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rows" id="rows-lunar" hidden>
+      <div class="row">
+        <span class="row__k">음력 날짜</span>
+        <div class="row__r lunin">
+          <label><input id="lun-m" inputmode="numeric" maxlength="2" />월</label>
+          <label><input id="lun-d" inputmode="numeric" maxlength="2" />일</label>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row__k">매년 반복</span>
+        <button class="sw is-on" id="lun-yearly" type="button" role="switch" aria-checked="true"><i></i></button>
+      </div>
+      <p class="lunhint" id="lun-hint"></p>
+    </div>
+
+    <div class="sheet__foot">
+      <button class="btn btn--del" id="ev-del" type="button" hidden>삭제</button>
+      <button class="btn btn--ghost" id="ev-cancel" type="button">취소</button>
+      <button class="btn btn--main" id="ev-save" type="button">저장</button>
+    </div>
+  </section>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
