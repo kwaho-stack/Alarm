@@ -131,7 +131,7 @@ button { font-family: inherit; cursor: pointer; }
   pointer-events: none;   /* 겹친 빈 곳은 내용이 눌리게(사이드바 안 버튼·메뉴만 눌림) */
   background: var(--surface);
   display: flex; flex-direction: column;
-  padding: 0 10px 16px;
+  padding: 0 10px 22px;   /* 로그인 버튼 아래 = 오른쪽 캘린더 박스 아래와 같은 높이 */
 }
 /* 상단바(60px)와 같은 높이 — 첫 줄이 상단바 제목과 수평 */
 .sidebar > * { pointer-events: auto; }
@@ -169,6 +169,7 @@ button { font-family: inherit; cursor: pointer; }
   flex: 0 0 18px; width: 18px; height: 2.4em; padding: 0; border: 0; border-radius: 6px; background: transparent;
   display: flex; align-items: center; justify-content: center; color: var(--ink-soft); cursor: pointer;
   font-size: inherit; transition: background 0.12s var(--ease), color 0.12s var(--ease);
+  margin: 0 11px 0 auto;   /* 가운데선 = 톱니바퀴 가운데선(오른쪽 끝에서 20px) */
 }
 .sidetog:hover { background: var(--surface-2); color: var(--ink); }
 .sidetog__ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -177,18 +178,25 @@ button { font-family: inherit; cursor: pointer; }
 /* 접힘: '곁/데'만, 메뉴·버전은 숨김, 톱니·로그인은 아이콘만 */
 .titlebar__name .brand__rest { max-width: 3em; white-space: pre; }   /* 맨 윗줄 이름도 접으면 '곁데' */
 .is-side-min .brand__rest { max-width: 0; opacity: 0; }
-.sidebar__nav, .sidebar__metasub, .sidebar__login .navitem__label { transition: opacity 0.18s var(--ease); }
+.sidebar__nav, .sidebar__metasub, .sidebar__login .navitem__label { transition: opacity 0.18s var(--ease) 0.1s; }   /* 펼칠 때: 폭이 거의 다 늘어난 뒤 나타남 */
+.is-side-min .sidebar__nav, .is-side-min .sidebar__metasub, .is-side-min .sidebar__login .navitem__label { transition-delay: 0s; }   /* 접을 때: 바로 사라짐 */
 .is-side-min .sidebar__nav, .is-side-min .sidebar__metasub { opacity: 0; pointer-events: none; }
-.is-side-min .sidebar__meta { justify-content: center; padding: 0; }
-.is-side-min .sidebar__metasub { position: absolute; }
-.login__ico { display: none; flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.is-side-min .sidebar__login { width: 28px; height: 28px; padding: 0; align-self: center; border-radius: 8px; }   /* 톱니바퀴와 같은 크기 */
-.is-side-min .sidebar__login .navitem__label { display: none; }
-.is-side-min .login__ico { display: block; }
-.sidebar__nav { display: flex; flex-direction: column; gap: 1px; flex: 1; }
+/* 톱니바퀴는 늘 오른쪽 끝에 붙어 있어 사이드바가 줄어드는 대로 쭉 따라 들어감(접힌 폭 60에서 딱 가운데) */
+.sidebar__meta { position: relative; transition: padding 0.28s var(--ease); }
+.is-side-min .sidebar__meta { padding-left: 0; }   /* 폭 40 안에 톱니(28) + 오른쪽 6 */
+.sidebar__metasub { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); }
+.gear { margin-left: auto; }
+/* 로그인: 버튼 자체가 톱니바퀴 크기(28×28, 가운데)로 줄어들면서 글자 → 아이콘 */
+.sidebar__foot .sidebar__login { position: relative; height: 30px; overflow: hidden; transition: background 0.15s var(--ease), color 0.15s var(--ease), width 0.28s var(--ease), height 0.28s var(--ease), margin 0.28s var(--ease), padding 0.28s var(--ease), border-radius 0.28s var(--ease); }
+.login__ico { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; opacity: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.18s var(--ease); }
+.is-side-min .login__ico { opacity: 1; transition-delay: 0.1s; }
+.sidebar__login .navitem__label { text-overflow: clip; }
+.is-side-min .sidebar__login { width: 28px; height: 28px; margin-left: 6px; padding: 0; border-radius: 8px; }   /* 톱니바퀴와 같은 크기·같은 가운데선 */
+.is-side-min .sidebar__login .navitem__label { opacity: 0; }
+.sidebar__nav { display: flex; flex-direction: column; gap: 1px; flex: 1; width: 156px; flex-shrink: 0; }   /* 폭 고정: 접고 펼 때 글씨 줄내림 없음 */
 .sidebar__group {
   font-size: 11px; font-weight: 700; color: var(--ink-faint);
-  letter-spacing: 0.02em; padding: 11px 12px 4px;
+  letter-spacing: 0.02em; padding: 11px 12px 4px; white-space: nowrap;
 }
 /* 첫 그룹(알람) 글씨 윗선 = 안녕하세요 박스 윗선 */
 .sidebar__group:first-child { padding-top: 0; }
