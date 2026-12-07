@@ -59,9 +59,9 @@ button { font-family: inherit; cursor: pointer; }
 @property --sbw { syntax: "<length>"; inherits: true; initial-value: 176px; }
 @property --sbx { syntax: "<length>"; inherits: true; initial-value: 0px; }
 :root { --sbw: 176px; --sbx: 0px; transition: --sbw 0.28s var(--ease), --sbx 0.28s var(--ease); }
-/* 접힘: '곁/데' 박스(폭 32) 좌우 여백 --bm으로 같게(보이는 사이드바 = 2×14 + 32 = 60px).
-   세로줄은 사이드바 끝(60px)에 붙임 → 배치용 폭 --sbw는 세로줄까지 거리 28px를 뺀 32px, 사이드바 칸은 --sbx(28px)만큼 내용 쪽으로 겹쳐 그림 */
-:root.is-side-min { --bm: 14px; --sbx: 28px; --sbw: calc(var(--bm) * 2 + 32px - var(--sbx)); }
+/* 접힘: 보이는 사이드바 = 2×14 + 32 = 60px. 세로줄은 없애고 내용(박스 왼쪽 끝)이 60px부터 시작.
+   내용 시작 = --sbw + 29 + 여백(38) 이므로 배치용 폭 --sbw = 60 - 67 = -7px, 사이드바 칸은 --sbx(67px)만큼 내용 쪽으로 겹쳐 그림 */
+:root.is-side-min { --bm: 14px; --sbx: 67px; --sbw: calc(var(--bm) * 2 + 32px - var(--sbx)); }
 :root.no-anim, :root.no-anim * { transition: none !important; }
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
@@ -69,7 +69,9 @@ button { font-family: inherit; cursor: pointer; }
 .app::before {
   content: ""; position: fixed; left: calc(var(--sbw) + 28px); top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(23, 23, 23, 0) 0%, rgba(23, 23, 23, 0.10) 18%, rgba(23, 23, 23, 0.10) 82%, rgba(23, 23, 23, 0) 100%);
+  transition: opacity 0.2s var(--ease);
 }
+.is-side-min .app::before { opacity: 0; }   /* 접으면 세로줄 없음 */
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
@@ -126,11 +128,14 @@ button { font-family: inherit; cursor: pointer; }
 .sidebar {
   width: calc(var(--sbw) + var(--sbx)); flex: 0 0 calc(var(--sbw) + var(--sbx)); margin-right: calc(-1 * var(--sbx)); overflow: hidden;
   position: relative; z-index: 2;   /* 접혀서 내용 쪽으로 겹칠 때도 사이드바 버튼이 눌리게 */
+  pointer-events: none;   /* 겹친 빈 곳은 내용이 눌리게(사이드바 안 버튼·메뉴만 눌림) */
   background: var(--surface);
   display: flex; flex-direction: column;
   padding: 0 10px 16px;
 }
 /* 상단바(60px)와 같은 높이 — 첫 줄이 상단바 제목과 수평 */
+.sidebar > * { pointer-events: auto; }
+.is-side-min .sidebar { background: transparent; }   /* 내용 박스 그림자가 사이드바 쪽으로 번져도 잘리지 않게 */
 .sidebar__brand {
   display: flex; align-items: flex-start; gap: 6px;
   height: 90.5px; padding: 19.5px 0 0 12px; transition: padding-left 0.28s var(--ease);
