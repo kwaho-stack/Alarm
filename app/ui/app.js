@@ -340,6 +340,8 @@
     let sideMinOn = false;
     try { sideMinOn = localStorage.getItem("otalarm.sideMin") === "1"; } catch (e) { sideMinOn = false; }
     sideMin(sideMinOn, false);
+    // 접힌 상태에서는 > 버튼으로 펼침
+    $("#side-open").addEventListener("click", () => { if (sideMinOn) $("#side-tog").click(); });
     $("#side-tog").addEventListener("click", () => {
       sideMinOn = !sideMinOn;
       closePop(); closeLun();

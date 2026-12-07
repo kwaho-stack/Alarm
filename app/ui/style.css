@@ -57,8 +57,11 @@ button { font-family: inherit; cursor: pointer; }
 /* ===== 레이아웃 ===== */
 /* 사이드바 폭: 펼침 176px / 접음 72px. 접고 펼 때 폭이 부드럽게 바뀌고, 오른쪽 내용은 창을 그만큼 늘린 것과 똑같이 */
 @property --sbw { syntax: "<length>"; inherits: true; initial-value: 176px; }
-:root { --sbw: 176px; transition: --sbw 0.28s var(--ease); }
-:root.is-side-min { --sbw: 72px; }
+@property --sbx { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root { --sbw: 176px; --sbx: 0px; transition: --sbw 0.28s var(--ease), --sbx 0.28s var(--ease); }
+/* 접힘: '곁/데' 박스(폭 32) 좌우 여백 --bm으로 같게(보이는 사이드바 = 2×14 + 32 = 60px).
+   세로줄은 사이드바 끝(60px)에 붙임 → 배치용 폭 --sbw는 세로줄까지 거리 28px를 뺀 32px, 사이드바 칸은 --sbx(28px)만큼 내용 쪽으로 겹쳐 그림 */
+:root.is-side-min { --bm: 14px; --sbx: 28px; --sbw: calc(var(--bm) * 2 + 32px - var(--sbx)); }
 :root.no-anim, :root.no-anim * { transition: none !important; }
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
@@ -83,6 +86,7 @@ button { font-family: inherit; cursor: pointer; }
 .titlebar__name {
   flex: 0 0 calc(var(--sbw) + 29px + var(--side)); align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
+  transition: padding-left 0.28s var(--ease);
 }
 /* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(335.5px) */
 .titlebar__page {
@@ -120,7 +124,8 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ----- 사이드바 ----- */
 .sidebar {
-  width: var(--sbw); flex: 0 0 var(--sbw); overflow: hidden;
+  width: calc(var(--sbw) + var(--sbx)); flex: 0 0 calc(var(--sbw) + var(--sbx)); margin-right: calc(-1 * var(--sbx)); overflow: hidden;
+  position: relative; z-index: 2;   /* 접혀서 내용 쪽으로 겹칠 때도 사이드바 버튼이 눌리게 */
   background: var(--surface);
   display: flex; flex-direction: column;
   padding: 0 10px 16px;
@@ -128,13 +133,30 @@ button { font-family: inherit; cursor: pointer; }
 /* 상단바(60px)와 같은 높이 — 첫 줄이 상단바 제목과 수평 */
 .sidebar__brand {
   display: flex; align-items: flex-start; gap: 6px;
-  height: 90.5px; padding: 19.5px 0 0 12px;
+  height: 90.5px; padding: 19.5px 0 0 12px; transition: padding-left 0.28s var(--ease);
   font-family: var(--font-display);
   font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em;
   color: var(--ink);
 }
 
-.brand__t { display: flex; flex-direction: column; flex: 0 0 auto; white-space: nowrap; }
+.brand__t { display: flex; flex-direction: column; flex: 0 0 auto; white-space: nowrap; transition: opacity 0.2s var(--ease); }
+/* 맨 윗줄 '곁데' 글자 시작 = 22px(펼쳤을 때와 같은 자리) */
+.is-side-min .titlebar__name { padding-left: calc(var(--bm) + 8px); }
+/* 접힘: 로고는 사라지고 그 자리(사이드바 가운데, 로고 두 줄 높이 가운데)에 > 버튼 */
+.sidebar__brand { position: relative; }
+.is-side-min .brand__t { opacity: 0; pointer-events: none; }
+.sideopen {
+  position: absolute; left: 50%; top: 19.5px; width: 18px; height: 45.6px; margin-left: -9px; padding: 0;   /* 접기 버튼과 같은 크기(로고 두 줄 높이) */
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: var(--surface-2); color: var(--ink); cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease), background 0.12s var(--ease);
+}
+.sideopen svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sideopen:hover { background: var(--fill-strong); }
+.is-side-min .sideopen { opacity: 1; pointer-events: auto; }
+/* 접힘: 옆 얇은 버튼은 사라짐(> 버튼이 펼치기) */
+.is-side-min .sidetog { opacity: 0; pointer-events: none; }
+.sidetog { transition: background 0.12s var(--ease), color 0.12s var(--ease), opacity 0.15s var(--ease); }
 /* 접으면 첫 글자 뒤('두리'·'스크')가 왼쪽으로 스르륵 줄어듦 */
 .brand__rest { display: inline-block; vertical-align: top; max-width: 2.2em; overflow: hidden; transition: max-width 0.28s var(--ease), opacity 0.2s var(--ease); }
 /* 접기 버튼: 로고와 같은 높이(두 줄), 얇게. 올리면 회색 바탕 + |< (접힘이면 >|) */
@@ -147,9 +169,8 @@ button { font-family: inherit; cursor: pointer; }
 .sidetog__ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sidetog__ico--close, .sidetog__ico--open, .sidetog:hover .sidetog__ico--panel { display: none; }
 .sidetog:hover .sidetog__ico--close { display: block; }
-.is-side-min .sidetog:hover .sidetog__ico--close { display: none; }
-.is-side-min .sidetog:hover .sidetog__ico--open { display: block; }
 /* 접힘: '곁/데'만, 메뉴·버전은 숨김, 톱니·로그인은 아이콘만 */
+.titlebar__name .brand__rest { max-width: 3em; white-space: pre; }   /* 맨 윗줄 이름도 접으면 '곁데' */
 .is-side-min .brand__rest { max-width: 0; opacity: 0; }
 .sidebar__nav, .sidebar__metasub, .sidebar__login .navitem__label { transition: opacity 0.18s var(--ease); }
 .is-side-min .sidebar__nav, .is-side-min .sidebar__metasub { opacity: 0; pointer-events: none; }

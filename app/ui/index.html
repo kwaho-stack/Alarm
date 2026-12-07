@@ -9,7 +9,7 @@
 <body class="app" data-tab="alarm">
   <!-- ===== 맨 윗줄(제목줄 직접 그림) ===== -->
   <header class="titlebar">
-    <span class="titlebar__name">곁두리 데스크</span>
+    <span class="titlebar__name">곁<span class="brand__rest">두리 </span>데<span class="brand__rest">스크</span></span>
     <span class="titlebar__page" id="topbar-title">초과근무 기록 알람</span>
     <div class="titlebar__snap">
     <button class="titlebar__btn titlebar__btn--snap" id="tb-snap-l" type="button" aria-label="왼쪽 절반에 붙이기" title="왼쪽 절반에 붙이기 (Win+←)">
@@ -41,6 +41,10 @@
     <!-- 로고 + 오른쪽 얇은 접기 버튼(로고와 같은 높이). 접으면 '곁/데'만 남고 버튼이 따라 들어감 -->
     <div class="sidebar__brand">
       <span class="brand__t"><span>곁<span class="brand__rest">두리</span></span><span>데<span class="brand__rest">스크</span></span></span>
+      <!-- 접힘: 로고 대신 얇은 >| 버튼(접기 버튼과 같은 크기, 누르면 펼침) -->
+      <button class="sideopen" id="side-open" type="button" aria-label="사이드바 펼치기" title="사이드바 펼치기" tabindex="-1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M7 7l5 5-5 5" /></svg>
+      </button>
       <button class="sidetog" id="side-tog" type="button" aria-label="사이드바 접기" title="사이드바 접기">
         <svg class="sidetog__ico sidetog__ico--panel" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M9.5 4v16" /></svg>
         <svg class="sidetog__ico sidetog__ico--close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" /><path d="M17 7l-5 5 5 5" /></svg>
