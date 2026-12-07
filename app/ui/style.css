@@ -166,12 +166,12 @@ button { font-family: inherit; cursor: pointer; }
 .brand__rest { display: inline-block; vertical-align: top; max-width: 2.2em; overflow: hidden; transition: max-width 0.28s var(--ease), opacity 0.2s var(--ease); }
 /* 접기 버튼: 로고와 같은 높이(두 줄), 얇게. 올리면 회색 바탕 + |< (접힘이면 >|) */
 .sidetog {
-  flex: 0 0 18px; width: 18px; height: 2.4em; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  flex: 0 0 18px; width: 18px; height: 2.4em; padding: 0; border: 0; border-radius: 6px; background: var(--surface-2);   /* 배경 박스 늘 보이게 */
   display: flex; align-items: center; justify-content: center; color: var(--ink-soft); cursor: pointer;
   font-size: inherit; transition: background 0.12s var(--ease), color 0.12s var(--ease);
-  margin: 0 11px 0 auto;   /* 가운데선 = 톱니바퀴 가운데선(오른쪽 끝에서 20px) */
+  margin: 0 0 0 auto;   /* 오른쪽 끝 = 로그인 버튼 오른쪽 끝 */
 }
-.sidetog:hover { background: var(--surface-2); color: var(--ink); }
+.sidetog:hover { background: var(--fill-strong); color: var(--ink); }
 .sidetog__ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sidetog__ico--close, .sidetog__ico--open, .sidetog:hover .sidetog__ico--panel { display: none; }
 .sidetog:hover .sidetog__ico--close { display: block; }
@@ -183,8 +183,8 @@ button { font-family: inherit; cursor: pointer; }
 .is-side-min .sidebar__nav, .is-side-min .sidebar__metasub { opacity: 0; pointer-events: none; }
 /* 톱니바퀴는 늘 오른쪽 끝에 붙어 있어 사이드바가 줄어드는 대로 쭉 따라 들어감(접힌 폭 60에서 딱 가운데) */
 .sidebar__meta { position: relative; transition: padding 0.28s var(--ease); }
-.is-side-min .sidebar__meta { padding-left: 0; }   /* 폭 40 안에 톱니(28) + 오른쪽 6 */
-.sidebar__metasub { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); }
+.is-side-min .sidebar__meta { padding-right: 6px; }   /* 접힌 폭 40 안 가운데: 톱니(28) + 오른쪽 6 */
+.sidebar__metasub { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
 .gear { margin-left: auto; }
 /* 로그인: 버튼 자체가 톱니바퀴 크기(28×28, 가운데)로 줄어들면서 글자 → 아이콘 */
 .sidebar__foot .sidebar__login { position: relative; height: 30px; overflow: hidden; transition: background 0.15s var(--ease), color 0.15s var(--ease), width 0.28s var(--ease), height 0.28s var(--ease), margin 0.28s var(--ease), padding 0.28s var(--ease), border-radius 0.28s var(--ease); }
@@ -214,7 +214,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .sidebar__foot { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 0; }
 /* 버전(왼쪽) · 톱니바퀴(오른쪽) — 로그인 버튼 안쪽에서 좌우 12px 대칭 */
-.sidebar__meta { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px; }
+.sidebar__meta { display: flex; align-items: center; justify-content: space-between; padding: 0; }   /* v1.0 왼쪽 끝 = 로그인 왼쪽 끝, 톱니 오른쪽 끝 = 로그인 오른쪽 끝 */
 .sidebar__metasub { font-size: 11px; color: var(--ink-faint); }
 /* 로그인 버튼: 메뉴 선택 배경 박스와 같은 크기(폭 = 사이드바 안쪽, 높이·둥글기 = 메뉴), 색은 '인사랑 열기'와 같게 */
 .sidebar__login { justify-content: center; text-align: center; background: var(--accent); color: #fff; font-weight: 700; }
@@ -491,6 +491,8 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal__lun.is-on { background: rgba(139, 109, 255, 0.12); color: var(--accent); }
 /* 음력 일정 칸 꼬리표: 제목 앞에 작은 '음' */
 .cal__ev.is-lunar::before { content: "음"; display: inline-block; margin-right: 3px; font-size: 10.5px; font-weight: 800; opacity: 0.6; vertical-align: 0.5px; }
+/* 같은 줄 이번 달 부분에 제목이 있으면, 바깥 달 부분은 막대만(점·'음' 없음) */
+.cal__ev.is-bare::before { content: none; }
 /* 음력 일정 창: '+ 음력 일정' 바로 아래 오른쪽 맞춤 */
 .lunpop { width: 300px; }
 .lunpop .calpop__list li em { color: var(--ink-soft); }

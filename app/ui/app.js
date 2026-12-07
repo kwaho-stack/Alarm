@@ -653,6 +653,7 @@
           // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 제목 없이 막대만
           const hasIn = !inM && days.slice(r * 7 + s.c0, r * 7 + s.c1 + 1).some((d, i) => d.inMonth && s.lane < limit[s.c0 + i]);
           el.innerHTML = hasIn ? "&nbsp;" : chipHtml(ev);
+          if (hasIn) el.classList.add("is-bare");   // 제목 없는 막대엔 시간 점·'음'도 없이
           el.title = (ev.time ? ev.time + " " : "") + ev.title;
           if (base !== "lunar") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
           else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정은 끌어서 옮기지 않음
