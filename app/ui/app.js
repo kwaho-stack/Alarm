@@ -369,6 +369,7 @@
 
   // 일정 불러오기·저장: 데스크톱은 %LOCALAPPDATA%\OTAlarm\events.json, 미리보기는 브라우저 저장소
   async function loadEvents() {
+    await loadLunar();
     if (calLoaded) return;
     calLoaded = true;
     let r = null;
@@ -386,6 +387,63 @@
       return true;
     }
     try { return !!(await api().events_save(calEvents)); } catch (e) { return false; }
+  }
+
+  // ---------- 음력 일정 ----------
+  // 음력은 브라우저 내장 한국 음력(dangi) 달력으로 계산. [{ id, title, color, lm, ld, yearly, ly }]
+  let lunEvents = [], lunLoaded = false;
+  const LUN_F = (() => { try { return new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { year: "numeric", month: "numeric", day: "numeric" }); } catch (e) { return null; } })();
+  const lunCache = {};
+  // 양력 날짜 키 → 음력 { y, m, leap(윤달), d }
+  function lunarOf(key) {
+    if (key in lunCache) return lunCache[key];
+    let r = null;
+    if (LUN_F) {
+      const p = {};
+      LUN_F.formatToParts(k2d(key)).forEach((x) => { p[x.type] = x.value; });
+      const ms = String(p.month || "");
+      r = { y: +(p.relatedYear || p.year), m: parseInt(ms.replace(/\D/g, ""), 10), leap: /윤|bis/.test(ms), d: +p.day };
+    }
+    return (lunCache[key] = r);
+  }
+  // 그 양력 날이 음력 일정 날인지(윤달은 빼고, 30일이 없는 달은 29일에)
+  function lunHits(ev, key) {
+    const L = lunarOf(key);
+    if (!L || L.leap || L.m !== +ev.lm) return false;
+    if (!ev.yearly && L.y !== +ev.ly) return false;
+    if (L.d === +ev.ld) return true;
+    return +ev.ld === 30 && L.d === 29 && lunarOf(addDays(key, 1)).d === 1;
+  }
+  // 음력 y년 m월 d일 → 양력 날짜 키(없으면 null)
+  function lunSolar(y, m, d) {
+    let k = d2k(new Date(y, m - 1, 1));
+    for (let i = 0; i < 90; i++, k = addDays(k, 1)) if (lunHits({ lm: m, ld: d, ly: y }, k)) return k;
+    return null;
+  }
+  // 오늘부터 처음 오는 그 음력 날(양력 키 + 음력 해)
+  function lunNext(m, d) {
+    const t = d2k(new Date()), L = lunarOf(t);
+    const y0 = L ? L.y : new Date().getFullYear();
+    for (let y = y0 - 1; y <= y0 + 2; y++) { const k = lunSolar(y, m, d); if (k && k >= t) return { key: k, y }; }
+    return null;
+  }
+  async function loadLunar() {
+    if (lunLoaded) return;
+    lunLoaded = true;
+    let r = null;
+    if (preview || !api() || !api().lunar_load) {
+      try { r = JSON.parse(localStorage.getItem("otalarm.lunar") || "[]"); } catch (e) { r = []; }
+    } else {
+      try { r = await api().lunar_load(); } catch (e) { r = []; }
+    }
+    lunEvents = Array.isArray(r) ? r : [];
+  }
+  async function saveLunar() {
+    if (preview || !api() || !api().lunar_save) {
+      try { localStorage.setItem("otalarm.lunar", JSON.stringify(lunEvents)); } catch (e) { /* 무시 */ }
+      return true;
+    }
+    try { return !!(await api().lunar_save(lunEvents)); } catch (e) { return false; }
   }
 
   // 일정을 만든 때(id 앞 8자리 = 만든 시각). 알 수 없으면 0(맨 앞)
@@ -433,6 +491,7 @@
         if (s) out.push({ base: b, ev, start: s, end: addDays(s, spanLen(b, ev) - 1) });
       });
     });
+    lunEvents.forEach((ev) => { if (lunHits(ev, key)) out.push({ base: "lunar", ev, start: key, end: key }); });
     return out.sort((a, b) => (a.ev.time || "").localeCompare(b.ev.time || "") || made(a.ev) - made(b.ev));
   }
   const ICO_BELL = '<svg class="ev-ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>';
@@ -562,16 +621,20 @@
         while (c <= s.c1) {
           if (s.lane >= limit[c]) { c++; continue; }
           let e = c;
-          while (e + 1 <= s.c1 && s.lane < limit[e + 1]) e++;
+          const inM = days[r * 7 + c].inMonth;   // 이번 달 칸 / 전달·다음 달 칸은 따로 그림(바깥 칸은 흐리게)
+          while (e + 1 <= s.c1 && s.lane < limit[e + 1] && days[r * 7 + e + 1].inMonth === inM) e++;
           const kA = days[r * 7 + c].key, kB = days[r * 7 + e].key;
           const contL = kA > s.o.start, contR = kB < s.o.end;
           const ev = s.o.ev, base = s.o.base;
           const el = document.createElement("span");
           el.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "") +
-            (s.o.start !== s.o.end ? " is-bar" : "") + (contL ? " is-cl" : "") + (contR ? " is-cr" : "");
-          el.innerHTML = chipHtml(ev);
+            (s.o.start !== s.o.end ? " is-bar" : "") + (contL ? " is-cl" : "") + (contR ? " is-cr" : "") + (base === "lunar" ? " is-lunar" : "") + (inM ? "" : " is-out");
+          // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 제목 없이 막대만
+          const hasIn = !inM && days.slice(r * 7 + s.c0, r * 7 + s.c1 + 1).some((d, i) => d.inMonth && s.lane < limit[s.c0 + i]);
+          el.innerHTML = hasIn ? "&nbsp;" : chipHtml(ev);
           el.title = (ev.time ? ev.time + " " : "") + ev.title;
-          el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
+          if (base !== "lunar") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
+          else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정은 끌어서 옮기지 않음
           // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
           el.addEventListener("click", (x) => {
             x.stopPropagation();
@@ -579,11 +642,15 @@
             const cell = cellAt(x.clientX, x.clientY);
             const ck = cell ? cell.dataset.key : kA;
             if (cell && cell.classList.contains("is-out")) { cell.click(); return; }
+            if (base === "lunar") { openLun(ev.id); return; }   // 음력 일정 → 음력 일정 창에서 수정
             if (!$("#calpop").hidden && pop.id === ev.id && pop.key === ck) { closePop(); return; }
             calSel = ck;
             openPop(ck, ev.id, base);
           });
-          put(el, r, c, e, s.lane, contL ? 0 : 5, contR ? 0 : 5);
+          // 달 경계에서 나뉜 곳: 이번 달 부분이 칸 사이 틈까지 덮어 한 막대처럼
+          const splitL = inM && c > s.c0 && s.lane < limit[c - 1];
+          const splitR = inM && e < s.c1 && s.lane < limit[e + 1];
+          put(el, r, c, e, s.lane, splitL ? -GX : contL ? 0 : 5, splitR ? -GX : contR ? 0 : 5);
           c = e + 1;
         }
       });
@@ -592,7 +659,7 @@
         const hidden = segs.filter((s) => s.c0 <= c && c <= s.c1 && s.lane >= limit[c]).length;
         if (!hidden) continue;
         const mo = document.createElement("span");
-        mo.className = "cal__more";
+        mo.className = "cal__more" + (days[r * 7 + c].inMonth ? "" : " is-out");
         mo.textContent = "+" + hidden;
         put(mo, r, c, c, limit[c], 5, 5);
       }
@@ -720,7 +787,7 @@
   let pop = Object.assign({}, POP0);
   function setPopColor(c) {
     pop.color = c || "";
-    $$(".calpop__color").forEach((b) => b.classList.toggle("is-on", (b.dataset.color || "") === pop.color));
+    $$("#calpop-colors .calpop__color").forEach((b) => b.classList.toggle("is-on", (b.dataset.color || "") === pop.color));
   }
   function syncWhen() {
     // 시간칸에 뭐라도 적혀 있으면 시간 지정(알림 줄 보임), 비어 있으면 하루 종일
@@ -801,7 +868,7 @@
     const el = $("#calpop"), cal = $(".cal");
     const cell = $("#cal-grid").querySelector('.cal__cell[data-key="' + key + '"]');
     const cr = cal.getBoundingClientRect();
-    const r = (cell || $("#cal-add")).getBoundingClientRect();
+    const r = (cell || $("#cal-today")).getBoundingClientRect();
     el.classList.remove("is-tail-r", "is-tail-l");
     el.style.height = ""; el.style.width = "";
     const w = el.offsetWidth, h = el.offsetHeight, gap = 10;
@@ -834,7 +901,7 @@
       const t = document.createElement("span");
       t.textContent = ev.title;
       li.append(dot, t);
-      const rep = { weekly: "매주 ", monthly: "매월 ", yearly: "매년 " }[ev.repeat] || "";
+      const rep = b === "lunar" ? "음력 " + ev.lm + "." + ev.ld + (ev.yearly ? " 매년" : "") : { weekly: "매주 ", monthly: "매월 ", yearly: "매년 " }[ev.repeat] || "";
       const span = start !== end ? md(start) + "~" + md(end) + " " : "";
       if (ev.time || rep || span) {
         const tm = document.createElement("em");
@@ -846,9 +913,9 @@
       del.className = "calpop__trash";
       del.setAttribute("aria-label", "삭제");
       del.innerHTML = ICO_TRASH;
-      del.addEventListener("click", (x) => { x.stopPropagation(); deleteEv(b, ev.id); });
+      del.addEventListener("click", (x) => { x.stopPropagation(); if (b === "lunar") delLun(ev.id); else deleteEv(b, ev.id); });
       li.appendChild(del);
-      li.addEventListener("click", () => openPop(key, ev.id, b));
+      li.addEventListener("click", () => (b === "lunar" ? openLun(ev.id) : openPop(key, ev.id, b)));
       list.appendChild(li);
     });
   }
@@ -862,7 +929,122 @@
     await renderCal();   // 칸 다시 그림 + 열린 입력창 위치·크기 다시 맞춤
   }
   // opts: { from, to, anchor, open } — 칸을 끌어서 고른 기간으로 새 일정
+  // ---------- 음력 일정 창 ----------
+  let lun = { id: null, color: "", yearly: true };
+  function lunText(ev) { return "음력 " + ev.lm + "." + ev.ld + (ev.yearly ? " · 매년" : ""); }
+  function syncLun() {
+    $$("#lun-colors .calpop__color").forEach((b) => b.classList.toggle("is-on", (b.dataset.color || "") === lun.color));
+    $("#lun-rep").textContent = lun.yearly ? "매년" : "반복 안 함";
+    $("#lun-rep").classList.toggle("is-on", lun.yearly);
+    const m = +$("#lun-m").value, d = +$("#lun-d").value;
+    const cur = lunEvents.find((e) => e.id === lun.id);
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 30)) { $("#lun-hint").textContent = ""; return; }
+    let k = null;
+    if (!lun.yearly && cur && !cur.yearly && +cur.lm === m && +cur.ld === d) k = lunSolar(+cur.ly, m, d);   // 한 번만: 저장한 그해
+    else { const n = lunNext(m, d); k = n && n.key; }
+    const dt = k && k2d(k);
+    $("#lun-hint").textContent = dt ? "양력 " + dt.getFullYear() + "년 " + (dt.getMonth() + 1) + "월 " + dt.getDate() + "일 (" + DAYS[dt.getDay()] + ")" : "";
+  }
+  function renderLunList() {
+    const list = $("#lun-list");
+    list.textContent = "";
+    list.hidden = lunEvents.length === 0;
+    lunEvents.slice().sort((a, b) => a.lm - b.lm || a.ld - b.ld).forEach((ev) => {
+      const li = document.createElement("li");
+      if (ev.id === lun.id) li.className = "is-edit";
+      const dot = document.createElement("i");
+      dot.className = "cal-c" + (ev.color ? " cal-c--" + ev.color : "");
+      const t = document.createElement("span");
+      t.textContent = ev.title;
+      const em = document.createElement("em");
+      em.textContent = lunText(ev);
+      const del = document.createElement("button");
+      del.type = "button"; del.className = "calpop__trash"; del.setAttribute("aria-label", "삭제"); del.innerHTML = ICO_TRASH;
+      del.addEventListener("click", (x) => { x.stopPropagation(); delLun(ev.id); });
+      li.append(dot, t, em, del);
+      li.addEventListener("click", () => openLun(ev.id));
+      list.appendChild(li);
+    });
+  }
+  function placeLun() {
+    const el = $("#lunpop"), cr = $(".cal").getBoundingClientRect(), r = $("#cal-lun").getBoundingClientRect();
+    el.style.top = (r.bottom + 8 - cr.top) + "px";
+    el.style.left = Math.max(0, r.right - el.offsetWidth - cr.left) + "px";
+  }
+  function openLun(id) {
+    closePop();
+    const cur = lunEvents.find((e) => e.id === id);
+    lun = { id: cur ? cur.id : null, color: cur ? cur.color || "" : "", yearly: cur ? !!cur.yearly : true };
+    const L = lunarOf(d2k(new Date()));
+    $("#lun-title").value = cur ? cur.title : "";
+    $("#lun-m").value = String(cur ? cur.lm : (L ? L.m : 1));
+    $("#lun-d").value = String(cur ? cur.ld : (L ? L.d : 1));
+    $("#lun-del").hidden = !cur;
+    $$(".lunnum").forEach((x) => x.classList.remove("is-error"));
+    renderLunList(); syncLun();
+    $("#lunpop").hidden = false;
+    $("#cal-lun").classList.add("is-on");
+    placeLun();
+    $("#lun-title").focus();
+  }
+  function closeLun() { $("#lunpop").hidden = true; $("#cal-lun").classList.remove("is-on"); }
+  async function saveLun() {
+    const title = $("#lun-title").value.trim();
+    if (!title) { $("#lun-title").focus(); return; }
+    const m = +$("#lun-m").value, d = +$("#lun-d").value;
+    for (const [s, v, max] of [["#lun-m", m, 12], ["#lun-d", d, 30]]) {
+      if (!(v >= 1 && v <= max)) { $(s).parentNode.classList.add("is-error"); $(s).focus(); return; }
+    }
+    const cur = lunEvents.find((e) => e.id === lun.id);
+    let ly;
+    if (!lun.yearly) {
+      if (cur && !cur.yearly && +cur.lm === m && +cur.ld === d) ly = cur.ly;
+      else { const n = lunNext(m, d); ly = n ? n.y : (lunarOf(d2k(new Date())) || { y: new Date().getFullYear() }).y; }
+    }
+    const ev = { id: cur ? cur.id : newId(), title, color: lun.color, lm: m, ld: d, yearly: lun.yearly };
+    if (!lun.yearly) ev.ly = ly;
+    lunEvents = cur ? lunEvents.map((e) => (e.id === cur.id ? ev : e)) : lunEvents.concat(ev);
+    await saveLunar();
+    openLun(null);           // 저장하면 목록에 추가되고 새 입력으로
+    await renderCal();
+  }
+  async function delLun(id) {
+    lunEvents = lunEvents.filter((e) => e.id !== id);
+    await saveLunar();
+    if (!$("#lunpop").hidden) { if (lun.id === id) openLun(null); else renderLunList(); }
+    if (!$("#calpop").hidden && pop.key) renderPopList();
+    await renderCal();
+  }
+  function wireLun() {
+    $("#cal-lun").addEventListener("click", (x) => { x.stopPropagation(); if ($("#lunpop").hidden) openLun(null); else closeLun(); });
+    $("#lunpop-x").addEventListener("click", closeLun);
+    $("#lun-cancel").addEventListener("click", closeLun);
+    $("#lun-save").addEventListener("click", saveLun);
+    $("#lun-del").addEventListener("click", () => lun.id && delLun(lun.id));
+    $$("#lun-colors .calpop__color").forEach((b) => b.addEventListener("click", () => { lun.color = b.dataset.color || ""; syncLun(); $("#lun-title").focus(); }));
+    $("#lun-rep").addEventListener("click", () => { lun.yearly = !lun.yearly; syncLun(); });   // 누를 때마다 반복 안 함 ↔ 매년
+    // 월·일 칸: 숫자만, 벗어나면 1~12 / 1~30으로 맞춤
+    [["#lun-m", 12], ["#lun-d", 30]].forEach(([s, max]) => {
+      const el = $(s);
+      el.addEventListener("input", () => { el.value = el.value.replace(/\D/g, "").slice(0, 2); el.parentNode.classList.remove("is-error"); syncLun(); });
+      el.addEventListener("focus", () => el.select());
+      el.addEventListener("blur", () => { if (el.value) { el.value = String(Math.max(1, Math.min(max, +el.value))); syncLun(); } });
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") saveLun(); else if (e.key === "Escape") closeLun(); });
+    });
+    $("#lun-title").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveLun(); }
+      else if (e.key === "Escape") closeLun();
+    });
+    $("#lunpop").addEventListener("mousedown", (e) => e.stopPropagation());
+    document.addEventListener("mousedown", (e) => {
+      if ($("#lunpop").hidden || e.target.closest("#cal-lun") || e.target.closest(".cal__ev.is-lunar") || e.target.closest("#calpop-list")) return;
+      closeLun();
+    });
+    window.addEventListener("resize", () => { if (!$("#lunpop").hidden) placeLun(); });
+  }
+
   function openPop(key, id, base, opts) {
+    closeLun();
     const [yy, mm, dd] = key.split("-").map(Number);
     const dt = new Date(yy, mm - 1, dd);
     pop = Object.assign({}, POP0, { key, id: id || null, base: base || key });
@@ -1019,18 +1201,9 @@
     $("#cal-prev").addEventListener("click", () => go(-1));
     $("#cal-next").addEventListener("click", () => go(1));
     $("#cal-today").addEventListener("click", () => { if (!picking) closePop(); const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = null; renderCal(); });
-    $("#cal-add").addEventListener("click", (x) => {
-      x.stopPropagation();
-      const t = new Date();
-      let key = calSel;
-      if (!key) { key = ymd(t.getFullYear(), t.getMonth(), t.getDate()); }
-      const [yy, mm] = key.split("-").map(Number);
-      if (yy !== calY || mm - 1 !== calM) { calY = yy; calM = mm - 1; }
-      calSel = key;
-      renderCal().then(() => openPop(key));
-    });
+    wireLun();
     // 색을 고르면 바로 제목 칸으로(이어서 입력)
-    $$(".calpop__color").forEach((b) => b.addEventListener("click", () => { setPopColor(b.dataset.color); $("#calpop-title").focus(); }));
+    $$("#calpop-colors .calpop__color").forEach((b) => b.addEventListener("click", () => { setPopColor(b.dataset.color); $("#calpop-title").focus(); }));
     $("#calpop-save").addEventListener("click", savePop);
     $("#calpop-cancel").addEventListener("click", closePop);
     $("#calpop-x").addEventListener("click", closePop);
@@ -1099,7 +1272,7 @@
     // 입력창 바깥(캘린더 칸 제외)을 누르면 닫힘
     document.addEventListener("mousedown", (e) => {
       if ($("#calpop").hidden) return;
-      if (e.target.closest("#calpop") || e.target.closest(".cal__cell") || e.target.closest(".cal__ev") || e.target.closest("#cal-add")) return;
+      if (e.target.closest("#calpop") || e.target.closest(".cal__cell") || e.target.closest(".cal__ev")) return;
       closePop();
     });
   }

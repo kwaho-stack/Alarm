@@ -155,6 +155,37 @@ def clean_events(data):
     return out
 
 
+def clean_lunar(data):
+    """음력 일정 검증: [{id, title(40자), color, lm(1~12), ld(1~30), yearly, ly(한 번만일 때 음력 해)}] 최대 200개."""
+    out = []
+    if not isinstance(data, list):
+        return out
+    for ev in data[:200]:
+        if not isinstance(ev, dict):
+            continue
+        title = str(ev.get("title") or "").strip()[:40]
+        try:
+            lm, ld = int(ev.get("lm")), int(ev.get("ld"))
+        except (TypeError, ValueError):
+            continue
+        if not title or not (1 <= lm <= 12 and 1 <= ld <= 30):
+            continue
+        color = ev.get("color") or ""
+        item = {"id": str(ev.get("id") or "")[:24] or f"lunar-{len(out)}", "title": title,
+                "color": color if color in _EVENT_COLORS else "", "lm": lm, "ld": ld,
+                "yearly": bool(ev.get("yearly"))}
+        if not item["yearly"]:
+            try:
+                ly = int(ev.get("ly"))
+            except (TypeError, ValueError):
+                continue
+            if not 1900 <= ly <= 2200:
+                continue
+            item["ly"] = ly
+        out.append(item)
+    return out
+
+
 def _js_dow(d):
     """요일 번호(0=일요일 … 6=토요일, 화면과 같은 방식)."""
     return (d.weekday() + 1) % 7
@@ -239,6 +270,30 @@ def due_events(events, now, fired):
 
 def _events_path():
     return os.path.join(data_dir(), "events.json")
+
+
+def _lunar_path():
+    return os.path.join(data_dir(), "lunar.json")
+
+
+def load_lunar():
+    try:
+        with open(_lunar_path(), "r", encoding="utf-8") as f:
+            return clean_lunar(json.load(f))
+    except Exception:
+        return []
+
+
+def save_lunar(data):
+    path = _lunar_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean_lunar(data), f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
 
 
 def load_events():

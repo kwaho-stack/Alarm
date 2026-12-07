@@ -417,8 +417,43 @@ button { font-family: inherit; cursor: pointer; }
 body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal__ev { cursor: pointer; transition: filter 0.12s var(--ease); }
 .cal__ev:hover { filter: brightness(0.96); }
+/* 전달·다음 달 칸의 일정은 흐리게 */
+.cal__ev.is-out, .cal__more.is-out { opacity: 0.45; }
 .cal__more { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); line-height: 15px; }
-.cal__add svg { stroke-width: 2.2; }
+/* '+ 음력 일정': 오늘 버튼과 같은 회색 알약, 앞에 + */
+.cal__lun { display: inline-flex; align-items: center; gap: 4px; padding: 0 12px 0 9px; }
+.cal__lun svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.cal__lun.is-on { background: rgba(139, 109, 255, 0.12); color: var(--accent); }
+/* 음력 일정 칸 꼬리표: 제목 앞에 작은 '음' */
+.cal__ev.is-lunar::before { content: "음"; display: inline-block; margin-right: 3px; font-size: 10.5px; font-weight: 800; opacity: 0.6; vertical-align: 0.5px; }
+/* 음력 일정 창: '+ 음력 일정' 바로 아래 오른쪽 맞춤 */
+.lunpop { width: 300px; }
+.lunpop .calpop__list li em { color: var(--ink-soft); }
+/* 음력 날짜: 오른쪽 절반에 시간 입력칸 같은 흰 칸 두 개(월 · 일) */
+.lunseg__in { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
+.lunseg > label:first-child { cursor: default; }
+.lunrep {
+  min-width: 0; height: 26px; border: 0; border-radius: 7px; cursor: pointer;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-soft);
+  transition: box-shadow 0.15s var(--ease), color 0.12s var(--ease), background 0.12s var(--ease);
+}
+.lunrep:hover { box-shadow: 0 0 0 1.5px rgba(139, 109, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.08); }
+.lunrep.is-on { color: var(--accent); background: #f3f0ff; }   /* 매년 */
+.lunnum {
+  display: flex; align-items: center; justify-content: center; min-width: 0; height: 26px; border-radius: 7px; cursor: text;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); transition: box-shadow 0.15s var(--ease);
+  font-size: 13px; font-weight: 600; color: var(--ink);
+}
+.lunnum input {
+  width: 2.2ch; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; text-align: right;
+  font: inherit; color: inherit; font-variant-numeric: tabular-nums; user-select: text;
+}
+.lunnum span { margin-left: 1px; }
+.lunnum:focus-within { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px rgba(139, 109, 255, 0.16); }
+.lunnum.is-error { box-shadow: 0 0 0 1.5px #e0566e, 0 0 0 4px rgba(224, 86, 110, 0.14); }
+.lunpop .calpop__opts { padding-bottom: 4px; }
+.lun-hint { margin-top: -2px; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
 /* 일정 입력창 */
 .calpop {

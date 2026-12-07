@@ -11,6 +11,27 @@ import scheduler  # noqa: E402
 
 
 class EventsTest(unittest.TestCase):
+    def test_clean_lunar(self):
+        out = scheduler.clean_lunar([
+            {"id": "a", "title": " 할머니 생신 ", "color": "amber", "lm": 11, "ld": 3, "yearly": True, "ly": 2026},
+            {"id": "b", "title": "고사", "lm": "10", "ld": 25, "yearly": False, "ly": 2026, "color": "<x>"},
+            {"id": "c", "title": "해 없음", "lm": 1, "ld": 1, "yearly": False},        # 한 번만인데 해가 없으면 버림
+            {"id": "d", "title": "잘못된 날", "lm": 13, "ld": 1, "yearly": True},
+            {"id": "e", "title": "", "lm": 1, "ld": 1, "yearly": True},
+            "not a dict",
+        ])
+        self.assertEqual(out, [
+            {"id": "a", "title": "할머니 생신", "color": "amber", "lm": 11, "ld": 3, "yearly": True},
+            {"id": "b", "title": "고사", "color": "", "lm": 10, "ld": 25, "yearly": False, "ly": 2026},
+        ])
+        self.assertEqual(scheduler.clean_lunar({"x": 1}), [])
+
+    def test_lunar_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(scheduler, "data_dir", return_value=d):
+            self.assertEqual(scheduler.load_lunar(), [])
+            self.assertTrue(scheduler.save_lunar([{"id": "a", "title": "제사", "lm": 3, "ld": 30, "yearly": True}]))
+            self.assertEqual(scheduler.load_lunar(), [{"id": "a", "title": "제사", "color": "", "lm": 3, "ld": 30, "yearly": True}])
+
     def test_clean(self):
         data = {
             "2026-12-11": [{"id": "a", "title": " 팀 회식 ", "color": "green"},

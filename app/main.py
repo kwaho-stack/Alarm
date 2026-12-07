@@ -593,6 +593,17 @@ class JsApi:
             return False
         return scheduler.save_events(events)
 
+    def lunar_load(self):
+        """음력 일정 [{id, title, color, lm, ld, yearly, ly}] (이 컴퓨터에 저장)."""
+        if not self._app.activated:
+            return []
+        return scheduler.load_lunar()
+
+    def lunar_save(self, items):
+        if not self._app.activated:
+            return False
+        return scheduler.save_lunar(items)
+
     def event_snooze(self, event_id, minutes=10):
         if not self._app.activated:
             return False

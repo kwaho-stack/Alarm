@@ -125,7 +125,7 @@
         <div class="cal__head">
           <h2 class="cal__title"><span class="cal__month" id="cal-month">12월</span><span class="cal__year" id="cal-year">2026</span></h2>
           <div class="cal__nav">
-            <button class="cal__arrow cal__add" id="cal-add" type="button" aria-label="일정 추가" title="일정 추가"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+            <button class="cal__today cal__lun" id="cal-lun" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>음력 일정</button>
             <button class="cal__today" id="cal-today" type="button">오늘</button>
             <button class="cal__arrow" id="cal-prev" type="button" aria-label="이전 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
             <button class="cal__arrow" id="cal-next" type="button" aria-label="다음 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
@@ -201,6 +201,53 @@
             <span class="calpop__sp"></span>
             <button class="calpop__btn" id="calpop-cancel" type="button">취소</button>
             <button class="calpop__btn calpop__btn--primary" id="calpop-save" type="button">저장</button>
+          </div>
+        </div>
+        <!-- 음력 일정: '+ 음력 일정' 아래에 뜸. 위는 목록(누르면 수정), 아래는 입력(음력 월·일 + 한 번만/매년) -->
+        <div class="calpop lunpop" id="lunpop" hidden>
+          <div class="calpop__head">
+            <span class="calpop__date">음력 일정</span>
+            <button class="calpop__x" id="lunpop-x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          </div>
+          <div class="calpop__body">
+          <ul class="calpop__list" id="lun-list" hidden></ul>
+          <textarea class="calpop__input calpop__input--title" id="lun-title" rows="2" maxlength="40" placeholder="음력 일정 제목 (예: 할머니 생신)" autocomplete="off"></textarea>
+          <div class="calpop__colors" id="lun-colors">
+            <button type="button" class="calpop__color cal-c is-on" data-color="" aria-label="보라"></button>
+            <button type="button" class="calpop__color cal-c cal-c--green" data-color="green" aria-label="초록"></button>
+            <button type="button" class="calpop__color cal-c cal-c--amber" data-color="amber" aria-label="주황"></button>
+            <button type="button" class="calpop__color cal-c cal-c--blue" data-color="blue" aria-label="파랑"></button>
+            <button type="button" class="calpop__color cal-c cal-c--red" data-color="red" aria-label="연한 빨강"></button>
+            <button type="button" class="calpop__color cal-c cal-c--pink" data-color="pink" aria-label="분홍"></button>
+            <button type="button" class="calpop__color cal-c cal-c--teal" data-color="teal" aria-label="청록"></button>
+            <button type="button" class="calpop__color cal-c cal-c--prism" data-color="prism" aria-label="프리즘(여러 색)"></button>
+          </div>
+          <div class="calpop__opts">
+            <!-- 음력 날짜: 시간 지정 줄과 같은 5:5(글씨 | 월·일 입력칸 두 개) -->
+            <div class="calpop__opt calpop__opt--full">
+              <div class="tseg lunseg is-filled">
+                <label for="lun-m">음력 날짜</label>
+                <div class="lunseg__in">
+                  <label class="lunnum"><input id="lun-m" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="음력 월" /><span>월</span></label>
+                  <label class="lunnum"><input id="lun-d" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="음력 일" /><span>일</span></label>
+                </div>
+              </div>
+            </div>
+            <!-- 반복: 같은 5:5. 오른쪽 흰 칸을 누를 때마다 반복 안 함 ↔ 매년 -->
+            <div class="calpop__opt calpop__opt--full">
+              <div class="tseg lunseg is-filled" id="lun-repseg">
+                <label for="lun-rep">반복</label>
+                <button type="button" class="lunrep" id="lun-rep">매년</button>
+              </div>
+            </div>
+            <div class="lun-hint" id="lun-hint"></div>
+          </div>
+          </div>
+          <div class="calpop__foot">
+            <button class="calpop__del" id="lun-del" type="button" hidden>삭제</button>
+            <span class="calpop__sp"></span>
+            <button class="calpop__btn" id="lun-cancel" type="button">취소</button>
+            <button class="calpop__btn calpop__btn--primary" id="lun-save" type="button">저장</button>
           </div>
         </div>
       </div>
