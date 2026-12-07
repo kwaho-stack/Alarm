@@ -456,14 +456,17 @@
     const first = new Date(y, m, 1).getDay();
     const today = new Date();
     const grid = $("#cal-grid"), layer = $("#cal-layer");
+    // 6번째 줄이 전부 다음 달이면 5줄만(그만큼 칸이 커짐)
+    const ROWS = first + new Date(y, m + 1, 0).getDate() > 35 ? 6 : 5;
+    grid.style.gridTemplateRows = `repeat(${ROWS}, minmax(0, 1fr))`;
     // 칸 높이에 들어가는 만큼 일정 표시(창이 커지면 더 많이)
-    const cellH = (grid.clientHeight - 5 * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / 6;
+    const cellH = (grid.clientHeight - (ROWS - 1) * (parseFloat(getComputedStyle(grid).rowGap) || 0)) / ROWS;
     const avail0 = cellH > 0 ? cellH - LANE_TOP : 44;
     grid.textContent = "";
     layer.textContent = "";
     const days = [];
     calOrder = {};
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < ROWS * 7; i++) {
       const d = new Date(y, m, 1 - first + i);
       const inMonth = d.getMonth() === m;
       const key = ymd(d.getFullYear(), d.getMonth(), d.getDate());
@@ -508,10 +511,10 @@
     const put = (el, r, c0, c1, lane, padL, padR) => {
       el.style.left = `calc(${colX(c0)} + ${padL}px)`;
       el.style.width = `calc((100% - ${6 * GX}px) * ${(c1 - c0 + 1) / 7} + ${(c1 - c0) * GX - padL - padR}px)`;
-      el.style.top = `calc((100% - ${5 * GY}px) * ${r / 6} + ${r * GY + LANE_TOP + lane * LANE}px)`;
+      el.style.top = `calc((100% - ${(ROWS - 1) * GY}px) * ${r / ROWS} + ${r * GY + LANE_TOP + lane * LANE}px)`;
       layer.appendChild(el);
     };
-    for (let r = 0; r < 6; r++) {
+    for (let r = 0; r < ROWS; r++) {
       // 1) 이 주(7칸)의 일정 조각: 같은 회차는 이어진 한 조각(c0~c1)
       const segs = [], byId = {};
       for (let c = 0; c < 7; c++) {
