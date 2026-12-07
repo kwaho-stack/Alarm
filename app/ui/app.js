@@ -446,6 +446,7 @@
   // 칸 위에 일정·기간 막대·휴일 이름·'+N'을 줄(lane) 단위로 얹음(막대가 여러 칸에 이어지도록)
   // 줄 높이 24 = 꼬리표 21 + 간격 3. 첫 줄은 칸 윗선에서 33(여백 4 + 날짜 26 + 간격 3)
   const LANE = 24, LANE_TOP = 33;
+  let calOrder = {};   // 날짜 → 그 칸에 위에서부터 보이는 일정 순서
   async function renderCal() {
     await loadEvents();
     const y = calY, m = calM;
@@ -461,6 +462,7 @@
     grid.textContent = "";
     layer.textContent = "";
     const days = [];
+    calOrder = {};
     for (let i = 0; i < 42; i++) {
       const d = new Date(y, m, 1 - first + i);
       const inMonth = d.getMonth() === m;
@@ -532,6 +534,11 @@
         s.lane = lane;
         for (let c = s.c0; c <= s.c1; c++) used[c].add(lane);
       });
+      // 입력창 일정 목록도 칸에 보이는 순서(줄 순서) 그대로
+      for (let c = 0; c < 7; c++) {
+        calOrder[days[r * 7 + c].key] = segs.filter((s) => s.c0 <= c && c <= s.c1).sort((a, b) => a.lane - b.lane)
+          .map((s) => s.o.base + "|" + s.o.ev.id + "|" + s.o.start);
+      }
       // 3) 칸마다 보이는 줄 수: 다 들어가면 다, 넘치면 들어가는 만큼 + 마지막 줄 '+N'
       const limit = used.map((u) => {
         const need = u.size ? Math.max(...u) + 1 : 0;
@@ -749,13 +756,6 @@
     $("#calpop-days").hidden = pop.rep !== "weekly";
     const ds = pop.days.length ? pop.days : [k2d(pop.from).getDay()];
     $$("#calpop-days button").forEach((b) => b.classList.toggle("is-on", ds.includes(+b.dataset.d)));
-    const note = $("#calpop-note");
-    const f = k2d(pop.from);
-    let nt = "";
-    if (pop.rep === "monthly") nt = "매월 " + f.getDate() + "일" + (span ? "부터 " + spanLen(pop.from, { end: pop.to }) + "일간" : "에") + " 반복";
-    if (pop.rep === "yearly") nt = "매년 " + (f.getMonth() + 1) + "월 " + f.getDate() + "일" + (span ? " ~ " + k2d(pop.to).getDate() + "일에" : "에") + " 반복";
-    note.textContent = nt;
-    note.hidden = !nt;
     if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
   }
   // 24시간제 시간 입력: "930" → 09:30, "1430" → 14:30, "9" → 09:00. 틀리면 ""
@@ -802,7 +802,9 @@
   // 입력창 위쪽 그날 일정 목록(줄 누르면 수정, 오른쪽 휴지통은 바로 삭제)
   function renderPopList() {
     const key = pop.key;
-    const evs = occ(key);
+    const ord = calOrder[key] || [];
+    const at = (o) => { const i = ord.indexOf(o.base + "|" + o.ev.id + "|" + o.start); return i < 0 ? 1e9 : i; };
+    const evs = occ(key).sort((a, b) => at(a) - at(b));
     const list = $("#calpop-list");
     list.textContent = "";
     list.hidden = evs.length === 0;
