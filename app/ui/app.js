@@ -737,9 +737,10 @@
   function syncMulti() {
     const span = pop.to && pop.to > pop.from ? md(pop.from) + " ~ " + md(pop.to) : "";
     const rep = repText();
-    $("#calpop-multi-val").textContent = span && rep ? span + " · " + rep.split(" ")[0] : (span || rep || "반복 안 함");
+    // 오른쪽 상태 칸: 기간만 → '기간', 반복만 → '반복', 둘 다 → '기간 · 반복'
+    $("#calpop-multi-val").textContent = span && rep ? "기간 · 반복" : span ? "기간" : rep ? "반복" : "반복 안 함";
     $("#calpop-multi").classList.toggle("is-open", pop.open);
-    $("#calpop-to-t").textContent = pop.to ? "~ " + longDate(pop.to) + "까지" : "~ 까지";
+    $("#calpop-to-t").textContent = pop.to ? "~ " + (k2d(pop.to).getMonth() + 1) + "월 " + k2d(pop.to).getDate() + "일" : "~ 까지";
     $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
     $("#calpop-to-x").hidden = !pop.to;
     $("#calpop-span").classList.toggle("is-filled", !!pop.to);
@@ -753,7 +754,6 @@
     let nt = "";
     if (pop.rep === "monthly") nt = "매월 " + f.getDate() + "일" + (span ? "부터 " + spanLen(pop.from, { end: pop.to }) + "일간" : "에") + " 반복";
     if (pop.rep === "yearly") nt = "매년 " + (f.getMonth() + 1) + "월 " + f.getDate() + "일" + (span ? " ~ " + k2d(pop.to).getDate() + "일에" : "에") + " 반복";
-    if (pop.rep === "weekly" && span) nt = "고른 요일마다 " + spanLen(pop.from, { end: pop.to }) + "일간";
     note.textContent = nt;
     note.hidden = !nt;
     if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
@@ -1014,6 +1014,7 @@
     $("#calpop-del").addEventListener("click", deletePop);
     // 다중 일정: 누르면 아래로 펼쳐짐(기간 · 반복)
     $("#calpop-multi-tog").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });
+    $("#calpop-multi-val").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });   // 오른쪽 상태 칸을 눌러도 펼침
     // '~까지' → 캘린더에서 끝나는 날 고르기. ×는 끝나는 날 지우기(하루짜리)
     $("#calpop-to-b").addEventListener("click", (e) => { if (!e.target.closest("#calpop-to-x")) startPick(); });
     $("#calpop-to-x").addEventListener("click", (e) => {
@@ -1023,13 +1024,7 @@
       $("#calpop-date").textContent = longDate(pop.key);
       markSel(); syncMulti();
     });
-    // 고르는 동안: 마우스 올린 칸까지 기간 미리 보기, Esc·캘린더 밖 누르면 취소
-    $("#cal-grid").addEventListener("mouseover", (e) => {
-      if (!picking) return;
-      const c = e.target.closest(".cal__cell");
-      markRange(c && c.classList.contains("is-pickable") ? pop.from : null, c && c.dataset.key);
-    });
-    $("#cal-grid").addEventListener("mouseleave", () => { if (picking) markRange(null); });
+    // 고르는 동안 Esc·캘린더 밖 누르면 취소(마우스 올린 칸 보라색은 CSS)
     document.addEventListener("keydown", (e) => { if (picking && e.key === "Escape") endPick(null); });
     document.addEventListener("mousedown", (e) => {
       if (!picking) return;

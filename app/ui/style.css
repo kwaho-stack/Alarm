@@ -671,28 +671,36 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mseg__lab svg { position: absolute; left: calc(100% + 3px); top: 50%; margin-top: -6px; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s var(--ease); }
 .mseg.is-open .mseg__lab svg { transform: rotate(180deg); }
 .mseg__val {
+  cursor: pointer;
   display: block; min-width: 0; padding: 0 6px; border-radius: 7px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   font-size: 13px; font-weight: 600; line-height: 26px; color: var(--ink); text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.mseg__body { display: none; padding: 8px 6px 6px; }
+.mseg__body { display: none; padding: 4px 0 2px; }
 /* 기간: 시간 지정 줄과 같은 5:5(왼쪽 '기간', 오른쪽 흰 버튼 '~ 까지') */
-.mspan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 26px; margin: 0 -6px; }
+.mspan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 26px; }
 .mspan__k { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .mspan.is-filled .mspan__k { color: var(--ink); }
 .mspan__to {
-  display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 26px; padding: 0 6px;
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; height: 26px; padding: 0 22px;   /* 날짜는 가운데, ×는 오른쪽 끝에서 살짝 띄움 */
   border: 0; border-radius: 7px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .mspan__to.is-ph { color: var(--ink-faint); font-weight: 500; }
+.mspan__to .mdate__x { position: absolute; right: 6px; top: 50%; margin: -8px 0 0; text-align: center; }
 .mspan__to:hover { box-shadow: 0 0 0 1.5px rgba(139, 109, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.08); }
 /* 끝나는 날 고르는 중: 고를 수 있는 칸이 하얗게 ↔ 원래 색 반복, 올리면 기간 미리 보기 */
 @keyframes calPick { 50% { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(139, 109, 255, 0.35); } }
 .cal.is-pick .cal__cell.is-pickable { animation: calPick 1.3s ease-in-out infinite; cursor: pointer; }
-.cal.is-pick .cal__cell.is-range { animation: none; }
+/* 마우스 올린 칸만 보라색: 깜빡임은 멈추지 않고 그 위에 덮음(떼도 모든 칸이 같은 주기로 깜빡이게) */
+.cal.is-pick .cal__cell.is-pickable::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: #ece7ff; box-shadow: inset 0 0 0 1.5px rgba(139, 109, 255, 0.7); transition: opacity 0.1s var(--ease);
+}
+.cal.is-pick .cal__cell.is-pickable:hover::after { opacity: 1; }
+.cal.is-pick .cal__num { position: relative; z-index: 1; }
 .cal.is-pick .cal__layer > .cal__ev { pointer-events: none; }
-.mseg.is-open .mseg__body { display: flex; flex-direction: column; gap: 8px; }
+.mseg.is-open .mseg__body { display: flex; flex-direction: column; gap: 4px; }
 .mrow { display: flex; align-items: center; gap: 6px; }
 .mrow__k { flex: 0 0 30px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
 .mdate {
@@ -705,16 +713,16 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mdate__x { margin-left: 2px; width: 16px; height: 16px; border-radius: 50%; line-height: 15px; font-size: 13px; color: var(--ink-soft); }
 .mdate__x:hover { background: var(--surface-2); color: var(--ink); }
 .mtil { font-size: 12px; color: var(--ink-faint); }
-.mrep { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
-.mrep button { height: 26px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+.mrep { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 0; }   /* 두 줄 × 2개: 반복 안 함 / 매주, 매월 / 매년 */
+.mrep button { height: 26px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .mrep button:hover { color: var(--ink); }
 .mrep button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
-.mdays { display: flex; gap: 4px; padding-left: 36px; }
+.mdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; padding: 4px 6px 2px; }
 .mdays[hidden] { display: none; }
 .mdays button {
-  flex: 1; max-width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff;
   font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line);
 }
 .mdays button.is-on { background: var(--accent); color: #fff; box-shadow: none; }
-.mnote { padding-left: 36px; margin-top: -2px; font-size: 11.5px; color: var(--ink-faint); }
+.mnote { padding: 0 6px 2px; font-size: 11.5px; color: var(--ink-faint); text-align: center; }
 .mnote[hidden] { display: none; }

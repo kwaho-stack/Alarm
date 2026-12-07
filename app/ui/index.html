@@ -178,11 +178,9 @@
                     <span class="mspan__k">기간</span>
                     <button type="button" class="mspan__to is-ph" id="calpop-to-b"><span id="calpop-to-t">~ 까지</span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span></button>
                   </div>
-                  <div class="mrow">
-                    <span class="mrow__k">반복</span>
-                    <div class="mrep" id="calpop-rep"><button type="button" data-v="">안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
-                  </div>
-                  <div class="mdays" id="calpop-days" hidden><button type="button" data-d="0">일</button><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button></div>
+                  <!-- 반복: 위 줄들과 같은 5:5, 두 줄 × 2개 -->
+                  <div class="mrep" id="calpop-rep"><button type="button" data-v="">반복 안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
+                  <div class="mdays" id="calpop-days" hidden><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div>
                   <div class="mnote" id="calpop-note" hidden></div>
                 </div>
               </div>
