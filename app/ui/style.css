@@ -676,7 +676,17 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
   font-size: 13px; font-weight: 600; line-height: 26px; color: var(--ink); text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.mseg__body { display: none; padding: 4px 0 2px; }
+/* 접고 펼치기: 높이를 0 ↔ 내용 높이로 부드럽게(안쪽은 살짝 페이드) */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.22s var(--ease), margin-top 0.22s var(--ease); }
+.fold.is-open, .mseg.is-open > .fold { grid-template-rows: 1fr; }
+.fold__in { min-height: 0; overflow: hidden; margin: 0 -3px; padding: 0 3px; opacity: 0; transition: opacity 0.18s var(--ease); }
+.fold.is-open > .fold__in, .mseg.is-open > .fold > .fold__in { opacity: 1; }
+.fold--gap { margin-top: -8px; }   /* 접혔을 때는 위 줄과의 간격(8px)도 없앰 */
+.fold--gap.is-open { margin-top: 0; }
+.mseg__body > .fold { margin-top: -4px; }
+.mseg__body > .fold.is-open { margin-top: 0; }
+.calpop.is-instant .fold, .calpop.is-instant .fold__in, .calpop.is-instant .mseg__lab svg { transition: none; }   /* 새로 열 때는 바로 그 모양으로 */
+.mseg__body { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 2px; }
 /* 기간: 시간 지정 줄과 같은 5:5(왼쪽 '기간', 오른쪽 흰 버튼 '~ 까지') */
 .mspan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 26px; }
 .mspan__k { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
@@ -700,7 +710,6 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal.is-pick .cal__cell.is-pickable:hover::after { opacity: 1; }
 .cal.is-pick .cal__num { position: relative; z-index: 1; }
 .cal.is-pick .cal__layer > .cal__ev { pointer-events: none; }
-.mseg.is-open .mseg__body { display: flex; flex-direction: column; gap: 4px; }
 .mrow { display: flex; align-items: center; gap: 6px; }
 .mrow__k { flex: 0 0 30px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
 .mdate {
@@ -724,7 +733,6 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mrep button:hover { color: var(--ink); background: rgba(139, 109, 255, 0.05); }
 .mrep button.is-on { background: rgba(139, 109, 255, 0.1); color: var(--accent); }
 .mdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; padding: 4px 6px 2px; }
-.mdays[hidden] { display: none; }
 .mdays button {
   width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff;
   font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line);

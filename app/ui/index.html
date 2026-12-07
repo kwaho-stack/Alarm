@@ -172,7 +172,7 @@
                   <button type="button" class="mseg__lab" id="calpop-multi-tog"><span class="mseg__t">다중 일정<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span></button>
                   <span class="mseg__val" id="calpop-multi-val">반복 안 함</span>
                 </div>
-                <div class="mseg__body">
+                <div class="fold"><div class="fold__in"><div class="mseg__body">
                   <!-- 기간: 시간 지정 줄과 같은 5:5. '~까지'를 누르면 입력창이 잠시 사라지고 캘린더에서 끝나는 날을 고름 -->
                   <div class="mspan" id="calpop-span">
                     <span class="mspan__k">기간</span>
@@ -180,17 +180,20 @@
                   </div>
                   <!-- 반복: 위 줄들과 같은 5:5, 두 줄 × 2개 -->
                   <div class="mrep" id="calpop-rep"><button type="button" data-v="">반복 안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
-                  <div class="mdays" id="calpop-days" hidden><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div>
-                </div>
+                  <div class="fold" id="calpop-days-fold"><div class="fold__in"><div class="mdays" id="calpop-days"><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div></div></div>
+                </div></div></div>
               </div>
             </div>
-            <div class="calpop__opt" id="calpop-alarm-row" hidden>
+            <!-- 시간을 넣으면 알림 줄이 부드럽게 펼쳐짐 -->
+            <div class="fold fold--gap" id="calpop-alarm-fold"><div class="fold__in">
+            <div class="calpop__opt" id="calpop-alarm-row">
               <label class="calpop__chk"><input type="checkbox" id="calpop-alarm" /><span class="calpop__box"></span>알림 받기</label>
               <select class="calpop__before" id="calpop-before">
                 <option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option>
                 <option value="30">30분 전</option><option value="60">1시간 전</option>
               </select>
             </div>
+            </div></div>
           </div>
           </div>
           <div class="calpop__foot">

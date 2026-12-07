@@ -723,9 +723,9 @@
     // 시간칸에 뭐라도 적혀 있으면 시간 지정(알림 줄 보임), 비어 있으면 하루 종일
     const timed = $("#calpop-time").value.trim() !== "";
     $("#calpop-tseg").classList.toggle("is-filled", timed);
-    $("#calpop-alarm-row").hidden = !timed;
+    $("#calpop-alarm-fold").classList.toggle("is-open", timed);
     $("#calpop-before").disabled = !$("#calpop-alarm").checked;
-    if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
+    if (!$("#calpop").hidden && pop.key) followPop();
   }
   // 다중 설정: 오른쪽 칸에 현재 상태, 펼치면 기간·반복
   const md = (k) => { const d = k2d(k); return (d.getMonth() + 1) + "/" + d.getDate(); };
@@ -753,10 +753,10 @@
     $("#calpop-span").classList.toggle("is-filled", !!pop.to);
     $("#calpop-multi").classList.toggle("is-filled", !!(pop.to || pop.rep));
     $$("#calpop-rep button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === pop.rep));
-    $("#calpop-days").hidden = pop.rep !== "weekly";
+    $("#calpop-days-fold").classList.toggle("is-open", pop.rep === "weekly");
     const ds = pop.days.length ? pop.days : [k2d(pop.from).getDay()];
     $$("#calpop-days button").forEach((b) => b.classList.toggle("is-on", ds.includes(+b.dataset.d)));
-    if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
+    if (!$("#calpop").hidden && pop.key) followPop();
   }
   // 24시간제 시간 입력: "930" → 09:30, "1430" → 14:30, "9" → 09:00. 틀리면 ""
   function normTime(v) {
@@ -779,6 +779,18 @@
   }
   // 누른 칸 옆에 뜨는 말풍선(폭 300px, 높이는 내용만큼). 오른쪽에 자리가 없으면 왼쪽,
   // 양옆 다 없으면(작은 모니터) 칸 위에 겹쳐서. 위아래는 칸 윗선 근처, 캘린더 밖으로 안 나가게.
+  // 접고 펼치는 동안(0.22초) 입력창 위치를 매 프레임 다시 맞춤(아래쪽 칸에서 커지면 위로 부드럽게 올라감)
+  let followT = 0;
+  function followPop() {
+    const until = performance.now() + 300;
+    cancelAnimationFrame(followT);
+    const step = () => {
+      if ($("#calpop").hidden || !pop.key) return;
+      placePop(pop.anchor || pop.key);
+      if (performance.now() < until) followT = requestAnimationFrame(step);
+    };
+    step();
+  }
   function placePop(key) {
     const el = $("#calpop"), cal = $(".cal");
     const cell = $("#cal-grid").querySelector('.cal__cell[data-key="' + key + '"]');
@@ -862,10 +874,13 @@
     $("#calpop-before").value = String((cur && cur.before) || 0);
     $("#calpop-del").hidden = !cur;
     $("#calpop-save").textContent = cur ? "수정" : "저장";
-    $("#calpop").hidden = false;
+    const pe = $("#calpop");
+    pe.classList.add("is-instant");
+    pe.hidden = false;
     markSel();
     syncMulti();
     syncWhen();
+    requestAnimationFrame(() => requestAnimationFrame(() => pe.classList.remove("is-instant")));
     const ti = $("#calpop-title");
     ti.focus();
     ti.select();
