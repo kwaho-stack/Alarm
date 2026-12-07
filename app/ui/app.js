@@ -492,12 +492,20 @@
       grid.appendChild(cell);
       days.push({ key, inMonth, cell, holName, list: occ(key) });
     }
-    const cr = $(".cal").getBoundingClientRect();
-    const rect = (i) => days[i].cell.getBoundingClientRect();
-    const put = (el, left, top, width) => {
-      el.style.left = (left - cr.left) + "px";
-      el.style.top = (top - cr.top) + "px";
-      el.style.width = width + "px";
+    // 일정 층을 칸 격자와 같은 자리·크기로 맞추고, 위치는 격자 대비 %로(창 크기를 바꾸는 동안 칸과 함께 움직이게)
+    const calEl = $(".cal");
+    layer.style.top = grid.offsetTop + "px";
+    layer.style.left = grid.offsetLeft + "px";
+    layer.style.right = (calEl.clientWidth - grid.offsetLeft - grid.offsetWidth) + "px";
+    layer.style.bottom = (calEl.clientHeight - grid.offsetTop - grid.offsetHeight) + "px";
+    const gs = getComputedStyle(grid);
+    const GX = parseFloat(gs.columnGap) || 0, GY = parseFloat(gs.rowGap) || 0;
+    const colX = (c) => `(100% - ${6 * GX}px) * ${c / 7} + ${c * GX}px`;
+    // r줄 c0~c1칸, lane번째 줄. padL·padR = 칸 안쪽 여백(이어지는 쪽은 0)
+    const put = (el, r, c0, c1, lane, padL, padR) => {
+      el.style.left = `calc(${colX(c0)} + ${padL}px)`;
+      el.style.width = `calc((100% - ${6 * GX}px) * ${(c1 - c0 + 1) / 7} + ${(c1 - c0) * GX - padL - padR}px)`;
+      el.style.top = `calc((100% - ${5 * GY}px) * ${r / 6} + ${r * GY + LANE_TOP + lane * LANE}px)`;
       layer.appendChild(el);
     };
     for (let r = 0; r < 6; r++) {
@@ -532,10 +540,10 @@
       for (let c = 0; c < 7; c++) {
         const dd = days[r * 7 + c];
         if (!dd.holName || limit[c] < 1) continue;
-        const a = rect(r * 7 + c), h = document.createElement("span");
+        const h = document.createElement("span");
         h.className = "cal__hol";
         h.textContent = dd.holName;
-        put(h, a.left + 5, a.top + LANE_TOP, a.width - 10);
+        put(h, r, c, c, 0, 5, 5);
       }
       // 5) 일정·막대: 보이는 칸이 이어진 만큼씩 그림(주가 바뀌거나 가려진 칸에서 끊김 → 그쪽 모서리는 각지게)
       segs.forEach((s) => {
@@ -546,7 +554,6 @@
           while (e + 1 <= s.c1 && s.lane < limit[e + 1]) e++;
           const kA = days[r * 7 + c].key, kB = days[r * 7 + e].key;
           const contL = kA > s.o.start, contR = kB < s.o.end;
-          const a = rect(r * 7 + c), b = rect(r * 7 + e);
           const ev = s.o.ev, base = s.o.base;
           const el = document.createElement("span");
           el.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "") +
@@ -565,8 +572,7 @@
             calSel = ck;
             openPop(ck, ev.id, base);
           });
-          const left = a.left + (contL ? 0 : 5), right = b.right - (contR ? 0 : 5);
-          put(el, left, a.top + LANE_TOP + s.lane * LANE, right - left);
+          put(el, r, c, e, s.lane, contL ? 0 : 5, contR ? 0 : 5);
           c = e + 1;
         }
       });
@@ -574,10 +580,10 @@
       for (let c = 0; c < 7; c++) {
         const hidden = segs.filter((s) => s.c0 <= c && c <= s.c1 && s.lane >= limit[c]).length;
         if (!hidden) continue;
-        const a = rect(r * 7 + c), mo = document.createElement("span");
+        const mo = document.createElement("span");
         mo.className = "cal__more";
         mo.textContent = "+" + hidden;
-        put(mo, a.left + 5, a.top + LANE_TOP + limit[c] * LANE, a.width - 10);
+        put(mo, r, c, c, limit[c], 5, 5);
       }
     }
     // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
@@ -944,6 +950,8 @@
     // 창 크기가 바뀌면 칸 크기에 맞춰 일정 줄 수 다시 계산
     let calResizeT = 0;
     window.addEventListener("resize", () => {
+      // 열린 입력창은 바로 칸을 따라가게
+      if (!$("#calpop").hidden && pop.key) placePop(pop.anchor || pop.key);
       clearTimeout(calResizeT);
       calResizeT = setTimeout(() => { if (!$("#panel-calendar").hidden) renderCal(); }, 150);
     });
