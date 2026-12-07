@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 새 로고 오기 전까지 보라 네모(그라데이션) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#C9BCFB" android:endColor="#9B7CF2" />
+</shape>

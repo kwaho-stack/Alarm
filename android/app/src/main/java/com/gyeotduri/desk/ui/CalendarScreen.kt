@@ -1,0 +1,275 @@
+package com.gyeotduri.desk.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.gyeotduri.desk.core.DayCell
+import com.gyeotduri.desk.core.Piece
+import com.gyeotduri.desk.core.dow
+import com.gyeotduri.desk.core.layoutMonth
+import com.gyeotduri.desk.core.pieces
+import com.gyeotduri.desk.core.visibleLanes
+import com.gyeotduri.desk.data.Store
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+
+// 달 넘기기: 페이지 하나 = 한 달(가운데가 이번 달)
+const val MONTH_PAGES = 2400
+const val MONTH_PAGE0 = 1200
+private val BASE_YM: YearMonth = YearMonth.now()
+fun pageMonth(page: Int): YearMonth = BASE_YM.plusMonths((page - MONTH_PAGE0).toLong())
+fun monthPage(ym: YearMonth): Int = MONTH_PAGE0 + (ym.year - BASE_YM.year) * 12 + (ym.monthValue - BASE_YM.monthValue)
+
+// 칸 위 일정 줄: 데스크톱과 같은 간격(줄 24 = 꼬리표 17 + 틈, 첫 줄은 칸 윗선에서 33)
+private val LANE = 24.dp
+private val LANE_TOP = 33.dp
+private val CHIP_H = 17.dp
+private val GAP = 4.dp
+private val PAD = 4.dp
+
+/** 캘린더 — 데스크톱 캘린더 그대로(제목줄 · 요일 · 네모 칸 · 일정 막대). 좌우로 밀면 달이 넘어감. */
+@Composable
+fun CalendarScreen(pager: PagerState) {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val ym = pageMonth(pager.currentPage)
+    var sel by remember { mutableStateOf<LocalDate?>(null) }
+    var editor by remember { mutableStateOf<EditorReq?>(null) }
+    var lunarSheet by remember { mutableStateOf<String?>(null) }   // "" = 새로, id = 고치기
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    fun goMonth(target: YearMonth) {
+        val p = monthPage(target)
+        scope.launch { if (abs(p - pager.currentPage) > 2) pager.scrollToPage(p) else pager.animateScrollToPage(p) }
+    }
+    fun openDay(d: LocalDate, id: String? = null) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        sel = d
+        editor = EditorReq(d, id)
+    }
+
+    Column(Modifier.fillMaxSize().padding(top = top + 6.dp, start = 12.dp, end = 12.dp, bottom = tabBarSpace() + 8.dp)) {
+        // 12월 2026 · [+ 음력 일정] [오늘] ‹ ›
+        Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 0.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Text("${ym.monthValue}월", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.03).em))
+                Text("${ym.year}", style = ts(15.sp, W6, G.InkSoft, family = WantedSans, tnum = true), modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+            }
+            Row(
+                Modifier.press { lunarSheet = "" }.clip(RoundedCornerShape(9.dp)).background(G.Surface2).height(30.dp).padding(start = 9.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ico.Plus, null, tint = G.Ink, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("음력 일정", style = ts(13.sp, W6))
+            }
+            Spacer(Modifier.width(8.dp))
+            Pill("오늘") { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); goMonth(YearMonth.now()) }
+            Spacer(Modifier.width(4.dp))
+            Arrow(Ico.Prev, "이전 달") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+            Arrow(Ico.Next, "다음 달") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+        }
+        // 요일
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            for (i in 0 until 7) {
+                Text(
+                    listOf("일", "월", "화", "수", "목", "금", "토")[i],
+                    style = ts(13.sp, W6, when (i) { 0 -> G.Sun; 6 -> G.Sat; else -> G.InkSoft }),
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                )
+                if (i < 6) Spacer(Modifier.width(GAP))
+            }
+        }
+        HorizontalPager(
+            state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), pageSpacing = 24.dp,
+            beyondViewportPageCount = 1, key = { it },
+        ) { page ->
+            MonthGrid(
+                ym = pageMonth(page), sel = sel,
+                onDay = { d, inMonth ->
+                    if (!inMonth) goMonth(YearMonth.from(d))
+                    else if (sel == d && editor != null) { editor = null; sel = null }
+                    else openDay(d)
+                },
+                onPiece = { p, d ->
+                    when {
+                        !p.inMonth -> goMonth(YearMonth.from(d))
+                        p.occ.isLunar -> { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); lunarSheet = p.occ.id }
+                        else -> openDay(d, p.occ.id)
+                    }
+                },
+            )
+        }
+    }
+
+    editor?.let { req ->
+        EventSheet(req, onClose = { editor = null; sel = null }, onOpenLunar = { editor = null; sel = null; lunarSheet = it })
+    }
+    lunarSheet?.let { id -> LunarSheet(id, onClose = { lunarSheet = null }) }
+}
+
+@Composable
+private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(34.dp, 30.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = G.Ink, modifier = Modifier.size(19.dp))
+    }
+}
+
+/** 한 달 격자 + 일정 층 — 데스크톱 renderCal 과 같은 배치. */
+@Composable
+private fun MonthGrid(ym: YearMonth, sel: LocalDate?, onDay: (LocalDate, Boolean) -> Unit, onPiece: (Piece, LocalDate) -> Unit) {
+    val lay = remember(ym, Store.events, Store.lunar) { layoutMonth(ym, Store.cal, Store.holidays) }
+    val today = LocalDate.now()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cw = (maxWidth - GAP * 6) / 7
+        val ch = (maxHeight - GAP * (lay.rows - 1)) / lay.rows
+        val avail = (ch - LANE_TOP).value
+        val res = remember(lay, avail) {
+            pieces(lay, lay.need.map { n -> IntArray(7) { c -> visibleLanes(n[c], avail, LANE.value) } })
+        }
+        val limits = remember(lay, avail) { lay.need.map { n -> IntArray(7) { c -> visibleLanes(n[c], avail, LANE.value) } } }
+        // 1) 날짜 칸
+        lay.days.forEachIndexed { i, d ->
+            DayBox(d, d.date == today, d.inMonth && d.date == sel, Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
+                onDay(d.date, d.inMonth)
+            }
+        }
+        // 2) 휴일 이름(그 칸 첫 줄, 빨간 글씨)
+        lay.days.forEachIndexed { i, d ->
+            val r = i / 7
+            val c = i % 7
+            if (d.holName != null && limits[r][c] >= 1) {
+                Text(
+                    d.holName, style = ts(11.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
+                    modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp),
+                )
+            }
+        }
+        // 3) 일정·기간 막대
+        res.first.forEach { p -> Chip(p, cw, ch) { onPiece(p, lay.days[p.row * 7 + p.c0].date) } }
+        // 4) '+N'
+        res.second.forEach { m ->
+            Text(
+                "+${m.count}", style = ts(11.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
+                modifier = Modifier.offset(x = (cw + GAP) * m.col, y = (ch + GAP) * m.row + LANE_TOP + LANE * m.lane).width(cw)
+                    .alpha(if (m.inMonth) 1f else 0.45f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DayBox(d: DayCell, isToday: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    val bg = when { pressed -> Color(0xFFF0EDFF); d.inMonth -> G.Cell; else -> G.CellOut }
+    Box(
+        modifier
+            .clip(shape)
+            .background(bg)
+            .then(if (selected) Modifier.border(2.dp, G.Accent, shape) else Modifier)
+            .clickable(src, indication = null, onClick = onClick),
+    ) {
+        val dow = d.date.dow
+        val numColor = when {
+            isToday -> Color.White
+            dow == 0 || d.holName != null -> G.Sun
+            dow == 6 -> G.Sat
+            else -> G.Ink
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 3.dp)
+                .size(24.dp)
+                .then(if (isToday) Modifier.shadow(5.dp, CircleShape, spotColor = G.Accent, ambientColor = G.Accent).background(G.Accent, CircleShape) else Modifier)
+                .alpha(if (d.inMonth || isToday) 1f else 0.35f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("${d.date.dayOfMonth}", style = ts(14.sp, if (isToday) W7 else W6, numColor, tnum = true))
+        }
+    }
+}
+
+/** 일정 꼬리표·기간 막대 한 토막(연한 바탕 + 진한 글씨, 이어지는 쪽은 각지게). */
+@Composable
+private fun Chip(p: Piece, cw: Dp, ch: Dp, onClick: () -> Unit) {
+    val c = evColor(p.occ.color)
+    val padL = when { p.joinL && p.inMonth -> -GAP; p.joinL || p.contL -> 0.dp; else -> PAD }
+    val padR = when { p.joinR && p.inMonth -> -GAP; p.joinR || p.contR -> 0.dp; else -> PAD }
+    val x = (cw + GAP) * p.c0 + padL
+    val w = cw * (p.c1 - p.c0 + 1) + GAP * (p.c1 - p.c0) - padL - padR
+    val y = (ch + GAP) * p.row + LANE_TOP + LANE * p.lane
+    val r = 5.dp
+    val shape = RoundedCornerShape(
+        topStart = if (p.contL) 0.dp else r, bottomStart = if (p.contL) 0.dp else r,
+        topEnd = if (p.contR) 0.dp else r, bottomEnd = if (p.contR) 0.dp else r,
+    )
+    Row(
+        Modifier
+            .offset(x = x, y = y)
+            .size(w, CHIP_H)
+            .alpha(if (p.inMonth) 1f else 0.45f)
+            .clip(shape)
+            .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 막대만(제목·점 없이)
+        if (!p.bare) {
+            if (p.occ.isLunar) Text("음", style = ts(9.sp, W8, c.cf.copy(alpha = 0.6f)), modifier = Modifier.padding(end = 2.dp))
+            else if (p.occ.time.isNotEmpty()) {
+                Box(Modifier.size(5.dp).background(c.cf, CircleShape))
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(p.occ.title, style = ts(11.sp, W6, c.cf), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+        }
+    }
+}

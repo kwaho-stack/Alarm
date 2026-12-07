@@ -1,0 +1,161 @@
+package com.gyeotduri.desk.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.gyeotduri.desk.core.CalData
+import com.gyeotduri.desk.core.DEFAULT_MINUTE
+import com.gyeotduri.desk.core.DayInfo
+import com.gyeotduri.desk.core.Ev
+import com.gyeotduri.desk.core.Holidays
+import com.gyeotduri.desk.core.LunarEv
+import com.gyeotduri.desk.core.LunarTable
+import com.gyeotduri.desk.core.cleanEvent
+import com.gyeotduri.desk.core.cleanLunar
+import com.gyeotduri.desk.core.dayInfo
+import com.gyeotduri.desk.core.eventsFromJson
+import com.gyeotduri.desk.core.eventsToJson
+import com.gyeotduri.desk.core.lunarFromJson
+import com.gyeotduri.desk.core.lunarToJson
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * 앱 데이터(휴대폰 안 파일) — 데스크톱과 같은 모양의 events.json · lunar.json · config.json.
+ * 화면은 이 값들을 읽어 바뀌면 자동으로 다시 그림(Compose state).
+ */
+object Store {
+    private var dir: File? = null
+
+    var events by mutableStateOf<Map<LocalDate, List<Ev>>>(emptyMap())
+        private set
+    var lunar by mutableStateOf<List<LunarEv>>(emptyList())
+        private set
+    var minute by mutableIntStateOf(DEFAULT_MINUTE)
+        private set
+    var enabled by mutableStateOf(true)
+        private set
+    /** 오늘만 직접 바꾼 평일(false)/휴일(true). */
+    var override by mutableStateOf<Map<LocalDate, Boolean>>(emptyMap())
+        private set
+
+    var holidays: Holidays = Holidays(emptyMap())
+        private set
+    var table: LunarTable? = null
+        private set
+
+    val cal: CalData get() = CalData(events, lunar, table)
+
+    fun info(day: LocalDate): DayInfo = dayInfo(day, holidays, override)
+
+    @Synchronized
+    fun init(ctx: Context) {
+        if (dir != null) return
+        val app = ctx.applicationContext
+        load(app.filesDir) { name -> asset(app, name) }
+    }
+
+    /** 저장 폴더(d)와 앱에 넣은 표(asset)에서 불러오기. */
+    @Synchronized
+    fun load(d: File, asset: (String) -> String?) {
+        holidays = Holidays.parse(asset("kr_holidays.json"))
+        table = asset("lunar_months.json")?.let { runCatching { LunarTable.parse(it) }.getOrNull() }
+        events = eventsFromJson(read(d, "events.json"))
+        lunar = lunarFromJson(read(d, "lunar.json"))
+        val cfg = runCatching { JSONObject(read(d, "config.json") ?: "{}") }.getOrDefault(JSONObject())
+        minute = cfg.optInt("minute", DEFAULT_MINUTE).coerceIn(0, 59)
+        enabled = cfg.optBoolean("enabled", true)
+        val today = LocalDate.now()
+        val ov = cfg.optJSONObject("day_override")
+        override = if (ov != null && ov.has(today.toString())) mapOf(today to ov.optBoolean(today.toString())) else emptyMap()
+        dir = d
+    }
+
+    // ---------- 일정 ----------
+
+    /** 일정 저장(새로 넣기·고치기). 같은 id 는 원래 자리에서 빼고 base 날에 넣음. */
+    fun upsertEvent(base: LocalDate, ev: Ev): Boolean {
+        val clean = cleanEvent(base, ev) ?: return false
+        val m = events.mapValues { (_, l) -> l.filter { it.id != clean.id } }.toMutableMap()
+        val list = (m[base] ?: emptyList()).toMutableList()
+        val old = events[base]?.indexOfFirst { it.id == clean.id } ?: -1
+        if (old in 0..list.size) list.add(old, clean) else list.add(clean)   // 고치면 원래 순서 그대로
+        m[base] = list
+        putEvents(m)
+        return true
+    }
+
+    fun deleteEvent(id: String) = putEvents(events.mapValues { (_, l) -> l.filter { it.id != id } })
+
+    private fun putEvents(m: Map<LocalDate, List<Ev>>) {
+        events = m.filterValues { it.isNotEmpty() }.toSortedMap()
+        write("events.json", eventsToJson(events))
+    }
+
+    fun findEvent(id: String): Pair<LocalDate, Ev>? {
+        for ((b, l) in events) l.firstOrNull { it.id == id }?.let { return b to it }
+        return null
+    }
+
+    // ---------- 음력 일정 ----------
+
+    fun upsertLunar(ev: LunarEv): Boolean {
+        val clean = cleanLunar(ev) ?: return false
+        val i = lunar.indexOfFirst { it.id == clean.id }
+        lunar = if (i >= 0) lunar.toMutableList().also { it[i] = clean } else lunar + clean
+        write("lunar.json", lunarToJson(lunar))
+        return true
+    }
+
+    fun deleteLunar(id: String) {
+        lunar = lunar.filter { it.id != id }
+        write("lunar.json", lunarToJson(lunar))
+    }
+
+    // ---------- 매 시 기록 알림 · 평일/휴일 ----------
+
+    fun changeMinute(v: Int) { minute = ((v % 60) + 60) % 60; saveConfig() }
+    fun changeEnabled(v: Boolean) { enabled = v; saveConfig() }
+
+    /** 오늘 평일 ↔ 휴일 바꾸기(원래 판단과 같아지면 지움). */
+    fun swapToday() {
+        val today = LocalDate.now()
+        val now = info(today).holiday
+        val raw = dayInfo(today, holidays).holiday
+        override = if (!now == raw) emptyMap() else mapOf(today to !now)
+        saveConfig()
+    }
+
+    private fun saveConfig() {
+        val today = LocalDate.now()
+        val o = JSONObject().put("minute", minute).put("enabled", enabled)
+        val ov = JSONObject()
+        override.filterKeys { it == today }.forEach { (k, v) -> ov.put(k.toString(), v) }
+        o.put("day_override", ov)
+        write("config.json", o.toString())
+    }
+
+    // ---------- 파일 ----------
+
+    private fun asset(ctx: Context, name: String): String? =
+        runCatching { ctx.assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrNull()
+
+    private fun read(d: File, name: String): String? =
+        runCatching { File(d, name).takeIf { it.exists() }?.readText(Charsets.UTF_8) }.getOrNull()
+
+    /** 다 쓴 뒤 바꿔치기(쓰다 꺼져도 파일이 깨지지 않게). */
+    private fun write(name: String, text: String) {
+        val d = dir ?: return
+        runCatching {
+            val tmp = File(d, "$name.tmp")
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(File(d, name))) {
+                File(d, name).writeText(text, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
+    }
+}
