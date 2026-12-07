@@ -732,6 +732,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mrep button:nth-child(-n+2) { border-bottom: 1px solid rgba(112, 115, 124, 0.16); }
 .mrep button:hover { color: var(--ink); background: rgba(139, 109, 255, 0.05); }
 .mrep button.is-on { background: rgba(139, 109, 255, 0.1); color: var(--accent); }
+.mrep button:disabled { color: rgba(112, 115, 124, 0.32); background: transparent; cursor: not-allowed; }   /* 기간 일정: 반복 못 고름 */
 .mdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; padding: 4px 6px 2px; }
 .mdays button {
   width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff;

@@ -742,17 +742,20 @@
     return "";
   }
   function syncMulti() {
-    const span = pop.to && pop.to > pop.from ? md(pop.from) + " ~ " + md(pop.to) : "";
-    const rep = repText();
-    // 오른쪽 상태 칸: 기간만 → '기간', 반복만 → '반복', 둘 다 → '기간 · 반복'
-    $("#calpop-multi-val").textContent = span && rep ? "기간 · 반복" : span ? "기간" : rep ? "반복" : "반복 안 함";
+    // 기간을 정하면 반복은 자동으로 '반복 안 함'(매주·매월·매년은 못 누름)
+    if (pop.to) { pop.rep = ""; pop.days = []; }
+    // 오른쪽 상태 칸: 기간 / 매주 / 매월 / 매년 / 반복 안 함
+    $("#calpop-multi-val").textContent = pop.to ? "기간" : ({ weekly: "매주", monthly: "매월", yearly: "매년" }[pop.rep] || "반복 안 함");
     $("#calpop-multi").classList.toggle("is-open", pop.open);
     $("#calpop-to-t").textContent = pop.to ? "~ " + (k2d(pop.to).getMonth() + 1) + "월 " + k2d(pop.to).getDate() + "일" : "~ 까지";
     $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
     $("#calpop-to-x").hidden = !pop.to;
     $("#calpop-span").classList.toggle("is-filled", !!pop.to);
     $("#calpop-multi").classList.toggle("is-filled", !!(pop.to || pop.rep));
-    $$("#calpop-rep button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === pop.rep));
+    $$("#calpop-rep button").forEach((b) => {
+      b.classList.toggle("is-on", b.dataset.v === pop.rep);
+      b.disabled = !!pop.to && b.dataset.v !== "";
+    });
     $("#calpop-days-fold").classList.toggle("is-open", pop.rep === "weekly");
     const ds = pop.days.length ? pop.days : [k2d(pop.from).getDay()];
     $$("#calpop-days button").forEach((b) => b.classList.toggle("is-on", ds.includes(+b.dataset.d)));
