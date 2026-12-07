@@ -57,7 +57,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 }
 .gbtn svg { width: 20px; height: 20px; stroke: none; }
 .gbtn:active { background: var(--surface-2); }
-.login__note { margin: 0; font-size: 13px; color: var(--ink-faint); }
+.login__note { margin: 0; font-size: 13px; color: var(--ink-faint); text-align: center; }
+.login__note.is-err { color: var(--sun); }
+.gbtn:disabled { opacity: 0.6; }
 
 /* ===== 캘린더 ===== */
 .cal { max-width: 560px; margin: 0 auto; padding: calc(4px + var(--sat-top)) 12px calc(96px + var(--sat-bot)); }
@@ -130,6 +132,20 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 /* 동기화 상태: 내 계정 동그라미 오른쪽 아래 작은 점(초록 = 동기화됨, 주황 = 올리는 중, 회색 = 오프라인) */
 .avatar { position: relative; overflow: visible; }
 .avatar__sync { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #1f9d63; box-shadow: 0 0 0 2px #fff; }
+.avatar__sync.is-pending { background: #d9822b; }
+.avatar__sync.is-off { background: #b4b6bc; }
+.avatar__sync.is-err { background: var(--sun); }
+.avatar img { border-radius: 50%; }
+/* 내 계정 메뉴 */
+.acct {
+  position: fixed; z-index: 12; top: calc(52px + var(--sat-top)); right: max(12px, calc(50vw - 268px)); width: 240px; padding: 14px;
+  border-radius: 16px; background: #fff; box-shadow: 0 2px 6px rgba(28, 27, 51, 0.06), 0 12px 32px rgba(28, 27, 51, 0.14);
+}
+.acct__who { display: flex; flex-direction: column; gap: 2px; }
+.acct__who b { font-size: 15px; }
+.acct__who span { font-size: 13px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; }
+.acct__sync { margin: 10px 0 12px; font-size: 13px; color: var(--ink-soft); }
+.acct__out { width: 100%; height: 40px; border: 0; border-radius: 10px; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 
 /* ===== 입력 시트 ===== */
 .scrim { position: fixed; inset: 0; background: rgba(23, 23, 23, 0.32); z-index: 10; }

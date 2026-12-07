@@ -1,0 +1,59 @@
+name: Deploy Web (GitHub Pages)
+
+# 웹(핸드폰) 캘린더를 만들어 gh-pages 브랜치에 올린다 → https://kwaho-stack.github.io/Alarm/
+# 저장소 Settings > Pages 에서 'Deploy from a branch' → gh-pages / (root) 를 한 번만 골라 두면
+# 이후로는 푸시할 때마다 자동으로 새 화면이 올라간다.
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "web/**"
+      - "tools/build_web.py"
+      - "app/ui/fonts/**"
+      - "app/ui/logo-mark.svg"
+      - "app/kr_holidays.json"
+      - ".github/workflows/web-pages.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # gh-pages 브랜치에 배포 파일 올리기
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 의존성 설치(Firebase SDK·esbuild)
+        working-directory: web
+        run: npm ci
+
+      - name: 배포 폴더 만들기(web/dist)
+        run: python3 tools/build_web.py
+
+      - name: gh-pages 브랜치로 올리기
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd web/dist
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "웹 배포 ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          echo "배포 완료: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"

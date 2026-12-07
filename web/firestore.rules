@@ -1,0 +1,10 @@
+// Firestore 보안 규칙 — Firebase 콘솔 > Firestore > 규칙 에 붙여 넣고 '게시'
+// 로그인한 본인만 자기 일정(users/내 uid/...)을 읽고 쓰기
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

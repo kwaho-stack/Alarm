@@ -1,0 +1,14 @@
+{
+  "name": "gyeot-web",
+  "private": true,
+  "description": "곁두리 캘린더(웹) — Firebase SDK 묶기용",
+  "scripts": {
+    "build:fb": "esbuild src/fb.js --bundle --minify --format=iife --target=es2019 --outfile=dist/fb.js"
+  },
+  "dependencies": {
+    "firebase": "13.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

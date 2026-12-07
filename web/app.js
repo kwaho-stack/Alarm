@@ -9,8 +9,41 @@
   const params = new URLSearchParams(location.search);
 
   // ---------- 저장소 ----------
+  // 로그인하면 Firestore(users/{uid}/events·lunar), 시안(?demo·?login)은 이 기기(localStorage)
+  const CLOUD = !!window.GFire && !params.has("demo") && !params.has("login");
+  let UID = null;
+  const synced = {};   // 마지막으로 서버와 맞춘 내용: "events|id" → JSON
+  const evKeys = ["title", "color", "time", "repeat", "days", "end", "alarm", "before"];
+  const lunKeys = ["title", "color", "lm", "ld", "yearly", "ly"];
+  const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined && o[k] !== "" && o[k] !== null) r[k] = o[k]; }); return r; };
+  // 지금 화면의 일정을 "col|id" → { col, id, data } 로 펼침
+  function flat() {
+    const out = {};
+    Object.keys(Store.events).forEach((b) => (Store.events[b] || []).forEach((ev) => {
+      out["events|" + ev.id] = { col: "events", id: ev.id, data: Object.assign({ base: b }, pick(ev, evKeys)) };
+    }));
+    Store.lunar.forEach((ev) => { out["lunar|" + ev.id] = { col: "lunar", id: ev.id, data: pick(ev, lunKeys) }; });
+    return out;
+  }
   const Store = {
     events: {}, lunar: [],
+    // 서버에서 받은 것으로 화면 일정 갈아끼우기
+    applyRemote(evDocs, lunDocs) {
+      const events = {}, lunar = [];
+      Object.keys(synced).forEach((k) => delete synced[k]);
+      evDocs.forEach((d) => {
+        if (d.deleted || !d.base || !d.id) return;
+        const ev = Object.assign({ id: d.id }, pick(d, evKeys));
+        (events[d.base] = events[d.base] || []).push(ev);
+        synced["events|" + d.id] = JSON.stringify(Object.assign({ base: d.base }, pick(d, evKeys)));
+      });
+      lunDocs.forEach((d) => {
+        if (d.deleted || !d.id) return;
+        lunar.push(Object.assign({ id: d.id }, pick(d, lunKeys)));
+        synced["lunar|" + d.id] = JSON.stringify(pick(d, lunKeys));
+      });
+      this.events = events; this.lunar = lunar;
+    },
     async load() {
       try { this.events = JSON.parse(localStorage.getItem("gyeot.events") || "null"); } catch (e) { this.events = null; }
       try { this.lunar = JSON.parse(localStorage.getItem("gyeot.lunar") || "null"); } catch (e) { this.lunar = null; }
@@ -19,6 +52,14 @@
     },
     async save() {
       Object.keys(this.events).forEach((k) => { if (!this.events[k] || !this.events[k].length) delete this.events[k]; });
+      if (CLOUD && UID) {
+        // 바뀐 것만 올림(새로 만듦·고침 → 덮어쓰기, 없어짐 → deleted 표시)
+        const now = flat(), ops = [];
+        Object.keys(now).forEach((k) => { const j = JSON.stringify(now[k].data); if (synced[k] !== j) { ops.push(now[k]); synced[k] = j; } });
+        Object.keys(synced).forEach((k) => { if (!now[k]) { const [col, id] = k.split("|"); ops.push({ col, id, data: null }); delete synced[k]; } });
+        if (ops.length) window.GFire.write(UID, ops).catch((e) => setSync({ error: e }));
+        return;
+      }
       try { localStorage.setItem("gyeot.events", JSON.stringify(this.events)); localStorage.setItem("gyeot.lunar", JSON.stringify(this.lunar)); } catch (e) { /* 무시 */ }
     },
   };
@@ -277,11 +318,67 @@
   }
   function demoLunar() { return [{ id: "lun1demo0000", title: "할머니 생신", color: "red", lm: 11, ld: 3, yearly: true }]; }
 
+  // ---------- 동기화 상태 ----------
+  let syncInfo = { pending: false, cache: false, error: null };
+  function setSync(st) {
+    syncInfo = Object.assign({}, syncInfo, st);
+    const off = !navigator.onLine, dot = $("#sync");
+    let cls = "", txt = "동기화됨";
+    if (syncInfo.error) { cls = "is-err"; txt = "동기화 오류: " + (syncInfo.error.code || syncInfo.error.message || syncInfo.error); }
+    else if (off) { cls = "is-off"; txt = "오프라인 — 연결되면 자동으로 올라가요"; }
+    else if (syncInfo.pending) { cls = "is-pending"; txt = "올리는 중…"; }
+    dot.className = "avatar__sync " + cls;
+    dot.title = txt;
+    $("#acct-sync").textContent = txt;
+  }
+
+  // ---------- 로그인 ----------
+  const loginMsg = (t, err) => { const n = $("#login-note"); n.textContent = t; n.classList.toggle("is-err", !!err); };
+  const LOGIN_ERR = {
+    "auth/popup-closed-by-user": "로그인 창이 닫혔어요. 다시 눌러 주세요",
+    "auth/cancelled-popup-request": "로그인 창이 닫혔어요. 다시 눌러 주세요",
+    "auth/unauthorized-domain": "이 주소는 아직 로그인이 허용되지 않았어요(Firebase 승인된 도메인)",
+    "auth/network-request-failed": "인터넷 연결을 확인해 주세요",
+  };
+  let unwatch = null;
+  function startCloud() {
+    $("#login-google").addEventListener("click", async () => {
+      $("#login-google").disabled = true; loginMsg("로그인 중…");
+      try { await window.GFire.login(); } catch (e) { loginMsg(LOGIN_ERR[e.code] || "로그인하지 못했어요 (" + (e.code || e.message) + ")", true); }
+      $("#login-google").disabled = false;
+    });
+    $("#me").addEventListener("click", (e) => { e.stopPropagation(); $("#acct").hidden = !$("#acct").hidden; });
+    document.addEventListener("click", (e) => { if (!$("#acct").hidden && !$("#acct").contains(e.target)) $("#acct").hidden = true; });
+    $("#acct-out").addEventListener("click", async () => { $("#acct").hidden = true; await window.GFire.logout(); });
+    window.addEventListener("online", () => setSync({}));
+    window.addEventListener("offline", () => setSync({}));
+    window.GFire.redirectResult().then((e) => { if (e) loginMsg(LOGIN_ERR[e.code] || "로그인하지 못했어요 (" + (e.code || e.message) + ")", true); });
+    window.GFire.onUser((u) => {
+      if (unwatch) { unwatch(); unwatch = null; }
+      UID = u ? u.uid : null;
+      if (!u) {
+        Store.events = {}; Store.lunar = [];
+        closeSheet(); $("#cal").hidden = true; $("#login").hidden = false; loginMsg("로그인하면 PC 곁두리 데스크와 일정이 이어져요");
+        return;
+      }
+      $("#login").hidden = true; $("#cal").hidden = false;
+      $("#acct-name").textContent = u.displayName || "내 계정";
+      $("#acct-mail").textContent = u.email || "";
+      $("#me").innerHTML = (u.photoURL ? '<img src="' + esc(u.photoURL) + '" alt="" referrerpolicy="no-referrer" />' : "<span>" + esc((u.displayName || "곁").slice(0, 1)) + "</span>") +
+        '<i class="avatar__sync" id="sync"></i>';
+      setSync({ error: null });
+      render();
+      unwatch = window.GFire.watch(u.uid, (ev, lun) => { Store.applyRemote(ev, lun); render(); }, setSync);
+    });
+  }
+
   // ---------- 시작 ----------
   async function start() {
     wire();
-    await Promise.all([Store.load(), loadHol()]);
-    // 로그인은 다음 단계(Firebase). 시안: ?login 이면 로그인 화면
+    await loadHol();
+    if (CLOUD) { startCloud(); return; }
+    await Store.load();
+    // 시안: ?login 이면 로그인 화면, ?demo 면 예시 일정
     if (params.has("login")) { $("#login").hidden = false; return; }
     $("#cal").hidden = false;
     render();
