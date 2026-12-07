@@ -55,20 +55,25 @@ body {
 button { font-family: inherit; cursor: pointer; }
 
 /* ===== 레이아웃 ===== */
+/* 사이드바 폭: 펼침 176px / 접음 72px. 접고 펼 때 폭이 부드럽게 바뀌고, 오른쪽 내용은 창을 그만큼 늘린 것과 똑같이 */
+@property --sbw { syntax: "<length>"; inherits: true; initial-value: 176px; }
+:root { --sbw: 176px; transition: --sbw 0.28s var(--ease); }
+:root.is-side-min { --sbw: 72px; }
+:root.no-anim, :root.no-anim * { transition: none !important; }
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
 /* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)에서 38px, 첫 박스~마지막 박스 높이, 양끝은 흐리게 ----- */
 .app::before {
-  content: ""; position: fixed; left: 204px; top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
+  content: ""; position: fixed; left: calc(var(--sbw) + 28px); top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(23, 23, 23, 0) 0%, rgba(23, 23, 23, 0.10) 18%, rgba(23, 23, 23, 0.10) 82%, rgba(23, 23, 23, 0) 100%);
 }
 
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
 /* 창이 좁아 여백이 38px(왼쪽 탭 선택 박스 끝 ~ 세로줄 거리)보다 작아질 때부터는 여백 38px 고정, 박스가 줄어듦 */
-:root { --side: max(38px, calc((100vw - 815px) / 2)); }
+:root { --side: max(38px, calc((100vw - var(--sbw) - 639px) / 2)); }
 /* 초과근무 기록 알람·키 비활성화 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
-.app[data-tab="alarm"], .app[data-tab="keylock"] { --side: max(38px, calc((100vw - 205px - 960px) / 2)); }
+.app[data-tab="alarm"], .app[data-tab="keylock"] { --side: max(38px, calc((100vw - var(--sbw) - 29px - 960px) / 2)); }
 /* 캘린더 탭: 좌우 여백 38px 그대로, 캘린더가 창 폭만큼 계속 늘어남 */
 .app[data-tab="calendar"] { --side: 38px; }
 .titlebar {
@@ -76,7 +81,7 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
-  flex: 0 0 calc(205px + var(--side)); align-self: stretch; display: flex; align-items: center;
+  flex: 0 0 calc(var(--sbw) + 29px + var(--side)); align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
 }
 /* 탭 제목 — 맨 윗줄 같은 줄, 시작점 = 본문 박스 시작점(335.5px) */
@@ -115,19 +120,45 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ----- 사이드바 ----- */
 .sidebar {
-  width: 176px; flex: 0 0 176px;
+  width: var(--sbw); flex: 0 0 var(--sbw); overflow: hidden;
   background: var(--surface);
   display: flex; flex-direction: column;
   padding: 0 10px 16px;
 }
 /* 상단바(60px)와 같은 높이 — 첫 줄이 상단바 제목과 수평 */
 .sidebar__brand {
-  height: 90.5px; padding: 19.5px 12px 0;
+  display: flex; align-items: flex-start; gap: 6px;
+  height: 90.5px; padding: 19.5px 0 0 12px;
   font-family: var(--font-display);
   font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em;
   color: var(--ink);
 }
 
+.brand__t { display: flex; flex-direction: column; flex: 0 0 auto; white-space: nowrap; }
+/* 접으면 첫 글자 뒤('두리'·'스크')가 왼쪽으로 스르륵 줄어듦 */
+.brand__rest { display: inline-block; vertical-align: top; max-width: 2.2em; overflow: hidden; transition: max-width 0.28s var(--ease), opacity 0.2s var(--ease); }
+/* 접기 버튼: 로고와 같은 높이(두 줄), 얇게. 올리면 회색 바탕 + |< (접힘이면 >|) */
+.sidetog {
+  flex: 0 0 18px; width: 18px; height: 2.4em; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-soft); cursor: pointer;
+  font-size: inherit; transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.sidetog:hover { background: var(--surface-2); color: var(--ink); }
+.sidetog__ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sidetog__ico--close, .sidetog__ico--open, .sidetog:hover .sidetog__ico--panel { display: none; }
+.sidetog:hover .sidetog__ico--close { display: block; }
+.is-side-min .sidetog:hover .sidetog__ico--close { display: none; }
+.is-side-min .sidetog:hover .sidetog__ico--open { display: block; }
+/* 접힘: '곁/데'만, 메뉴·버전은 숨김, 톱니·로그인은 아이콘만 */
+.is-side-min .brand__rest { max-width: 0; opacity: 0; }
+.sidebar__nav, .sidebar__metasub, .sidebar__login .navitem__label { transition: opacity 0.18s var(--ease); }
+.is-side-min .sidebar__nav, .is-side-min .sidebar__metasub { opacity: 0; pointer-events: none; }
+.is-side-min .sidebar__meta { justify-content: center; padding: 0; }
+.is-side-min .sidebar__metasub { position: absolute; }
+.login__ico { display: none; flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.is-side-min .sidebar__login { width: 28px; height: 28px; padding: 0; align-self: center; border-radius: 8px; }   /* 톱니바퀴와 같은 크기 */
+.is-side-min .sidebar__login .navitem__label { display: none; }
+.is-side-min .login__ico { display: block; }
 .sidebar__nav { display: flex; flex-direction: column; gap: 1px; flex: 1; }
 .sidebar__group {
   font-size: 11px; font-weight: 700; color: var(--ink-faint);
@@ -160,11 +191,11 @@ button { font-family: inherit; cursor: pointer; }
 .gear {
   position: relative; flex: 0 0 28px;
   width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--ink); cursor: default;   /* 잘 보이게 검은색 */
+  background: var(--surface-2); color: var(--ink); cursor: pointer;   /* 잘 보이게 검은색, 바탕은 늘 보이게 */
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
 .gear svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.gear:hover { background: var(--fill-normal); color: var(--ink); }
+.gear:hover { background: var(--fill-strong); color: var(--ink); }
 /* 새 버전이 있으면 톱니바퀴 오른쪽 위에 작은 보라 점 */
 .gear.has-update::after {
   content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px;

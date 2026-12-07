@@ -327,6 +327,25 @@
     $("#ver-current").textContent = "v" + ((st && st.version) || "1.0");
     $("#upd-auto").checked = !st || st.update_auto !== false;
     $("#gear").addEventListener("click", openSettings);
+    // 사이드바 접기·펼치기(이 컴퓨터에 기억). 내용 폭이 바뀌니 캘린더는 다 줄어든 뒤 다시 그림
+    const sideMin = (on, anim) => {
+      const root = document.documentElement;
+      if (!anim) root.classList.add("no-anim");
+      root.classList.toggle("is-side-min", on);
+      const t = on ? "사이드바 펼치기" : "사이드바 접기";
+      $("#side-tog").title = t; $("#side-tog").setAttribute("aria-label", t);
+      if (!anim) requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("no-anim")));
+      try { localStorage.setItem("otalarm.sideMin", on ? "1" : ""); } catch (e) { /* 무시 */ }
+    };
+    let sideMinOn = false;
+    try { sideMinOn = localStorage.getItem("otalarm.sideMin") === "1"; } catch (e) { sideMinOn = false; }
+    sideMin(sideMinOn, false);
+    $("#side-tog").addEventListener("click", () => {
+      sideMinOn = !sideMinOn;
+      closePop(); closeLun();
+      sideMin(sideMinOn, true);
+      setTimeout(() => { if (!$("#panel-calendar").hidden) renderCal(); }, 320);
+    });
     $("#settings-close").addEventListener("click", closeSettings);
     $("#settings").addEventListener("mousedown", (e) => { if (e.target === $("#settings")) closeSettings(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#settings").hidden) closeSettings(); });
@@ -1058,7 +1077,8 @@
     const dt = new Date(yy, mm - 1, dd);
     pop = Object.assign({}, POP0, { key, id: id || null, base: base || key });
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
-    if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice() });
+    // 기간·반복이 있는 일정은 다중 일정을 펼친 채로 열림
+    if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice(), open: !!(cur.end || cur.repeat) });
     else if (opts) Object.assign(pop, { from: opts.from, to: opts.to, hl: [opts.from, opts.to], anchor: opts.anchor || null, open: !!opts.open });
     else pop.from = key;
     $("#calpop-date").textContent = opts && opts.to ? spanHead(opts.from, opts.to) : mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";

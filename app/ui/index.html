@@ -38,7 +38,15 @@
 
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">
-    <div class="sidebar__brand">곁두리<br />데스크</div>
+    <!-- 로고 + 오른쪽 얇은 접기 버튼(로고와 같은 높이). 접으면 '곁/데'만 남고 버튼이 따라 들어감 -->
+    <div class="sidebar__brand">
+      <span class="brand__t"><span>곁<span class="brand__rest">두리</span></span><span>데<span class="brand__rest">스크</span></span></span>
+      <button class="sidetog" id="side-tog" type="button" aria-label="사이드바 접기" title="사이드바 접기">
+        <svg class="sidetog__ico sidetog__ico--panel" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M9.5 4v16" /></svg>
+        <svg class="sidetog__ico sidetog__ico--close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" /><path d="M17 7l-5 5 5 5" /></svg>
+        <svg class="sidetog__ico sidetog__ico--open" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M7 7l5 5-5 5" /></svg>
+      </button>
+    </div>
 
     <nav class="sidebar__nav">
       <span class="sidebar__group">알람</span>
@@ -64,7 +72,8 @@
         </button>
       </div>
       <!-- 로그인: 왼쪽 메뉴를 눌렀을 때 배경 박스와 같은 크기 -->
-      <button class="navitem sidebar__login" id="login-btn" type="button">
+      <button class="navitem sidebar__login" id="login-btn" type="button" title="로그인">
+        <svg class="login__ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3" /><path d="M6.7 18.2a6 6 0 0 1 10.6 0" /></svg>
         <span class="navitem__label">로그인</span>
       </button>
     </div>
