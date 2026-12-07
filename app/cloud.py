@@ -1,0 +1,631 @@
+#!/usr/bin/env python3
+"""
+곁두리 계정 — 구글 로그인 + 캘린더 일정 동기화(Firebase)
+=========================================================
+
+로그인
+  프로그램 창 안에서는 구글 로그인이 막혀 있어서, 기본 브라우저로 웹의 로그인 페이지
+  (desktop-login.html)를 연다. 그 페이지에서 구글 로그인을 마치면 로그인 키(refresh token)를
+  이 PC 안 주소(http://127.0.0.1:임시포트)로 넘겨 받는다. 키는 Windows DPAPI 로 암호화해
+  %LOCALAPPDATA%\\OTAlarm\\account.json 에 둔다(다른 PC·다른 Windows 사용자는 못 풂).
+
+동기화(웹과 같은 저장 구조)
+  users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
+  users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
+  1) 받기: 마지막으로 받은 뒤 바뀐 문서만(updatedAt 기준) → 이 PC 파일에 반영(지움 = deleted)
+  2) 올리기: 마지막으로 서버와 맞춘 내용(synced)과 다른 것만 올림, 없어진 것은 deleted 로
+  같은 일정을 양쪽에서 동시에 고친 경우는 서버(나중에 받은 쪽)가 이김.
+
+표준 라이브러리만 사용(urllib · http.server · ctypes).
+"""
+
+import base64
+import datetime as _dt
+import json
+import os
+import secrets
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import scheduler
+
+API_KEY = "AIzaSyAVmekAxw5WCusZIYkSl52WI3IUNkbMyJk"   # 웹 앱 공개용 식별자(비밀 아님)
+PROJECT = "gyeot-a4e18"
+LOGIN_PAGE = "https://kwaho-stack.github.io/Alarm/desktop-login.html"
+WEB_URL = "kwaho-stack.github.io/Alarm"
+FS_ROOT = f"projects/{PROJECT}/databases/(default)/documents"
+FS_URL = "https://firestore.googleapis.com/v1/" + FS_ROOT
+TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=" + API_KEY
+SYNC_EVERY = 60          # 초: 켜져 있는 동안 이만큼마다 받아 오기
+LOGIN_TIMEOUT = 300      # 초: 브라우저 로그인 기다리는 최대 시간
+OVERLAP = 10             # 초: 받아 오기 구간을 조금 겹쳐 놓치는 문서가 없게
+EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before")
+LUN_KEYS = ("title", "color", "lm", "ld", "yearly", "ly")
+
+
+# ---------------------------------------------------------------- 키 암호화(Windows DPAPI)
+def _protect(data):
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class BLOB(ctypes.Structure):
+                _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+            buf = ctypes.create_string_buffer(data, len(data))
+            src, out = BLOB(len(data), buf), BLOB()
+            if ctypes.windll.crypt32.CryptProtectData(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out)):
+                enc = ctypes.string_at(out.pbData, out.cbData)
+                ctypes.windll.kernel32.LocalFree(out.pbData)
+                return "dpapi:" + base64.b64encode(enc).decode("ascii")
+        except Exception:
+            pass
+    return "plain:" + base64.b64encode(data).decode("ascii")
+
+
+def _unprotect(text):
+    kind, _, b64 = str(text or "").partition(":")
+    raw = base64.b64decode(b64.encode("ascii")) if b64 else b""
+    if kind == "plain":
+        return raw
+    if kind == "dpapi" and sys.platform.startswith("win"):
+        import ctypes
+        from ctypes import wintypes
+
+        class BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+        buf = ctypes.create_string_buffer(raw, len(raw))
+        src, out = BLOB(len(raw), buf), BLOB()
+        if ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out)):
+            dec = ctypes.string_at(out.pbData, out.cbData)
+            ctypes.windll.kernel32.LocalFree(out.pbData)
+            return dec
+    raise ValueError("로그인 키를 풀 수 없음")
+
+
+# ---------------------------------------------------------------- Firestore 값 변환
+def enc(v):
+    if v is None:
+        return {"nullValue": None}
+    if isinstance(v, bool):
+        return {"booleanValue": v}
+    if isinstance(v, int):
+        return {"integerValue": str(v)}
+    if isinstance(v, float):
+        return {"doubleValue": v}
+    if isinstance(v, (list, tuple)):
+        return {"arrayValue": {"values": [enc(x) for x in v]}}
+    if isinstance(v, dict):
+        return {"mapValue": {"fields": {k: enc(x) for k, x in v.items()}}}
+    return {"stringValue": str(v)}
+
+
+def dec(f):
+    if not isinstance(f, dict) or not f:
+        return None
+    k, v = next(iter(f.items()))
+    if k == "integerValue":
+        return int(v)
+    if k == "doubleValue":
+        return float(v)
+    if k == "arrayValue":
+        return [dec(x) for x in (v or {}).get("values", [])]
+    if k == "mapValue":
+        return {a: dec(b) for a, b in ((v or {}).get("fields") or {}).items()}
+    if k == "nullValue":
+        return None
+    return v   # stringValue · booleanValue · timestampValue
+
+
+def doc_data(doc):
+    """REST 문서 → (id, dict)"""
+    fields = {k: dec(v) for k, v in (doc.get("fields") or {}).items()}
+    did = str(fields.get("id") or doc.get("name", "").rsplit("/", 1)[-1])
+    return did, fields
+
+
+# ---------------------------------------------------------------- 일정 ↔ 평평한 표
+def canon_event(base, ev):
+    """일정 하나를 검증된 모양으로(같은 내용이면 늘 같은 JSON)."""
+    c = scheduler.clean_events({base: [dict(ev, id=ev.get("id") or "x")]})
+    if base not in c:
+        return None
+    e = c[base][0]
+    return dict({"base": base}, **{k: e[k] for k in EV_KEYS if k in e})
+
+
+def canon_lunar(ev):
+    c = scheduler.clean_lunar([dict(ev, id=ev.get("id") or "x")])
+    if not c:
+        return None
+    return {k: c[0][k] for k in LUN_KEYS if k in c[0]}
+
+
+def flat_events(events):
+    out = {}
+    for base, evs in (events or {}).items():
+        for ev in evs or []:
+            c = canon_event(base, ev)
+            if c and ev.get("id"):
+                out[str(ev["id"])] = c
+    return out
+
+
+def unflat_events(flat):
+    out = {}
+    for eid, c in flat.items():
+        ev = {"id": eid}
+        ev.update({k: v for k, v in c.items() if k != "base"})
+        out.setdefault(c["base"], []).append(ev)
+    return scheduler.clean_events(out)
+
+
+def flat_lunar(items):
+    out = {}
+    for ev in items or []:
+        c = canon_lunar(ev)
+        if c and ev.get("id"):
+            out[str(ev["id"])] = c
+    return out
+
+
+def unflat_lunar(flat):
+    return scheduler.clean_lunar([dict({"id": i}, **c) for i, c in flat.items()])
+
+
+def merge_user_edit(base, new, cur):
+    """화면이 base 를 보고 new 로 저장했는데 그사이 cur 로 바뀌었으면: 사용자가 바꾼 것만 cur 에 얹음."""
+    out = dict(cur)
+    for k in set(base) | set(new):
+        if base.get(k) != new.get(k):
+            if k in new:
+                out[k] = new[k]
+            else:
+                out.pop(k, None)
+    return out
+
+
+def _ts(s):
+    """Firestore 시각 문자열 → UTC datetime(소수 자릿수가 달라도 바르게 비교)"""
+    import re
+    m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?", str(s))
+    if not m:
+        return _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
+    frac = (m.group(2) or ".0")[1:7].ljust(6, "0")
+    return _dt.datetime.fromisoformat(m.group(1) + "." + frac + "+00:00")
+
+
+def _js(o):
+    return json.dumps(o, ensure_ascii=False, sort_keys=True)
+
+
+# ---------------------------------------------------------------- HTTP
+class CloudError(Exception):
+    def __init__(self, msg, code=None):
+        super().__init__(msg)
+        self.code = code
+
+
+def _http(method, url, body=None, token=None, form=False, timeout=20):
+    headers = {}
+    data = None
+    if body is not None:
+        if form:
+            data = urllib.parse.urlencode(body).encode("utf-8")
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as e:
+        try:
+            info = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            info = {}
+        err = info.get("error")
+        msg = (err.get("message") if isinstance(err, dict) else err) or f"HTTP {e.code}"
+        raise CloudError(str(msg), e.code)
+    except (urllib.error.URLError, OSError) as e:
+        raise CloudError("인터넷 연결을 확인해 주세요 (" + str(getattr(e, "reason", e)) + ")", "offline")
+
+
+# ---------------------------------------------------------------- 로그인 받는 작은 서버(127.0.0.1)
+_CALLBACK_HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>곁두리 데스크</title>
+<style>body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;display:flex;align-items:center;justify-content:center;
+height:100vh;margin:0;color:#171717}div{text-align:center}b{font-size:20px}p{color:#777;font-size:14px}</style></head>
+<body><div><b id="t">로그인 정보를 넘기는 중…</b><p id="s"></p></div><script>
+var h=location.hash.slice(1);history.replaceState(null,"",location.pathname);
+fetch("/done",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:h})
+.then(function(r){return r.text()}).then(function(t){
+ document.getElementById("t").textContent=t==="ok"?"로그인 완료!":"로그인하지 못했어요";
+ document.getElementById("s").textContent=t==="ok"?"이 창을 닫고 곁두리 데스크로 돌아가세요.":"곁두리 데스크에서 다시 시도해 주세요.";});
+</script></body></html>"""
+
+
+class _LoginServer:
+    def __init__(self, on_token):
+        self.state = secrets.token_hex(16)
+        self.on_token = on_token
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, text, ctype="text/plain; charset=utf-8"):
+                b = text.encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_GET(self):
+                if self.path.split("?")[0] == "/callback":
+                    self._send(200, _CALLBACK_HTML, "text/html; charset=utf-8")
+                else:
+                    self._send(404, "not found")
+
+            def do_POST(self):
+                if self.path != "/done":
+                    return self._send(404, "not found")
+                n = min(int(self.headers.get("Content-Length") or 0), 16384)
+                q = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8"))
+                g = lambda k: (q.get(k) or [""])[0]   # noqa: E731
+                if not secrets.compare_digest(g("state"), outer.state) or not g("rt"):
+                    return self._send(400, "bad")
+                ok = outer.on_token({"rt": g("rt"), "uid": g("uid"), "email": g("email"), "name": g("name"), "photo": g("photo")})
+                self._send(200, "ok" if ok else "fail")
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, name="login-callback", daemon=True).start()
+
+    def close(self):
+        try:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- 계정 + 동기화
+class Cloud:
+    def __init__(self, on_change=None, on_status=None, directory=None):
+        self.dir = directory
+        self.on_change = on_change or (lambda: None)     # 받아 온 일정으로 이 PC 파일이 바뀌었을 때
+        self.on_status = on_status or (lambda st: None)  # 계정·동기화 상태가 바뀌었을 때
+        self.lock = threading.RLock()                    # 일정 파일 읽기·쓰기(화면 저장과 동기화가 겹치지 않게)
+        self.rev = 0                                     # 받아 온 내용으로 파일이 바뀔 때마다 +1
+        self._base = {}                                  # 화면이 마지막으로 불러간 내용: kind → (rev, flat)
+        self._sync_lock = threading.Lock()
+        self._kick = threading.Event()
+        self._id_token, self._id_exp = None, 0.0
+        self._login = None                               # 진행 중인 브라우저 로그인
+        self._login_state = {"state": "idle"}
+        self._status = {"state": "idle", "at": None, "error": None, "uploaded": None}
+        self._thread = None
+        self.http = _http                                # 통신(테스트에서 가짜로 바꿔 끼움)
+
+    # ---- 파일
+    def _path(self, name):
+        return os.path.join(self.dir or scheduler.data_dir(), name)
+
+    def _read(self, name, default):
+        try:
+            with open(self._path(name), "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return default
+
+    def _write(self, name, data):
+        p = self._path(name)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, p)
+
+    def _remove(self, name):
+        try:
+            os.remove(self._path(name))
+        except OSError:
+            pass
+
+    # ---- 계정
+    def account(self):
+        a = self._read("account.json", None)
+        if not isinstance(a, dict) or not a.get("uid") or not a.get("rt"):
+            return None
+        return {"uid": a["uid"], "email": a.get("email") or "", "name": a.get("name") or "", "photo": a.get("photo") or ""}
+
+    def info(self):
+        """화면용: 계정 · 로그인 진행 · 동기화 상태."""
+        return {"account": self.account(), "login": dict(self._login_state), "sync": dict(self._status), "web": WEB_URL}
+
+    def _refresh_token(self):
+        a = self._read("account.json", None)
+        if not a:
+            raise CloudError("로그인이 필요해요", "signed_out")
+        return _unprotect(a["rt"]).decode("utf-8")
+
+    def id_token(self):
+        if self._id_token and time.time() < self._id_exp - 60:
+            return self._id_token
+        try:
+            r = self.http("POST", TOKEN_URL, {"grant_type": "refresh_token", "refresh_token": self._refresh_token()}, form=True)
+        except CloudError as e:
+            if e.code in (400, 401, 403):
+                # 키가 만료·취소됨 → 다시 로그인해야 함(이 PC 일정은 그대로)
+                self.logout(keep_status=True)
+                raise CloudError("로그인이 만료됐어요. 다시 로그인해 주세요", "signed_out")
+            raise
+        self._id_token = r.get("id_token")
+        self._id_exp = time.time() + int(r.get("expires_in") or 3600)
+        new_rt = r.get("refresh_token")
+        if new_rt and new_rt != self._refresh_token():
+            a = self._read("account.json", {})
+            a["rt"] = _protect(new_rt.encode("utf-8"))
+            self._write("account.json", a)
+        return self._id_token
+
+    # ---- 브라우저 로그인
+    def login_start(self, open_browser=True):
+        self.login_cancel()
+
+        def got(info):
+            try:
+                r = self.http("POST", TOKEN_URL, {"grant_type": "refresh_token", "refresh_token": info["rt"]}, form=True)
+                uid = r.get("user_id") or info.get("uid")
+                if not uid or (info.get("uid") and info["uid"] != uid):
+                    raise CloudError("계정 정보가 맞지 않아요")
+                prev = self._read("account.json", {}) or {}
+                self._write("account.json", {"uid": uid, "email": info.get("email") or "", "name": info.get("name") or "",
+                                             "photo": info.get("photo") or "",
+                                             "rt": _protect((r.get("refresh_token") or info["rt"]).encode("utf-8"))})
+                if prev.get("uid") != uid:
+                    self._remove("sync.json")     # 다른 계정 → 처음부터 맞춤(이 PC 일정은 새 계정에 합쳐짐)
+                self._id_token = r.get("id_token")
+                self._id_exp = time.time() + int(r.get("expires_in") or 3600)
+                self._login_state = {"state": "done"}
+                self._emit()
+                threading.Thread(target=self._first_sync, daemon=True).start()
+                return True
+            except Exception as e:
+                self._login_state = {"state": "error", "error": str(e)}
+                self._emit()
+                return False
+            finally:
+                threading.Thread(target=self.login_cancel, kwargs={"keep_state": True}, daemon=True).start()
+
+        srv = _LoginServer(got)
+        self._login = srv
+        url = LOGIN_PAGE + "?" + urllib.parse.urlencode({"port": srv.port, "state": srv.state})
+        self._login_state = {"state": "waiting", "url": url, "until": time.time() + LOGIN_TIMEOUT}
+        threading.Timer(LOGIN_TIMEOUT, lambda s=srv: self._login_timeout(s)).start()
+        if open_browser:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        self._emit()
+        return self.info()
+
+    def _login_timeout(self, srv):
+        if self._login is srv and self._login_state.get("state") == "waiting":
+            self.login_cancel()
+            self._login_state = {"state": "error", "error": "로그인 시간이 지났어요. 다시 눌러 주세요"}
+            self._emit()
+
+    def login_reopen(self):
+        url = self._login_state.get("url")
+        if url:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        return self.info()
+
+    def login_cancel(self, keep_state=False):
+        srv, self._login = self._login, None
+        if srv:
+            if keep_state:
+                time.sleep(0.3)   # 브라우저에 '완료' 답을 보낼 시간
+            srv.close()
+        if not keep_state:
+            self._login_state = {"state": "idle"}
+        return self.info()
+
+    def logout(self, keep_status=False):
+        self._remove("account.json")
+        self._remove("sync.json")
+        self._id_token, self._id_exp = None, 0.0
+        self._login_state = {"state": "idle"}
+        if not keep_status:
+            self._status = {"state": "idle", "at": None, "error": None, "uploaded": None}
+        else:
+            self._status = dict(self._status, state="error", error="로그인이 만료됐어요. 다시 로그인해 주세요")
+        self._emit()
+        return self.info()
+
+    def _emit(self):
+        try:
+            self.on_status(self.info())
+        except Exception:
+            pass
+
+    # ---- 화면이 일정을 불러가고 저장할 때(그사이 받아 온 내용과 합침)
+    def load_for_ui(self, kind):
+        with self.lock:
+            if kind == "events":
+                data = scheduler.load_events()
+                self._base[kind] = (self.rev, flat_events(data))
+            else:
+                data = scheduler.load_lunar()
+                self._base[kind] = (self.rev, flat_lunar(data))
+            return data
+
+    def save_from_ui(self, kind, data):
+        with self.lock:
+            flat_new = flat_events(data) if kind == "events" else flat_lunar(data)
+            rev, base = self._base.get(kind, (self.rev, None))
+            if base is not None and rev != self.rev:
+                cur = flat_events(scheduler.load_events()) if kind == "events" else flat_lunar(scheduler.load_lunar())
+                flat_new = merge_user_edit(base, flat_new, cur)
+                data = unflat_events(flat_new) if kind == "events" else unflat_lunar(flat_new)
+                merged = True
+            else:
+                merged = False
+            ok = scheduler.save_events(data) if kind == "events" else scheduler.save_lunar(data)
+            self._base[kind] = (self.rev, flat_new)
+        if merged:
+            self._safe_change()
+        self.request_sync()
+        return ok
+
+    def _safe_change(self):
+        try:
+            self.on_change()
+        except Exception:
+            pass
+
+    # ---- 동기화
+    def start(self):
+        if self._thread:
+            return
+        def loop():
+            while True:
+                self._kick.wait(SYNC_EVERY)
+                time.sleep(1.5 if self._kick.is_set() else 0)   # 연달아 저장하면 한 번에 올림
+                self._kick.clear()
+                if self.account():
+                    try:
+                        self.sync()
+                    except Exception:
+                        pass
+        self._thread = threading.Thread(target=loop, name="cloud-sync", daemon=True)
+        self._thread.start()
+        if self.account():
+            self.request_sync()
+
+    def request_sync(self):
+        self._kick.set()
+
+    def _first_sync(self):
+        try:
+            self.sync(first=True)
+        except Exception:
+            pass
+
+    def _query(self, uid, col, since, token):
+        q = {"from": [{"collectionId": col}]}
+        if since:
+            q["where"] = {"fieldFilter": {"field": {"fieldPath": "updatedAt"}, "op": "GREATER_THAN_OR_EQUAL",
+                                          "value": {"timestampValue": since}}}
+        rows = self.http("POST", f"{FS_URL}/users/{uid}:runQuery", {"structuredQuery": q}, token=token, timeout=30)
+        return [r["document"] for r in rows if isinstance(r, dict) and r.get("document")]
+
+    def sync(self, first=False):
+        """받기 → 올리기. 결과 상태를 돌려줌."""
+        with self._sync_lock:
+            return self._sync(first)
+
+    def _sync(self, first):
+        acc = self.account()
+        if not acc:
+            return self.info()
+        self._status = dict(self._status, state="syncing", error=None)
+        self._emit()
+        changed = False
+        try:
+            token = self.id_token()
+            uid = acc["uid"]
+            st = self._read("sync.json", {})
+            if st.get("uid") != uid:
+                st = {"uid": uid, "last": None, "synced": {}}
+            synced = st.get("synced") or {}
+            since = None
+            if st.get("last"):
+                since = (_ts(st["last"]) - _dt.timedelta(seconds=OVERLAP)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            remote = {c: self._query(uid, c, since, token) for c in ("events", "lunar")}
+            # 1) 받기 → 이 PC 파일에 반영
+            newest = st.get("last")
+            with self.lock:
+                ev_flat = flat_events(scheduler.load_events())
+                lun_flat = flat_lunar(scheduler.load_lunar())
+                for col, docs in remote.items():
+                    cur = ev_flat if col == "events" else lun_flat
+                    for d in docs:
+                        did, f = doc_data(d)
+                        up = f.get("updatedAt") or d.get("updateTime")
+                        if up and (not newest or _ts(up) > _ts(newest)):
+                            newest = up
+                        key = col + "|" + did
+                        if f.get("deleted"):
+                            if key not in synced:
+                                continue   # 이미 지운 것으로 맞춰 둠(이 PC 에서 같은 id 를 새로 만든 경우도 그대로)
+                            synced.pop(key, None)
+                            if did in cur:
+                                cur.pop(did)
+                                changed = True
+                            continue
+                        c = canon_event(f.get("base") or "", f) if col == "events" else canon_lunar(f)
+                        if not c:
+                            continue
+                        if synced.get(key) == _js(c):
+                            continue   # 이미 맞춘 내용(겹쳐 받은 것) → 이 PC 에서 고치거나 지운 게 있으면 그대로 둠
+                        synced[key] = _js(c)
+                        if cur.get(did) != c:
+                            cur[did] = c
+                            changed = True
+                if changed:
+                    scheduler.save_events(unflat_events(ev_flat))
+                    scheduler.save_lunar(unflat_lunar(lun_flat))
+                    self.rev += 1
+                # 2) 올리기: 서버와 맞춘 내용(synced)과 다른 것만
+                now = {"events|" + k: v for k, v in ev_flat.items()}
+                now.update({"lunar|" + k: v for k, v in lun_flat.items()})
+            writes, uploaded = [], 0
+            for key, c in now.items():
+                j = _js(c)
+                if synced.get(key) != j:
+                    writes.append((key, c))
+                    synced[key] = j
+                    uploaded += 1
+            for key in [k for k in synced if k not in now]:
+                writes.append((key, None))
+                synced.pop(key, None)
+            for i in range(0, len(writes), 400):
+                body = {"writes": []}
+                for key, c in writes[i:i + 400]:
+                    col, did = key.split("|", 1)
+                    fields = {"id": enc(did), "deleted": enc(c is None)}
+                    if c is not None:
+                        fields.update({k: enc(v) for k, v in c.items()})
+                    body["writes"].append({"update": {"name": f"{FS_ROOT}/users/{uid}/{col}/{did}", "fields": fields},
+                                           "updateTransforms": [{"fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"}]})
+                self.http("POST", f"{FS_URL}:commit", body, token=token, timeout=30)
+            st.update({"last": newest, "synced": synced})
+            self._write("sync.json", st)
+            self._status = {"state": "ok", "at": _dt.datetime.now().strftime("%H:%M"), "error": None,
+                            "uploaded": uploaded if first else self._status.get("uploaded")}
+        except CloudError as e:
+            self._status = dict(self._status, state="offline" if e.code == "offline" else "error", error=str(e))
+        except Exception as e:   # 예상 못 한 오류도 화면에 알림
+            self._status = dict(self._status, state="error", error=str(e))
+        self._emit()
+        if changed:
+            self._safe_change()
+        return self.info()

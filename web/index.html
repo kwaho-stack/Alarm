@@ -12,7 +12,7 @@
   <!-- ===== 로그인 ===== -->
   <section class="login" id="login" hidden>
     <div class="login__brand">
-      <img class="login__logo" src="logo-mark.svg" alt="" />
+      <span class="login__logo" aria-hidden="true"></span>   <!-- 새 로고 오기 전까지 보라 네모 -->
       <h1 class="login__name">곁두리 데스크</h1>
       <p class="login__sub">PC와 핸드폰에서 같은 캘린더를 봐요</p>
     </div>
@@ -110,7 +110,7 @@
         <span class="row__k">알림</span>
         <div class="row__r">
           <select class="row__v" id="ev-before">
-            <option value="0">정시</option><option value="10">10분 전</option><option value="30">30분 전</option><option value="60">1시간 전</option><option value="1440">하루 전</option>
+            <option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option><option value="30">30분 전</option><option value="60">1시간 전</option>
           </select>
           <button class="sw" id="ev-alarm" type="button" role="switch" aria-checked="false"><i></i></button>
         </div>

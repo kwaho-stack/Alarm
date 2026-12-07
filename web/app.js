@@ -189,7 +189,7 @@
     $("#day-empty").hidden = list.length > 0;
   }
   const fmtMD = (k) => { const d = C.k2d(k); return (d.getMonth() + 1) + "/" + d.getDate(); };
-  const beforeText = (b) => ({ 0: "정시", 10: "10분 전", 30: "30분 전", 60: "1시간 전", 1440: "하루 전" }[+b || 0] || b + "분 전");
+  const beforeText = (b) => ({ 0: "정시", 5: "5분 전", 10: "10분 전", 30: "30분 전", 60: "1시간 전" }[+b || 0] || b + "분 전");
 
   // ---------- 입력 시트 ----------
   let cur = null;   // { kind, base, id, color, rep, days, timed, alarm, yearly }

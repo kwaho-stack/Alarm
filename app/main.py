@@ -29,6 +29,7 @@ else:
 sys.path.insert(0, str(ROOT))
 
 import auth  # noqa: E402
+import cloud  # noqa: E402
 import keylock  # noqa: E402
 import scheduler  # noqa: E402
 import updater  # noqa: E402
@@ -367,6 +368,8 @@ class App:
         self._ev_fired = set()      # 이미 알린 일정(오늘 날짜|id|시각|미리)
         self._ev_snooze = []        # [(다시 알릴 시각, 원래 날짜, 일정)]
         self._ev_lock = threading.Lock()
+        # 곁두리 계정(구글 로그인) + 캘린더 동기화
+        self.cloud = cloud.Cloud(on_change=self._cloud_changed, on_status=self._cloud_status)
 
     def start_services(self):
         """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
@@ -381,6 +384,22 @@ class App:
         self.start_tray()
         self.scheduler.start()
         self.start_event_reminders()
+        self.cloud.start()
+
+    # ------------------------------------------------ 곁두리 계정 → 화면 알림
+    def _js(self, code):
+        try:
+            if self.window:
+                self.window.evaluate_js(code)
+        except Exception:
+            pass
+
+    def _cloud_changed(self):
+        """다른 기기 일정이 이 PC 에 들어옴 → 화면이 다시 불러오게."""
+        self._js("window.onCloudChanged && window.onCloudChanged()")
+
+    def _cloud_status(self, info):
+        self._js("window.onCloudStatus && window.onCloudStatus(" + json.dumps(info, ensure_ascii=False) + ")")
 
     # ------------------------------------------------ 캘린더 일정 알림
     def start_event_reminders(self):
@@ -583,26 +602,52 @@ class JsApi:
         return st
 
     def events_load(self):
-        """캘린더 일정 {"YYYY-MM-DD": [{id, title, color}]} (이 컴퓨터에 저장)."""
+        """캘린더 일정 {"YYYY-MM-DD": [{id, title, color}]} (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
         if not self._app.activated:
             return {}
-        return scheduler.load_events()
+        return self._app.cloud.load_for_ui("events")
 
     def events_save(self, events):
         if not self._app.activated:
             return False
-        return scheduler.save_events(events)
+        return self._app.cloud.save_from_ui("events", events)
 
     def lunar_load(self):
-        """음력 일정 [{id, title, color, lm, ld, yearly, ly}] (이 컴퓨터에 저장)."""
+        """음력 일정 [{id, title, color, lm, ld, yearly, ly}] (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
         if not self._app.activated:
             return []
-        return scheduler.load_lunar()
+        return self._app.cloud.load_for_ui("lunar")
 
     def lunar_save(self, items):
         if not self._app.activated:
             return False
-        return scheduler.save_lunar(items)
+        return self._app.cloud.save_from_ui("lunar", items)
+
+    # ---- 곁두리 계정(구글 로그인 · 동기화)
+    def account_info(self):
+        if not self._app.activated:
+            return {"account": None}
+        return self._app.cloud.info()
+
+    def login_start(self):
+        if not self._app.activated:
+            return {"account": None}
+        return self._app.cloud.login_start()
+
+    def login_reopen(self):
+        return self._app.cloud.login_reopen()
+
+    def login_cancel(self):
+        return self._app.cloud.login_cancel()
+
+    def logout(self):
+        return self._app.cloud.logout()
+
+    def sync_now(self):
+        if not self._app.activated:
+            return {"account": None}
+        threading.Thread(target=self._app.cloud.sync, daemon=True).start()
+        return self._app.cloud.info()
 
     def event_snooze(self, event_id, minutes=10):
         if not self._app.activated:
@@ -1049,6 +1094,19 @@ def selftest(out_path):
         return {k: r.get(k) for k in ("ok", "latest", "newer", "error") if k in r}
     check("update-check", _update_check)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
+
+    def _cloud():
+        # 로그인 키 암호화(DPAPI) · Firestore 값 변환 · 로그인 받는 127.0.0.1 서버가 exe 에서도 되는지
+        assert cloud._unprotect(cloud._protect(b"selftest")) == b"selftest"
+        assert cloud.dec(cloud.enc({"a": [1, True, "가"]})) == {"a": [1, True, "가"]}
+        srv = cloud._LoginServer(lambda info: True)
+        import urllib.request as _u
+        with _u.urlopen(f"http://127.0.0.1:{srv.port}/callback", timeout=5) as r:
+            body = r.read().decode("utf-8")
+        srv.close()
+        assert "/done" in body
+        return "protect " + cloud._protect(b"x").split(":")[0] + f", login server ok (port {srv.port})"
+    check("cloud", _cloud)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
     return 0 if ok else 1

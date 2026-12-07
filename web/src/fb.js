@@ -44,6 +44,11 @@ window.GFire = {
     }
   },
   logout() { return signOut(auth); },
+  // PC 곁두리 데스크 연결용(desktop-login.html): 지금 로그인한 계정과 갱신 토큰
+  current() {
+    const u = auth.currentUser;
+    return u ? { uid: u.uid, email: u.email || "", name: u.displayName || "", photo: u.photoURL || "", rt: u.refreshToken } : null;
+  },
   // 일정·음력 일정이 바뀔 때마다 onData(events[], lunar[]), 상태는 onState({ pending, cache, error })
   watch(uid, onData, onState) {
     const st = { ev: null, lun: null, pend: { ev: false, lun: false }, cache: false };

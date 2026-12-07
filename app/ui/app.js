@@ -117,8 +117,9 @@
 
   // ---------- 조작 ----------
   function wire() {
-    $$(".navitem").forEach((b) => b.addEventListener("click", () => {
-      $$(".navitem").forEach((x) => x.classList.toggle("navitem--active", x === b));
+    // 탭 메뉴만(로그인·내 계정 버튼은 탭이 아님)
+    $$(".navitem[data-tab]").forEach((b) => b.addEventListener("click", () => {
+      $$(".navitem[data-tab]").forEach((x) => x.classList.toggle("navitem--active", x === b));
       document.body.dataset.tab = b.dataset.tab;   // 탭별 박스 폭 규칙(style.css)
       $("#panel-alarm").hidden = b.dataset.tab !== "alarm";
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
@@ -323,10 +324,112 @@
   }
   function closeSettings() { $("#settings").hidden = true; }
 
+  // ----- 곁두리 계정(구글 로그인 · 캘린더 동기화) -----
+  // 로그인: 기본 브라우저에서 구글 로그인 → 프로그램이 받아서 저장(main.py · cloud.py)
+  const loginStep = (s) => ["start", "wait", "acct"].forEach((k) => { $("#login-step-" + k).hidden = k !== s; });
+  function openLogin(step) { loginStep(step); $("#login-dlg").hidden = false; }
+  let acct = null, justLogged = false;
+  function setAccount(u) {
+    acct = u || null;
+    const on = !!u;
+    $("#login-btn").hidden = on;
+    $("#acct-btn").hidden = !on;
+    if (!on) return;
+    const ini = (u.name || u.email || "곁").slice(0, 1);
+    ["#acct-ava", "#acct-ava-lg"].forEach((s) => {
+      const el = $(s);
+      el.textContent = ini;
+      if (u.photo) {
+        const img = new Image();
+        img.alt = ""; img.referrerPolicy = "no-referrer";
+        img.onload = () => { el.textContent = ""; el.appendChild(img); };
+        img.src = u.photo;
+      }
+    });
+    $("#acct-name").textContent = $("#acct-name-lg").textContent = u.name || u.email || "내 계정";
+    $("#acct-mail").textContent = u.email || "";
+  }
+  const SYNC_TXT = { idle: "동기화 준비 중", syncing: "동기화 중…", offline: "오프라인 — 인터넷이 연결되면 다시 맞춰요" };
+  function setSync(s) {
+    s = s || {};
+    let cls = "", t = SYNC_TXT[s.state] || "";
+    if (s.state === "ok") t = "동기화됨 · " + (s.at || "방금");
+    if (s.state === "syncing") cls = "is-pending";
+    if (s.state === "offline") cls = "is-off";
+    if (s.state === "error") { cls = "is-err"; t = "동기화 오류: " + (s.error || "알 수 없음"); }
+    ["#acct-dot", "#sync-dot"].forEach((x) => { $(x).className = "acct__dot " + cls; });
+    $("#acct-dot").title = t;
+    $("#sync-text").textContent = t;
+    if (justLogged && s.state === "ok" && s.uploaded !== null && s.uploaded !== undefined) {
+      justLogged = false;
+      $("#login-done").textContent = s.uploaded ? "연결됐어요! 이 PC 일정 " + s.uploaded + "개를 계정에 올렸어요." : "연결됐어요! 일정을 맞췄어요.";
+    }
+  }
+  // 파이썬 → 화면: 계정·로그인·동기화 상태
+  function applyCloud(info) {
+    if (!info) return;
+    setAccount(info.account);
+    if (info.web) $("#web-url").textContent = info.web;
+    const lg = info.login || {};
+    const err = $("#login-err");
+    if (lg.state === "done" && info.account && !$("#login-step-wait").hidden) {
+      justLogged = true;
+      $("#login-done").textContent = "연결됐어요! 일정을 맞추는 중…";
+      $("#login-done").hidden = false;
+      openLogin("acct");
+    } else if (lg.state === "error" && !$("#login-step-wait").hidden) {
+      err.textContent = lg.error || "로그인하지 못했어요";
+      err.hidden = false;
+      loginStep("start");
+    }
+    if (!info.account && !$("#login-step-acct").hidden && !$("#login-dlg").hidden) loginStep("start");
+    setSync(info.sync);
+  }
+  window.onCloudStatus = applyCloud;
+  // 다른 기기에서 바뀐 일정이 이 PC 에 들어옴 → 다시 불러와 그림
+  window.onCloudChanged = () => {
+    calLoaded = false; lunLoaded = false;
+    if (!$("#panel-calendar").hidden) renderCal(); else loadEvents();
+  };
+  function wireLogin() {
+    const call = async (name) => { const a = api(); if (!a || !a[name]) return null; try { return await a[name](); } catch (e) { return null; } };
+    $("#login-btn").addEventListener("click", () => { $("#login-err").hidden = true; openLogin("start"); });
+    $("#acct-btn").addEventListener("click", () => { $("#login-done").hidden = true; openLogin("acct"); });
+    $("#login-close").addEventListener("click", () => {
+      if (!$("#login-step-wait").hidden) call("login_cancel");
+      $("#login-dlg").hidden = true;
+    });
+    $("#login-go").addEventListener("click", async () => {
+      $("#login-err").hidden = true;
+      loginStep("wait");
+      if (!api()) return;   // 미리보기(브라우저)
+      applyCloud(await call("login_start"));
+    });
+    $("#login-reopen").addEventListener("click", () => call("login_reopen"));
+    $("#login-cancel").addEventListener("click", async () => { await call("login_cancel"); loginStep("start"); });
+    $("#sync-now").addEventListener("click", async () => applyCloud(await call("sync_now")));
+    $("#login-out").addEventListener("click", async () => {
+      $("#login-dlg").hidden = true;
+      const r = await call("logout");
+      applyCloud(r || { account: null });
+    });
+    call("account_info").then(applyCloud);
+    // 미리보기(브라우저)에서 화면 확인용: window.__loginDemo("start" | "wait" | "done" | "acct")
+    window.__loginDemo = (s) => {
+      if (s === "done" || s === "acct") {
+        applyCloud({ account: { name: "홍길동", email: "gildong@gmail.com" }, sync: { state: "ok", at: "14:05" } });
+        $("#login-done").textContent = "연결됐어요! 이 PC 일정 12개를 계정에 올렸어요.";
+        $("#login-done").hidden = s !== "done";
+        openLogin("acct");
+      } else openLogin(s);
+    };
+  }
+
   function wireSettings(st) {
     $("#ver-current").textContent = "v" + ((st && st.version) || "1.0");
     $("#upd-auto").checked = !st || st.update_auto !== false;
     $("#gear").addEventListener("click", openSettings);
+    wireLogin();
     // 사이드바 접기·펼치기(이 컴퓨터에 기억). 내용 폭이 바뀌니 캘린더는 다 줄어든 뒤 다시 그림
     const sideMin = (on, anim) => {
       const root = document.documentElement;
