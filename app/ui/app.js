@@ -647,10 +647,19 @@
             calSel = ck;
             openPop(ck, ev.id, base);
           });
-          // 달 경계에서 나뉜 곳: 이번 달 부분이 칸 사이 틈까지 덮어 한 막대처럼
-          const splitL = inM && c > s.c0 && s.lane < limit[c - 1];
-          const splitR = inM && e < s.c1 && s.lane < limit[e + 1];
-          put(el, r, c, e, s.lane, splitL ? -GX : contL ? 0 : 5, splitR ? -GX : contR ? 0 : 5);
+          // 달 경계에서 나뉜 곳: 이번 달 부분이 칸 사이 틈 + 바깥 칸 앞쪽 FADE px까지 덮고, 그 구간에서 흐린 색으로 그라데이션
+          // (바깥 달 부분은 그만큼 짧게 → 겹치지 않음)
+          const FADE = 28;
+          const nbL = c > s.c0 && s.lane < limit[c - 1], nbR = e < s.c1 && s.lane < limit[e + 1];
+          const fl = nbL ? (inM ? -(GX + FADE) : FADE) : null, fr = nbR ? (inM ? -(GX + FADE) : FADE) : null;
+          if (inM && (nbL || nbR)) {
+            const W = GX + FADE;
+            const m = `linear-gradient(to right, ${nbL ? `rgba(0,0,0,.45) 0, #000 ${W}px` : "#000 0"}, ${nbR ? `#000 calc(100% - ${W}px), rgba(0,0,0,.45) 100%` : "#000 100%"})`;
+            el.style.webkitMaskImage = el.style.maskImage = m;
+            if (nbL) el.style.paddingLeft = (6 + W) + "px";    // 제목은 이번 달 칸에서 시작(흐린 쪽 말고)
+            if (nbR) el.style.paddingRight = (6 + W) + "px";
+          }
+          put(el, r, c, e, s.lane, fl !== null ? fl : contL ? 0 : 5, fr !== null ? fr : contR ? 0 : 5);
           c = e + 1;
         }
       });
