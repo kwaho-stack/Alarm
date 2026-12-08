@@ -24,16 +24,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 데스크톱 카드 그림자(0 1 2 .04, 0 8 24 .07)에 가깝게. */
-fun Modifier.softShadow(shape: Shape, elevation: Dp = 10.dp) =
-    shadow(elevation, shape, clip = false, ambientColor = G.Shadow.copy(alpha = 0.10f), spotColor = G.Shadow.copy(alpha = 0.16f))
+/**
+ * 데스크톱 카드 그림자(box-shadow: 0 1px 2px .04, 0 8px 24px .07)와 같은 모양으로 그림(휴대폰은 조금 더 진하게).
+ * 안드로이드 기본 그림자(elevation)는 기기 설정에 따라 아주 옅어져 흰 바탕에서 상자가 잘 안 보였음.
+ * elevation 10dp = 데스크톱 카드와 같은 크기, 작게 주면 그만큼 줄임.
+ */
+fun Modifier.softShadow(shape: Shape, elevation: Dp = 10.dp): Modifier = drawBehind {
+    val k = elevation.toPx() / 10.dp.toPx()
+    shadowLayer(shape, dy = 1.dp.toPx() * k, blur = 2.dp.toPx() * k, alpha = 0.05f)
+    shadowLayer(shape, dy = 8.dp.toPx() * k, blur = 24.dp.toPx() * k, alpha = 0.10f)
+}
+
+/** 흐린 그림자 한 겹: 모양을 조금씩 키운·줄인 판을 여러 장 겹쳐 가장자리가 부드럽게 옅어지게. */
+private fun DrawScope.shadowLayer(shape: Shape, dy: Float, blur: Float, alpha: Float) {
+    val steps = 12
+    val a = alpha / steps
+    for (i in 0 until steps) {
+        val s = blur * ((i + 0.5f) / steps - 0.5f)   // -blur/2 … +blur/2
+        val w = size.width + 2 * s
+        val h = size.height + 2 * s
+        if (w <= 0f || h <= 0f) continue
+        val outline = shape.createOutline(Size(w, h), layoutDirection, this)
+        translate(-s, -s + dy) { drawOutline(outline, G.Shadow.copy(alpha = a)) }
+    }
+}
 
 /** 흰 카드(둥근 20 + 옅은 그림자). */
 @Composable

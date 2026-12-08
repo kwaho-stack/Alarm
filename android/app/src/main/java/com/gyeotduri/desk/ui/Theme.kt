@@ -64,18 +64,18 @@ val COLOR_NAMES = mapOf(
     "red" to "연한 빨강", "pink" to "분홍", "teal" to "청록", "prism" to "프리즘",
 )
 
-// 글꼴: 본문 Pretendard, 큰 제목 Wanted Sans(둘 다 가변 글꼴 → 굵기를 그대로 맞춤)
+// 글꼴: 본문 Pretendard, 큰 제목 Wanted Sans — 굵기마다 따로 만든 글꼴 파일
+// (가변 글꼴 하나로는 휴대폰에서 굵기가 안 먹어 모두 보통 굵기로 보였음)
 val Pretendard = FontFamily(
-    Font(R.font.pretendard, FontWeight.W400),
-    Font(R.font.pretendard, FontWeight.W500),
-    Font(R.font.pretendard, FontWeight.W600),
-    Font(R.font.pretendard, FontWeight.W700),
-    Font(R.font.pretendard, FontWeight.W800),
+    Font(R.font.pretendard_400, FontWeight.W400),
+    Font(R.font.pretendard_500, FontWeight.W500),
+    Font(R.font.pretendard_600, FontWeight.W600),
+    Font(R.font.pretendard_700, FontWeight.W700),
+    Font(R.font.pretendard_800, FontWeight.W800),
 )
 val WantedSans = FontFamily(
-    Font(R.font.wanted_sans, FontWeight.W600),
-    Font(R.font.wanted_sans, FontWeight.W700),
-    Font(R.font.wanted_sans, FontWeight.W800),
+    Font(R.font.wanted_sans_600, FontWeight.W600),
+    Font(R.font.wanted_sans_800, FontWeight.W800),
 )
 
 fun ts(
