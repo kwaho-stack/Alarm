@@ -72,8 +72,8 @@ private val BASE_YM: YearMonth = YearMonth.now()
 fun pageMonth(page: Int): YearMonth = BASE_YM.plusMonths((page - MONTH_PAGE0).toLong())
 fun monthPage(ym: YearMonth): Int = MONTH_PAGE0 + (ym.year - BASE_YM.year) * 12 + (ym.monthValue - BASE_YM.monthValue)
 
-// 칸 위 일정 줄: 데스크톱과 같은 간격(줄 24 = 꼬리표 17 + 틈, 첫 줄은 칸 윗선에서 33)
-private val LANE = 24.dp
+// 칸 위 일정 줄: 줄 20 = 꼬리표 17 + 틈 3(데스크톱보다 촘촘), 첫 줄은 칸 윗선에서 33
+private val LANE = 20.dp
 private val LANE_TOP = 33.dp
 private val CHIP_H = 17.dp
 private val GAP = 4.dp

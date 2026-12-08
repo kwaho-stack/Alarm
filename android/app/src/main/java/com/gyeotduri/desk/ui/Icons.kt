@@ -35,4 +35,6 @@ object Ico {
     val Bell = stroke(2.2f, "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a1.94 1.94 0 0 0 3.4 0")
     val Trash = stroke(1.8f, "M4 7h16", "M10 11v6", "M14 11v6", "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12", "M9 7V4h6v3")
     val Check = stroke(2.6f, "M5 12.5l4.5 4.5L19 7.5")
+    val Clock = stroke(2f, "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5v4.5l3 2")
+    val Repeat = stroke(2f, "M17 2.5l3 3-3 3", "M4 11.5v-1a5 5 0 0 1 5-5h11", "M7 21.5l-3-3 3-3", "M20 12.5v1a5 5 0 0 1-5 5H4")
 }
