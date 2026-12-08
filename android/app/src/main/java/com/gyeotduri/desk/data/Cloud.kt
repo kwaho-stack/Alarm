@@ -18,6 +18,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.gyeotduri.desk.core.Canon
+import com.gyeotduri.desk.core.LiveSession
 import com.gyeotduri.desk.core.RemoteDoc
 import com.gyeotduri.desk.core.SyncState
 import com.gyeotduri.desk.core.applyRemote
@@ -30,6 +31,9 @@ import com.gyeotduri.desk.core.tsOf
 import com.gyeotduri.desk.core.unflatEvents
 import com.gyeotduri.desk.core.unflatLunar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +53,8 @@ import java.time.format.DateTimeFormatter
 /**
  * 구글 로그인 + 클라우드 동기화 — 데스크톱 프로그램(cloud.py) · 웹 캘린더와 같은 Firebase 계정 · 같은 일정.
  * 로그인: 안드로이드 계정 고르기(Credential Manager) → 구글 ID 토큰 → Firebase(signInWithIdp) → refresh token 보관.
- * 동기화: Firestore REST(데스크톱과 같은 방식) — 켜져 있는 동안 1분마다 + 고칠 때마다.
+ * 동기화: Firestore REST(데스크톱과 같은 방식) — 고칠 때마다 + 다른 곳에서 바뀌면 곧바로(실시간 연결, core/Live.kt).
+ *        실시간 연결이 안 되는 곳에서는 1분마다.
  */
 object Cloud {
     private const val API_KEY = "AIzaSyAVmekAxw5WCusZIYkSl52WI3IUNkbMyJk"   // 웹 앱 공개용 식별자(비밀 아님)
@@ -60,7 +65,9 @@ object Cloud {
     private const val FS_URL = "https://firestore.googleapis.com/v1/$FS_ROOT"
     private const val TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=$API_KEY"
     private const val IDP_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=$API_KEY"
-    private const val SYNC_EVERY = 60_000L
+    private const val SYNC_EVERY = 60_000L          // 실시간 연결이 안 될 때
+    private const val SYNC_EVERY_LIVE = 600_000L    // 실시간 연결 중에도 혹시 몰라 가끔
+    private const val LIVE_RENEW = 50 * 60_000L     // 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
     private const val OVERLAP_S = 10L
 
     data class Account(val uid: String, val email: String, val name: String, val photo: String)
@@ -86,6 +93,7 @@ object Cloud {
     private var idExp = 0L
     private val lock = Mutex()
     private val kick = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var live = false
 
     private class CloudError(msg: String, val code: Int = 0) : Exception(msg)
 
@@ -251,14 +259,47 @@ object Cloud {
 
     fun requestSync() { kick.trySend(Unit) }
 
-    /** 앱이 화면에 있는 동안 돌림: 1분마다 + 고치면 곧바로(연달아 고치면 모아서). */
-    suspend fun loop() {
+    /** 앱이 화면에 있는 동안 돌림: 고치면 곧바로(연달아 고치면 모아서) + 실시간 연결로 알림 오면 곧바로. */
+    suspend fun loop() = coroutineScope {
+        launch { listenLoop() }
         requestSync()
         while (true) {
-            val kicked = withTimeoutOrNull(SYNC_EVERY) { kick.receive() } != null
+            val kicked = withTimeoutOrNull(if (live) SYNC_EVERY_LIVE else SYNC_EVERY) { kick.receive() } != null
             if (kicked) { delay(1500); kick.tryReceive() }
             if (account != null) syncNow()
         }
+    }
+
+    /** 실시간 연결을 열어 두고, 끊기면 다시(잘 안 되면 점점 길게 쉬었다가, 최대 5분). */
+    private suspend fun listenLoop() {
+        var wait = 2_000L
+        try {
+            while (true) {
+                val acc = account
+                val since = if (acc == null) null else withContext(Dispatchers.IO) { SyncState.parse(read("sync.json"), acc.uid).last }
+                if (acc == null || since == null) { live = false; delay(5_000); continue }   // 로그인 전 · 첫 동기화 전
+                val ok = runCatching { listenOnce(acc.uid, since) }.getOrDefault(false)
+                live = false
+                if (ok) { wait = 2_000L; continue }
+                idToken = null                       // 키 문제일 수 있으니 다음엔 새 키로
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(300_000L)
+            }
+        } finally { live = false }
+    }
+
+    private suspend fun listenOnce(uid: String, since: String): Boolean = coroutineScope {
+        val s = LiveSession(PROJECT)
+        val watcher = launch(Dispatchers.IO) { try { awaitCancellation() } finally { s.abort() } }   // 앱이 뒤로 가면 연결 끊기
+        try {
+            withContext(Dispatchers.IO) {
+                val started = System.currentTimeMillis()
+                s.run(token(), uid, since,
+                    onLive = { live = true },
+                    onChanged = { requestSync() },
+                    stop = { account?.uid != uid || System.currentTimeMillis() - started > LIVE_RENEW })
+            }
+        } finally { watcher.cancel() }
     }
 
     suspend fun syncNow() = lock.withLock {

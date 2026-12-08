@@ -97,10 +97,9 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
             ProfileButton(signedIn, onClick = { if (signedIn) accountOpen = true else login() })
         }
         Spacer(Modifier.height(22.dp))
-        if (!signedIn) {
-            LoginCard(onClick = login)
-            Spacer(Modifier.height(14.dp))
-        }
+        // 로그인 뒤에도 같은 모양 그대로(문구만 바뀜)
+        LoginCard(signedIn, today, onClick = login)
+        Spacer(Modifier.height(14.dp))
         DayBox("오늘 일정", today, "오늘은 일정이 없어요", onOpen)
         Spacer(Modifier.height(14.dp))
         DayBox("내일 일정", today.plusDays(1), "내일은 일정이 없어요", onOpen)
@@ -133,20 +132,26 @@ private fun ProfileButton(signedIn: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LoginCard(onClick: () -> Unit) {
+private fun LoginCard(signedIn: Boolean, today: LocalDate, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.AccentSoft)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("로그인하고 일정 맞추기", style = ts(15.sp, W7))
+            Text(if (signedIn) "모바일로 간편하게 사용해보세요" else "로그인하고 일정 맞추기", style = ts(15.sp, W7))
             Spacer(Modifier.height(3.dp))
-            Text("PC 프로그램과 일정이 자동으로 같아져요", style = ts(13.sp, W5, G.InkSoft))
+            Text(
+                if (signedIn) "${today.year}년 ${today.monthValue}월 ${today.dayOfMonth}일 (${DAYS_KO[today.dow]})"
+                else "PC 프로그램과 일정이 자동으로 같아져요",
+                style = ts(13.sp, W5, G.InkSoft),
+            )
         }
-        Spacer(Modifier.width(10.dp))
-        // 누른 뒤에도 글씨는 그대로 '로그인'(두 번 눌러도 Cloud.signIn 이 한 번만 진행)
-        Pill("로그인", primary = true, height = 36.dp, onClick = onClick)
+        if (!signedIn) {
+            Spacer(Modifier.width(10.dp))
+            // 누른 뒤에도 글씨는 그대로 '로그인'(두 번 눌러도 Cloud.signIn 이 한 번만 진행)
+            Pill("로그인", primary = true, height = 36.dp, onClick = onClick)
+        }
     }
 }
 

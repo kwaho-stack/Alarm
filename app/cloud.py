@@ -9,6 +9,12 @@
   이 PC 안 주소(http://127.0.0.1:임시포트)로 넘겨 받는다. 키는 Windows DPAPI 로 암호화해
   %LOCALAPPDATA%\\OTAlarm\\account.json 에 둔다(다른 PC·다른 Windows 사용자는 못 풂).
 
+실시간(카톡처럼 연결을 열어 둠)
+  켜져 있는 동안 Firestore 와 연결 하나를 열어 두고(웹 SDK 와 같은 WebChannel 방식) 이 계정의
+  일정이 바뀌면 서버가 바로 알려 준다 → 알림을 받으면 아래 동기화(바뀐 것만 받기)를 곧바로 돌림.
+  연결 감시는 '마지막으로 맞춘 시각 이후 바뀐 문서'만 보므로 다시 붙어도 읽기(요금)가 거의 없다.
+  연결이 안 되는 곳(회사 프록시 등)에서는 예전처럼 1분마다 확인.
+
 동기화(웹과 같은 저장 구조)
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
@@ -20,6 +26,7 @@
 """
 
 import base64
+import codecs
 import datetime as _dt
 import json
 import os
@@ -42,7 +49,12 @@ WEB_URL = "kwaho-stack.github.io/Alarm"
 FS_ROOT = f"projects/{PROJECT}/databases/(default)/documents"
 FS_URL = "https://firestore.googleapis.com/v1/" + FS_ROOT
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=" + API_KEY
-SYNC_EVERY = 60          # 초: 켜져 있는 동안 이만큼마다 받아 오기
+SYNC_EVERY = 60          # 초: 실시간 연결이 안 될 때 이만큼마다 받아 오기
+SYNC_EVERY_LIVE = 600    # 초: 실시간 연결 중에도 혹시 몰라 가끔 확인
+LISTEN_URL = "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel"
+LISTEN_DB = f"projects/{PROJECT}/databases/(default)"
+LISTEN_RENEW = 50 * 60   # 초: 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
+LISTEN_READ_TIMEOUT = 75 # 초: 서버가 30초마다 '살아 있음'을 보냄 → 이만큼 조용하면 끊긴 것
 LOGIN_TIMEOUT = 300      # 초: 브라우저 로그인 기다리는 최대 시간
 OVERLAP = 10             # 초: 받아 오기 구간을 조금 겹쳐 놓치는 문서가 없게
 EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before")
@@ -302,6 +314,98 @@ class _LoginServer:
             pass
 
 
+# ---------------------------------------------------------------- 실시간 연결(WebChannel)
+class _Chunks:
+    """WebChannel 응답 조각 풀기: '길이\n' + JSON(길이는 UTF-16 글자 수) 이 이어서 옴."""
+
+    def __init__(self):
+        self.buf = ""
+
+    @staticmethod
+    def _take(text, units):
+        n = 0
+        for i, ch in enumerate(text):
+            if n >= units:
+                return i
+            n += 2 if ord(ch) > 0xFFFF else 1
+        return len(text) if n >= units else -1
+
+    def feed(self, text):
+        self.buf += text
+        out = []
+        while True:
+            nl = self.buf.find("\n")
+            if nl < 0:
+                break
+            head = self.buf[:nl].strip()
+            if not head.isdigit():
+                raise ValueError("bad chunk")
+            end = self._take(self.buf[nl + 1:], int(head))
+            if end < 0:
+                break
+            out.append(json.loads(self.buf[nl + 1:nl + 1 + end]))
+            self.buf = self.buf[nl + 1 + end:]
+        return out
+
+
+def listen_events(arrays, state):
+    """서버가 보낸 [번호, 내용] 묶음을 읽어 state 를 고친다.
+    돌려줌: 'changed'(일정이 바뀜) · 'error' · 'close' · None.
+    state: {'aid': 마지막 번호, 'current': 처음 결과를 다 받은 target 번호들, 'targets': 전체 target 번호들,
+            'pending': 처음 결과에 문서가 있었는지(있으면 다 받은 뒤 한 번 맞춤)}"""
+    result = None
+    for item in arrays:
+        if not isinstance(item, list) or len(item) < 2:
+            continue
+        state["aid"] = item[0]
+        body = item[1]
+        if isinstance(body, dict):                       # {"__sm__": {"status": ...}} = 오류
+            return "error"
+        if not isinstance(body, list):
+            continue
+        for m in body:
+            if m in ("close", "stop"):
+                return "close"
+            if not isinstance(m, dict):
+                continue
+            tc = m.get("targetChange")
+            if tc:
+                if tc.get("cause") or tc.get("targetChangeType") == "REMOVE":
+                    return "error"
+                if tc.get("targetChangeType") == "CURRENT":
+                    state["current"] |= set(tc.get("targetIds") or state["targets"])
+                    if state["current"] >= state["targets"] and state.get("pending"):
+                        state["pending"] = False
+                        result = "changed"
+                continue
+            if any(k in m for k in ("documentChange", "documentDelete", "documentRemove")):
+                if state["current"] >= state["targets"]:
+                    result = "changed"
+                else:
+                    state["pending"] = True
+    return result
+
+
+def listen_targets(uid, since):
+    """이 계정의 events · lunar 에서 since 이후 바뀐 문서만 지켜보는 요청 두 개."""
+    out = []
+    for i, col in enumerate(("events", "lunar")):
+        q = {"from": [{"collectionId": col}]}
+        if since:
+            q["where"] = {"fieldFilter": {"field": {"fieldPath": "updatedAt"}, "op": "GREATER_THAN",
+                                          "value": {"timestampValue": since}}}
+        out.append({"database": LISTEN_DB, "addTarget": {"targetId": 2 + 2 * i,
+                    "query": {"parent": f"{FS_ROOT}/users/{uid}", "structuredQuery": q}}})
+    return out
+
+
+def _listen_url(**q):
+    qs = {"database": LISTEN_DB, "VER": "8"}
+    qs.update(q)
+    qs.update({"zx": secrets.token_hex(6), "t": "1"})
+    return LISTEN_URL + "?" + urllib.parse.urlencode(qs)
+
+
 # ---------------------------------------------------------------- 계정 + 동기화
 class Cloud:
     def __init__(self, on_change=None, on_status=None, directory=None):
@@ -318,6 +422,8 @@ class Cloud:
         self._login_state = {"state": "idle"}
         self._status = {"state": "idle", "at": None, "error": None, "uploaded": None}
         self._thread = None
+        self._listen_thread = None
+        self.live = False                                # 실시간 연결이 살아 있는지
         self.http = _http                                # 통신(테스트에서 가짜로 바꿔 끼움)
 
     # ---- 파일
@@ -507,7 +613,7 @@ class Cloud:
             return
         def loop():
             while True:
-                self._kick.wait(SYNC_EVERY)
+                self._kick.wait(SYNC_EVERY_LIVE if self.live else SYNC_EVERY)
                 time.sleep(1.5 if self._kick.is_set() else 0)   # 연달아 저장하면 한 번에 올림
                 self._kick.clear()
                 if self.account():
@@ -517,11 +623,80 @@ class Cloud:
                         pass
         self._thread = threading.Thread(target=loop, name="cloud-sync", daemon=True)
         self._thread.start()
+        self._listen_thread = threading.Thread(target=self._listen_loop, name="cloud-live", daemon=True)
+        self._listen_thread.start()
         if self.account():
             self.request_sync()
 
     def request_sync(self):
         self._kick.set()
+
+    # ---- 실시간 연결: 바뀌면 서버가 바로 알려 줌 → 곧바로 동기화
+    def _listen_loop(self):
+        wait = 2
+        while True:
+            acc = self.account()
+            last = (self._read("sync.json", {}) or {}).get("last") if acc else None
+            if not acc or not last:          # 로그인 전 · 첫 동기화 전에는 기다림
+                self.live = False
+                time.sleep(5)
+                continue
+            try:
+                ok = self._listen_once(acc["uid"], last)
+            except Exception:
+                ok = False
+            self.live = False
+            if ok:
+                wait = 2
+                continue
+            time.sleep(wait)                 # 잘 안 되면 점점 길게 쉬었다가 다시(최대 5분)
+            wait = min(wait * 2, 300)
+
+    def _listen_once(self, uid, since):
+        """연결 하나를 열어 두고 알림을 기다림. 정상적으로 다시 열어야 할 때 True, 오류면 False."""
+        token = self.id_token()
+        msgs = listen_targets(uid, since)
+        body = {"count": str(len(msgs)), "ofs": "0"}
+        for i, m in enumerate(msgs):
+            body[f"req{i}___data__"] = json.dumps(m)
+        hdr = {"Authorization": "Bearer " + token, "Content-Type": "application/x-www-form-urlencoded",
+               "google-cloud-resource-prefix": LISTEN_DB}
+        req = urllib.request.Request(_listen_url(RID=str(secrets.randbelow(80000) + 10000), CVER="22",
+                                                 **{"X-HTTP-Session-Id": "gsessionid"}),
+                                     data=urllib.parse.urlencode(body).encode("utf-8"), headers=hdr, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            gsid = r.headers.get("X-HTTP-Session-Id") or ""
+            first = _Chunks().feed(r.read().decode("utf-8"))
+        sid = first[0][0][1][1]
+        state = {"aid": 0, "current": set(), "targets": {m["addTarget"]["targetId"] for m in msgs}, "pending": False}
+        if listen_events([a for c in first for a in c], state) == "error":
+            return False
+        started = time.time()
+        while True:
+            q = {"RID": "rpc", "SID": sid, "CI": "0", "AID": str(state["aid"]), "TYPE": "xmlhttp"}
+            if gsid:
+                q["gsessionid"] = gsid
+            req = urllib.request.Request(_listen_url(**q), headers={"Authorization": "Bearer " + token})
+            with urllib.request.urlopen(req, timeout=LISTEN_READ_TIMEOUT) as r:
+                dec = codecs.getincrementaldecoder("utf-8")()
+                chunks = _Chunks()
+                while True:
+                    b = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
+                    if not b:
+                        break
+                    got = listen_events([a for c in chunks.feed(dec.decode(b)) for a in c], state)
+                    if got == "error":
+                        self._id_token = None     # 키 문제일 수 있으니 다음엔 새 키로
+                        return False
+                    if got == "close":
+                        return True
+                    if state["current"] >= state["targets"]:
+                        self.live = True
+                    if got == "changed":
+                        self.request_sync()
+                    acc = self.account()
+                    if not acc or acc["uid"] != uid or time.time() - started > LISTEN_RENEW:
+                        return True              # 로그아웃 · 다른 계정 · 키 바꿀 때 → 새로 엶
 
     def _first_sync(self):
         try:

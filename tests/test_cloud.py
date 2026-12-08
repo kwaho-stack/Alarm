@@ -147,5 +147,52 @@ class CloudTest(unittest.TestCase):
         self.assertIsNone(self.c.sync()["account"])
 
 
+class LiveTest(unittest.TestCase):
+    """실시간 연결: 응답 조각 풀기 · 알림 해석."""
+
+    def test_chunks_split_and_utf16(self):
+        a = json.dumps([[1, [{"x": "가😀"}]]], ensure_ascii=False)
+        n = len(a.encode("utf-16-le")) // 2          # 서버가 세는 글자 수(UTF-16)
+        text = f"{n}\n{a}14\n[[2,[\"noop\"]]]"
+        ch = cloud._Chunks()
+        out = []
+        for i in range(0, len(text), 3):            # 아무 데서나 끊겨 와도
+            out += ch.feed(text[i:i + 3])
+        self.assertEqual(out, [[[1, [{"x": "가😀"}]]], [[2, ["noop"]]]])
+
+    def st(self):
+        return {"aid": 0, "current": set(), "targets": {2, 4}, "pending": False}
+
+    def test_change_after_current(self):
+        st = self.st()
+        add = [[1, [{"targetChange": {"targetChangeType": "ADD", "targetIds": [2]}}]],
+               [2, [{"targetChange": {"targetChangeType": "ADD", "targetIds": [4]}}]]]
+        self.assertIsNone(cloud.listen_events(add, st))
+        self.assertIsNone(cloud.listen_events([[3, [{"targetChange": {"targetChangeType": "CURRENT", "targetIds": [2, 4]}}]],
+                                               [4, [{"targetChange": {"targetChangeType": "NO_CHANGE", "readTime": "x"}}]]], st))
+        self.assertEqual(cloud.listen_events([[5, ["noop"]]], st), None)
+        self.assertEqual(cloud.listen_events([[6, [{"documentChange": {"document": {}, "targetIds": [2]}}]]], st), "changed")
+        self.assertEqual(st["aid"], 6)
+
+    def test_initial_docs_sync_once_when_current(self):
+        st = self.st()
+        self.assertIsNone(cloud.listen_events([[1, [{"documentChange": {"targetIds": [2]}}]],
+                                               [2, [{"targetChange": {"targetChangeType": "CURRENT", "targetIds": [2]}}]]], st))
+        self.assertEqual(cloud.listen_events([[3, [{"targetChange": {"targetChangeType": "CURRENT", "targetIds": [4]}}]]], st), "changed")
+        self.assertIsNone(cloud.listen_events([[4, ["noop"]]], st))
+
+    def test_errors(self):
+        self.assertEqual(cloud.listen_events([[1, {"__sm__": {"status": [{"error": {"code": 401}}]}}]], self.st()), "error")
+        self.assertEqual(cloud.listen_events([[1, [{"targetChange": {"targetChangeType": "REMOVE", "cause": {"code": 7}}}]]], self.st()), "error")
+        self.assertEqual(cloud.listen_events([[1, ["close"]]], self.st()), "close")
+
+    def test_targets_query_since(self):
+        t = cloud.listen_targets("U1", "2026-12-08T00:00:00Z")
+        self.assertEqual([m["addTarget"]["targetId"] for m in t], [2, 4])
+        self.assertEqual(t[1]["addTarget"]["query"]["parent"], cloud.FS_ROOT + "/users/U1")
+        self.assertEqual(t[1]["addTarget"]["query"]["structuredQuery"]["from"][0]["collectionId"], "lunar")
+        self.assertEqual(t[0]["addTarget"]["query"]["structuredQuery"]["where"]["fieldFilter"]["op"], "GREATER_THAN")
+
+
 if __name__ == "__main__":
     unittest.main()
