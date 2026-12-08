@@ -184,7 +184,14 @@
                 <input class="tseg__in" id="calpop-time" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off" aria-label="시간(24시간제)" />
               </div>
             </div>
-            <!-- 다중 일정: 왼쪽 누르면 아래로 펼쳐짐(기간 · 반복), 오른쪽은 현재 상태 -->
+            <!-- 기간 설정: 시간 지정 줄과 같은 5:5. '~ 까지'를 누르면 입력창이 잠시 사라지고 캘린더에서 끝나는 날을 고름 -->
+            <div class="calpop__opt calpop__opt--full">
+              <div class="tseg mspan" id="calpop-span">
+                <span class="mspan__k">기간 설정</span>
+                <button type="button" class="mspan__to is-ph" id="calpop-to-b"><span id="calpop-to-t">~ 까지</span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span></button>
+              </div>
+            </div>
+            <!-- 다중 일정: 왼쪽 누르면 아래로 펼쳐짐(반복), 오른쪽은 현재 상태 -->
             <div class="calpop__opt calpop__opt--full">
               <div class="mseg" id="calpop-multi">
                 <div class="mseg__head">
@@ -192,11 +199,6 @@
                   <span class="mseg__val" id="calpop-multi-val">반복 안 함</span>
                 </div>
                 <div class="fold"><div class="fold__in"><div class="mseg__body">
-                  <!-- 기간: 시간 지정 줄과 같은 5:5. '~까지'를 누르면 입력창이 잠시 사라지고 캘린더에서 끝나는 날을 고름 -->
-                  <div class="mspan" id="calpop-span">
-                    <span class="mspan__k">기간</span>
-                    <button type="button" class="mspan__to is-ph" id="calpop-to-b"><span id="calpop-to-t">~ 까지</span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span></button>
-                  </div>
                   <!-- 반복: 위 줄들과 같은 5:5, 두 줄 × 2개 -->
                   <div class="mrep" id="calpop-rep"><button type="button" data-v="">반복 안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
                   <div class="fold" id="calpop-days-fold"><div class="fold__in"><div class="mdays" id="calpop-days"><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div></div></div>

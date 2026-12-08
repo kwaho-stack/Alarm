@@ -914,7 +914,7 @@
     const lo = r.k0 < r.k1 ? r.k0 : r.k1, hi = r.k0 < r.k1 ? r.k1 : r.k0;
     if (lo === hi) { markRange(null); return; }
     calSel = lo;
-    openPop(lo, null, null, { from: lo, to: hi, anchor: r.k1, open: true });
+    openPop(lo, null, null, { from: lo, to: hi, anchor: r.k1 });
   }
 
   // ----- 일정 입력창 -----
@@ -934,7 +934,7 @@
     $("#calpop-before").disabled = !$("#calpop-alarm").checked;
     if (!$("#calpop").hidden && pop.key) followPop();
   }
-  // 다중 설정: 오른쪽 칸에 현재 상태, 펼치면 기간·반복
+  // 다중 설정: 오른쪽 칸에 현재 반복, 펼치면 반복 고르기(기간은 위 '기간 설정' 줄)
   const md = (k) => { const d = k2d(k); return (d.getMonth() + 1) + "/" + d.getDate(); };
   const longDate = (k) => { const d = k2d(k); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ")"; };
   const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];   // 월 … 일 순서로 표시
@@ -951,14 +951,14 @@
   function syncMulti() {
     // 기간을 정하면 반복은 자동으로 '반복 안 함'(매주·매월·매년은 못 누름)
     if (pop.to) { pop.rep = ""; pop.days = []; }
-    // 오른쪽 상태 칸: 기간 / 매주 / 매월 / 매년 / 반복 안 함
-    $("#calpop-multi-val").textContent = pop.to ? "기간" : ({ weekly: "매주", monthly: "매월", yearly: "매년" }[pop.rep] || "반복 안 함");
+    // 오른쪽 상태 칸: 매주 / 매월 / 매년 / 반복 안 함
+    $("#calpop-multi-val").textContent = { weekly: "매주", monthly: "매월", yearly: "매년" }[pop.rep] || "반복 안 함";
     $("#calpop-multi").classList.toggle("is-open", pop.open);
     $("#calpop-to-t").textContent = pop.to ? "~ " + (k2d(pop.to).getMonth() + 1) + "월 " + k2d(pop.to).getDate() + "일" : "~ 까지";
     $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
     $("#calpop-to-x").hidden = !pop.to;
     $("#calpop-span").classList.toggle("is-filled", !!pop.to);
-    $("#calpop-multi").classList.toggle("is-filled", !!(pop.to || pop.rep));
+    $("#calpop-multi").classList.toggle("is-filled", !!pop.rep);
     $$("#calpop-rep button").forEach((b) => {
       b.classList.toggle("is-on", b.dataset.v === pop.rep);
       b.disabled = !!pop.to && b.dataset.v !== "";
@@ -1186,8 +1186,8 @@
     const dt = new Date(yy, mm - 1, dd);
     pop = Object.assign({}, POP0, { key, id: id || null, base: base || key });
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
-    // 기간·반복이 있는 일정은 다중 일정을 펼친 채로 열림
-    if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice(), open: !!(cur.end || cur.repeat) });
+    // 반복이 있는 일정은 다중 일정을 펼친 채로 열림
+    if (cur) Object.assign(pop, { from: pop.base, to: cur.end || "", rep: cur.repeat || "", days: (cur.days || []).slice(), open: !!cur.repeat });
     else if (opts) Object.assign(pop, { from: opts.from, to: opts.to, hl: [opts.from, opts.to], anchor: opts.anchor || null, open: !!opts.open });
     else pop.from = key;
     $("#calpop-date").textContent = opts && opts.to ? spanHead(opts.from, opts.to) : mm + "월 " + dd + "일 (" + DAYS[dt.getDay()] + ")";
@@ -1346,7 +1346,7 @@
     $("#calpop-cancel").addEventListener("click", closePop);
     $("#calpop-x").addEventListener("click", closePop);
     $("#calpop-del").addEventListener("click", deletePop);
-    // 다중 일정: 누르면 아래로 펼쳐짐(기간 · 반복)
+    // 다중 일정: 누르면 아래로 펼쳐짐(반복)
     $("#calpop-multi-tog").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });
     $("#calpop-multi-val").addEventListener("click", () => { pop.open = !pop.open; syncMulti(); });   // 오른쪽 상태 칸을 눌러도 펼침
     // '~까지' → 캘린더에서 끝나는 날 고르기. ×는 끝나는 날 지우기(하루짜리)

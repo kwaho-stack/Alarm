@@ -831,8 +831,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mseg__body > .fold.is-open { margin-top: 0; }
 .calpop.is-instant .fold, .calpop.is-instant .fold__in, .calpop.is-instant .mseg__lab svg { transition: none; }   /* 새로 열 때는 바로 그 모양으로 */
 .mseg__body { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 2px; }
-/* 기간: 시간 지정 줄과 같은 5:5(왼쪽 '기간', 오른쪽 흰 버튼 '~ 까지') */
-.mspan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 26px; }
+/* 기간 설정: 시간 지정(tseg)과 같은 회색 틀 5:5(왼쪽 '기간 설정', 오른쪽 흰 버튼 '~ 까지') */
 .mspan__k { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .mspan.is-filled .mspan__k { color: var(--ink); }
 .mspan__to {
