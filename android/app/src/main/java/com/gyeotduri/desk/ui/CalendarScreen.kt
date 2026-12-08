@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +75,7 @@ private val PAD = 4.dp
 
 /** 캘린더 — 데스크톱 캘린더 그대로(제목줄 · 요일 · 네모 칸 · 일정 막대). 좌우로 밀면 달이 넘어감. */
 @Composable
-fun CalendarScreen(pager: PagerState) {
+fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val ym = pageMonth(pager.currentPage)
@@ -91,6 +92,15 @@ fun CalendarScreen(pager: PagerState) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         sel = d
         editor = EditorReq(d, id)
+    }
+
+    // 홈에서 일정을 눌러 넘어온 경우: 그 달로 가서 그 날 · 그 일정을 엶
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(250)   // 캘린더가 먼저 보인 뒤 아래에서 창이 올라오게
+        pager.scrollToPage(monthPage(YearMonth.from(r.date)))
+        if (r.lunar) lunarSheet = r.id else { sel = r.date; editor = EditorReq(r.date, r.id) }
+        onOpened()
     }
 
     Column(Modifier.fillMaxSize().padding(top = top + 6.dp, start = 12.dp, end = 12.dp, bottom = tabBarSpace() + 8.dp)) {

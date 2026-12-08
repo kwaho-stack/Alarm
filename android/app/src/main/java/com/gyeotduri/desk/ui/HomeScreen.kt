@@ -1,12 +1,11 @@
 package com.gyeotduri.desk.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,268 +15,195 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import com.gyeotduri.desk.R
-import com.gyeotduri.desk.alarm.Alarms
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Occ
-import com.gyeotduri.desk.core.beforeText
 import com.gyeotduri.desk.core.dow
-import com.gyeotduri.desk.core.nextSlot
-import com.gyeotduri.desk.core.otCapacity
-import com.gyeotduri.desk.core.ruleText
-import com.gyeotduri.desk.core.slotText
 import com.gyeotduri.desk.data.Store
+import com.gyeotduri.desk.update.Updater
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalDateTime
 
-/** 홈: 인사 · 오늘 일정 · 초과근무 가능 시간 · 매 시 기록 알림 (데스크톱 첫 화면과 같은 구성) */
+/** 홈에서 일정을 누르면 캘린더에서 그 날 · 그 일정을 엶. */
+data class OpenReq(val date: LocalDate, val id: String, val lunar: Boolean)
+
+/** 홈: 제목 · 로그인 · 오늘 일정 · 내일 일정 · 앱 업데이트 */
 @Composable
-fun HomeScreen(onOpenCalendar: () -> Unit) {
-    // 1분마다 시각을 새로(다음 알림·날짜가 바뀌게)
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
+fun HomeScreen(onOpen: (OpenReq) -> Unit) {
+    // 날짜가 바뀌면(자정) 오늘·내일도 바뀌게 1분마다 확인
+    var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000L - (System.currentTimeMillis() % 60_000L))
-            now = LocalDateTime.now()
+            today = LocalDate.now()
         }
     }
-    val today = now.toLocalDate()
+    val ctx = LocalContext.current
+    // 켤 때 한 번 새 버전 확인(윈도우 프로그램처럼)
+    LaunchedEffect(Unit) { Updater.checkOnce(ctx) }
+    val soon = { Toast.makeText(ctx, "로그인은 곧 지원돼요", Toast.LENGTH_SHORT).show() }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = top + 10.dp, start = 20.dp, end = 20.dp, bottom = tabBarSpace() + 20.dp),
+            .padding(top = top + 12.dp, start = 20.dp, end = 20.dp, bottom = tabBarSpace() + 20.dp),
     ) {
-        Text("곁두리 데스크", style = ts(17.sp, W8, family = WantedSans, spacing = (-0.01).em), modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 14.dp))
-        Hero(today)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                "곁두리\n데스크", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.02).em, lineHeight = 33.sp),
+                modifier = Modifier.weight(1f).padding(start = 2.dp, top = 4.dp),
+            )
+            ProfileButton(onClick = soon)
+        }
+        Spacer(Modifier.height(22.dp))
+        LoginCard(onClick = soon)
         Spacer(Modifier.height(14.dp))
-        TodayCard(today, onOpenCalendar)
+        DayBox("오늘 일정", today, "오늘은 일정이 없어요", onOpen)
         Spacer(Modifier.height(14.dp))
-        OtCard(today)
+        DayBox("내일 일정", today.plusDays(1), "내일은 일정이 없어요", onOpen)
         Spacer(Modifier.height(14.dp))
-        AlarmCard(now)
+        UpdateBox()
     }
 }
 
+/** 오른쪽 위 동그란 프로필(로그인 전에는 빈 사람 모양). */
 @Composable
-private fun Hero(today: LocalDate) {
-    val info = Store.info(today)
-    val haptic = LocalHapticFeedback.current
-    val ctx = LocalContext.current
-    val shape = RoundedCornerShape(20.dp)
-    val date = "${today.year}년 ${today.monthValue}월 ${today.dayOfMonth}일 ${DAYS_KO[today.dow]}요일" +
-        (if (info.holiday && info.reason != null && !info.reason.endsWith("요일")) " · " + info.reason else "")
+private fun ProfileButton(onClick: () -> Unit) {
     Box(
-        Modifier
-            .fillMaxWidth()
-            .softShadow(shape)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    0f to Color(0xFFEFE9FF), 0.55f to Color(0xFFF5F1FF), 1f to Color.White,
-                    start = Offset.Zero, end = Offset(900f, 420f),
-                )
-            ),
+        Modifier.padding(top = 4.dp).size(44.dp).press(onClick = onClick).clip(CircleShape).background(G.Surface2),
+        contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painterResource(R.drawable.hero_doc), contentDescription = null,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = 24.dp).width(150.dp).alpha(0.5f),
-        )
-        Column(Modifier.padding(22.dp)) {
-            Text("안녕하세요 👋", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.02).em))
-            Spacer(Modifier.height(6.dp))
-            Text(date, style = ts(14.sp, W5, G.InkSoft))
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    buildAnnotatedString {
-                        append("오늘은 ")
-                        withStyle(SpanStyle(color = G.Accent, fontWeight = W8)) { append(if (info.holiday) "휴일" else "평일") }
-                        append("입니다")
-                    },
-                    style = ts(18.sp, W7, spacing = (-0.02).em),
-                )
-                Spacer(Modifier.width(6.dp))
-                // 오늘만 평일 ↔ 휴일 바꾸기(매 시 알림 시각도 따라 바뀜)
-                Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(G.AccentTint)
-                        .press { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.swapToday(); Alarms.schedule(ctx) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Ico.Swap, if (info.holiday) "평일로 바꾸기" else "휴일로 바꾸기", tint = G.Accent, modifier = Modifier.size(17.dp)) }
-            }
+        Canvas(Modifier.size(22.dp)) {
+            val c = Color(0xFFB4B4BC)
+            drawCircle(c, radius = size.width * 0.22f, center = Offset(size.width / 2, size.height * 0.32f))
+            drawArc(c, 180f, 180f, true, topLeft = Offset(size.width * 0.12f, size.height * 0.62f), size = Size(size.width * 0.76f, size.height * 0.7f))
         }
     }
 }
 
 @Composable
-private fun TodayCard(today: LocalDate, onOpenCalendar: () -> Unit) {
-    val cal = Store.cal
-    val list = remember(Store.events, Store.lunar, today) { cal.occ(today) }
-    val tmr = remember(Store.events, Store.lunar, today) {
-        // 내일 일정(오늘부터 이어지는 기간 일정은 빼고)
-        cal.occ(today.plusDays(1)).filter { it.start > today }
+private fun LoginCard(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.AccentSoft)
+            .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("로그인하고 일정 맞추기", style = ts(15.sp, W7))
+            Spacer(Modifier.height(3.dp))
+            Text("PC 프로그램과 일정이 자동으로 같아져요", style = ts(13.sp, W5, G.InkSoft))
+        }
+        Spacer(Modifier.width(10.dp))
+        Pill("로그인", primary = true, height = 36.dp, onClick = onClick)
     }
+}
+
+/** 그날 일정 상자: 캘린더에서 날짜를 눌렀을 때와 같은 목록(색 동그라미 · 제목 · 시간). 누르면 캘린더로. */
+@Composable
+private fun DayBox(title: String, day: LocalDate, empty: String, onOpen: (OpenReq) -> Unit) {
+    val list = remember(Store.events, Store.lunar, day) { Store.cal.occ(day) }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(bottom = 10.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("오늘 일정", style = ts(16.sp, W7, spacing = (-0.02).em), modifier = Modifier.weight(1f))
-                Row(Modifier.press(onClick = onOpenCalendar).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("캘린더", style = ts(13.sp, W6, G.InkSoft))
-                    Icon(Ico.Chevron, null, tint = G.InkSoft, modifier = Modifier.size(14.dp))
-                }
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = ts(16.sp, W7, spacing = (-0.02).em), modifier = Modifier.weight(1f))
+                Text("${day.monthValue}월 ${day.dayOfMonth}일 (${DAYS_KO[day.dow]})", style = ts(14.sp, W7, G.Accent))
             }
             if (list.isEmpty()) {
-                Text("오늘은 일정이 없어요", style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(empty, style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
             } else {
-                list.forEachIndexed { i, o -> EvRow(o, divider = i > 0) }
-            }
-            if (tmr.isNotEmpty()) {
-                Text("내일", style = ts(12.sp, W7, G.InkFaint), modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 2.dp))
-                Column(Modifier.alpha(0.55f)) { tmr.forEachIndexed { i, o -> EvRow(o, divider = i > 0) } }
+                list.forEach { o -> DayRow(o) { onOpen(OpenReq(day, o.id, o.isLunar)) } }
             }
         }
     }
 }
 
-/** 목록 한 줄: 색 막대 · 제목 · 반복/알림 · 시간 */
 @Composable
-fun EvRow(o: Occ, divider: Boolean) {
-    val c = evColor(o.color)
-    val sub = buildList {
-        if (o.ev != null && o.base != null) ruleText(o.base, o.ev, o.start).takeIf { it.isNotEmpty() }?.let(::add)
-        if (o.isLunar) add("음력 ${o.lun!!.lm}월 ${o.lun.ld}일")
-        o.ev?.let { if (it.alarm) add("🔔 " + beforeText(it.before)) }
-    }.joinToString(" · ")
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        if (divider) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(1.dp).background(G.LineSoft))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(4.dp, 34.dp).clip(RoundedCornerShape(2.dp)).background(c.cf))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(o.title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sub.isNotEmpty()) Text(sub, style = ts(12.5.sp, W5, G.InkSoft), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            if (o.time.isNotEmpty()) Text(o.time, style = ts(14.sp, W7, tnum = true))
-            else Text("하루 종일", style = ts(13.sp, W6, G.InkSoft))
-        }
-    }
-}
-
-@Composable
-private fun OtCard(today: LocalDate) {
-    val ot = remember(today) { otCapacity(today) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Text("${ot.month}월 초과근무 가능 시간", style = ts(16.sp, W7, spacing = (-0.02).em))
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${ot.hours}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.03).em, tnum = true))
-                Text("시간", style = ts(17.sp, W7, G.InkSoft), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "오늘부터 ${ot.month}월 ${ot.lastDay}일까지 ${ot.usable}일 × 4시간" + (if (ot.excluded > 0) " (둘째·넷째 금요일 ${ot.excluded}일 제외)" else ""),
-                style = ts(12.5.sp, W5, G.InkSoft),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlarmCard(now: LocalDateTime) {
-    val ctx = LocalContext.current
+private fun DayRow(o: Occ, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val on = Store.enabled
-    val next = remember(now, Store.minute, Store.enabled, Store.override) {
-        if (on) nextSlot(Store.minute, now) { Store.info(it) } else null
-    }
-    val askNoti = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Alarms.schedule(ctx) }
-    fun setOn(v: Boolean) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        Store.changeEnabled(v)
-        Alarms.schedule(ctx)
-        if (v && Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) askNoti.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-    fun step(d: Int) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        Store.changeMinute(Store.minute + d)
-        Alarms.schedule(ctx)
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp)) {
-            Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).alpha(if (on) 1f else 0.4f)) {
-                    Text("매 시 초과근무 기록 알림", style = ts(16.sp, W7, spacing = (-0.02).em))
-                    Text(
-                        if (!on) "알림이 꺼져 있어요" else if (next != null) "다음 알림 · " + slotText(next, now) else "",
-                        style = ts(13.sp, W6, if (on) G.Accent else G.InkSoft), modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Switch(on, ::setOn, Modifier.padding(top = 1.dp))
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).alpha(if (on) 1f else 0.4f), verticalAlignment = Alignment.CenterVertically) {
-                Text("알림 시간", style = ts(15.sp, W6), modifier = Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(G.Surface2).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StepBtn("−") { step(-1) }
-                    Text(
-                        buildAnnotatedString {
-                            append("매 시 ")
-                            withStyle(SpanStyle(color = G.Accent, fontWeight = W7, fontSize = 16.sp)) { append("%02d".format(Store.minute)) }
-                            append("분")
-                        },
-                        style = ts(14.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    StepBtn("+") { step(1) }
-                }
-            }
-        }
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) G.Surface2 else Color.Transparent)
+            .clickable(src, indication = null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ColorDot(o.color)
+        Spacer(Modifier.width(10.dp))
+        Text(o.title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val right = if (o.isLunar) "음력" else o.time
+        if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
     }
 }
 
+/** 앱 버전 · 새 버전 받기(윈도우 프로그램 설정의 업데이트와 같은 흐름). */
 @Composable
-private fun StepBtn(t: String, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp, 30.dp).clip(RoundedCornerShape(8.dp)).press(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(t, style = ts(18.sp, W5, G.InkSoft))
+private fun UpdateBox() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val st = Updater.state
+    val ver = remember { Updater.installedName(ctx) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("앱 버전 $ver", style = ts(15.sp, W7, tnum = true))
+                    Spacer(Modifier.height(2.dp))
+                    val (msg, accent) = when (st) {
+                        is Updater.St.Idle -> "새 버전 확인 전이에요" to false
+                        is Updater.St.Checking -> "새 버전 확인 중…" to false
+                        is Updater.St.Latest -> "최신 버전이에요" to false
+                        is Updater.St.Available -> "새 버전이 있어요 · ${st.ver}" to true
+                        is Updater.St.Down -> "받는 중 · ${st.pct}%" to true
+                        is Updater.St.Failed -> st.msg to false
+                    }
+                    Text(msg, style = ts(13.sp, if (accent) W6 else W5, if (accent) G.Accent else G.InkSoft, tnum = true), maxLines = 2)
+                }
+                Spacer(Modifier.width(10.dp))
+                when (st) {
+                    is Updater.St.Available -> Pill("업데이트", primary = true, height = 36.dp) { scope.launch { Updater.update(ctx) } }
+                    is Updater.St.Down -> Pill("받는 중", height = 36.dp, enabled = false) {}
+                    is Updater.St.Checking -> Pill("확인 중", height = 36.dp, enabled = false) {}
+                    else -> Pill("업데이트 확인", height = 36.dp) { scope.launch { Updater.check(ctx) } }
+                }
+            }
+            if (st is Updater.St.Down) {
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(G.Surface2)) {
+                    Box(Modifier.fillMaxWidth(st.pct / 100f).height(5.dp).clip(CircleShape).background(G.Accent))
+                }
+            }
+        }
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,10 +51,12 @@ fun GyeotApp(startTab: Int = 0) {
         var tab by rememberSaveable { mutableIntStateOf(startTab) }
         // 캘린더 달(페이지)은 탭을 오가도 그대로
         val pager = rememberPagerState(initialPage = MONTH_PAGE0) { MONTH_PAGES }
+        // 홈에서 누른 일정 → 캘린더에서 그 날 · 그 일정 열기
+        var openReq by remember { mutableStateOf<OpenReq?>(null) }
         Box(Modifier.fillMaxSize().background(G.Bg)) {
             when (tab) {
-                0 -> HomeScreen(onOpenCalendar = { tab = 1 })
-                else -> CalendarScreen(pager)
+                0 -> HomeScreen(onOpen = { openReq = it; tab = 1 })
+                else -> CalendarScreen(pager, openReq, onOpened = { openReq = null })
             }
             TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         }

@@ -20,6 +20,8 @@ object Alarms {
     private const val CHANNEL = "hourly"
     private const val REQ = 1
     private const val NOTI_ID = 1
+    /** 앱의 매 시 알림 사용 여부(지금은 홈에 켜고 끌 곳이 없어 꺼 둠). */
+    const val HOURLY = false
 
     private fun pending(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
         ctx, REQ, Intent(ctx, AlarmReceiver::class.java),
@@ -32,7 +34,7 @@ object Alarms {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val pi = pending(ctx)
         am.cancel(pi)
-        if (!Store.enabled) return
+        if (!HOURLY || !Store.enabled) return
         // 30초 여유: 막 울린 그 시각을 다시 잡지 않게
         val at = nextSlot(Store.minute, LocalDateTime.now().plusSeconds(30)) { Store.info(it) } ?: return
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -75,7 +77,7 @@ object Alarms {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Store.init(ctx)
-        if (Store.enabled) Alarms.notifyNow(ctx)
+        if (Alarms.HOURLY && Store.enabled) Alarms.notifyNow(ctx)
         Alarms.schedule(ctx)
     }
 }

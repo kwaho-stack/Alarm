@@ -3,6 +3,7 @@ name: Build Android APK
 # 안드로이드 앱(android/)이 바뀌어 푸시되면 테스트 → 릴리스 APK 빌드.
 # 결과 APK 는 '미리 보기 릴리스'(android-v0.1.<빌드번호>)로 올림.
 # 미리 보기(prerelease)라서 윈도우 프로그램의 자동 업데이트(releases/latest)에는 영향 없음.
+# 앱 안 업데이트용으로 고정 릴리스 'android-latest' 에 latest.json · gyeotduri.apk 를 늘 최신으로 덮어씀.
 
 on:
   push:
@@ -67,3 +68,24 @@ jobs:
           notes="안드로이드 미리 보기 · 커밋 ${GITHUB_SHA::7} · 브랜치 ${GITHUB_REF_NAME}"
           gh release create "$tag" out/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "곁두리 데스크 안드로이드 $tag" --notes "$notes" --prerelease --latest=false
+
+      - name: 앱 안 업데이트용 최신 파일 올리기(android-latest)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="${GITHUB_RUN_NUMBER}"
+          mkdir -p latest
+          cp "out/gyeotduri-0.1.${n}.apk" latest/gyeotduri.apk
+          sha=$(sha256sum latest/gyeotduri.apk | cut -d' ' -f1)
+          size=$(stat -c%s latest/gyeotduri.apk)
+          printf '{"versionCode": %d, "version": "0.1.%d", "file": "gyeotduri.apk", "size": %d, "sha256": "%s"}' "$n" "$n" "$size" "$sha" > latest/latest.json
+          cat latest/latest.json
+          if ! gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create android-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "곁두리 데스크 안드로이드 (앱 안 업데이트용)" --notes "앱이 새 버전을 확인하는 고정 주소입니다. 빌드할 때마다 덮어씁니다." \
+              --prerelease --latest=false
+          fi
+          # APK 먼저, 그다음 latest.json(받을 파일이 없는 순간이 없게)
+          gh release upload android-latest latest/gyeotduri.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload android-latest latest/latest.json --repo "$GITHUB_REPOSITORY" --clobber
