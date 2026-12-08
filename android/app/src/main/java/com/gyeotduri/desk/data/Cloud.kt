@@ -188,7 +188,11 @@ object Cloud {
             requestSync()
             return null
         } catch (e: GetCredentialCancellationException) {
-            return null
+            // 사용자가 닫은 것만 조용히. 계정을 고른 뒤 바로 닫히는 경우([16] Account reauth failed 등)는
+            // 대개 Firebase 에 이 앱의 SHA-1 이 등록 안 된 것 → 이유를 보여 줌
+            val m = e.message.orEmpty()
+            if (m.isEmpty() || m.contains("by the user", ignoreCase = true)) return null
+            return "로그인하지 못했어요 ($m)"
         } catch (e: CloudError) {
             return e.message
         } catch (e: Exception) {

@@ -98,7 +98,7 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
         }
         Spacer(Modifier.height(22.dp))
         if (!signedIn) {
-            LoginCard(busy = Cloud.signingIn, onClick = login)
+            LoginCard(onClick = login)
             Spacer(Modifier.height(14.dp))
         }
         DayBox("오늘 일정", today, "오늘은 일정이 없어요", onOpen)
@@ -133,7 +133,7 @@ private fun ProfileButton(signedIn: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LoginCard(busy: Boolean, onClick: () -> Unit) {
+private fun LoginCard(onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.AccentSoft)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
@@ -145,7 +145,8 @@ private fun LoginCard(busy: Boolean, onClick: () -> Unit) {
             Text("PC 프로그램과 일정이 자동으로 같아져요", style = ts(13.sp, W5, G.InkSoft))
         }
         Spacer(Modifier.width(10.dp))
-        Pill(if (busy) "로그인 중" else "로그인", primary = true, height = 36.dp, enabled = !busy, onClick = onClick)
+        // 누른 뒤에도 글씨는 그대로 '로그인'(두 번 눌러도 Cloud.signIn 이 한 번만 진행)
+        Pill("로그인", primary = true, height = 36.dp, onClick = onClick)
     }
 }
 
