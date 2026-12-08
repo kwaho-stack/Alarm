@@ -7,7 +7,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.gyeotduri.desk.alarm.Alarms
+import com.gyeotduri.desk.data.Cloud
 import com.gyeotduri.desk.data.Store
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import com.gyeotduri.desk.ui.GyeotApp
 
 class MainActivity : ComponentActivity() {
@@ -19,7 +24,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         Store.init(this)
+        Cloud.init(this)
         Alarms.schedule(this)
+        // 화면에 있는 동안 클라우드 동기화(1분마다 + 고칠 때마다)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { Cloud.loop() } }
         setContent { GyeotApp() }
     }
 }

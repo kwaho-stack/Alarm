@@ -1,5 +1,6 @@
 package com.gyeotduri.desk.ui
 
+import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Occ
 import com.gyeotduri.desk.core.dow
+import com.gyeotduri.desk.data.Cloud
 import com.gyeotduri.desk.data.Store
 import com.gyeotduri.desk.update.Updater
 import kotlinx.coroutines.delay
@@ -70,7 +72,16 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
     val ctx = LocalContext.current
     // 켤 때 한 번 새 버전 확인(윈도우 프로그램처럼)
     LaunchedEffect(Unit) { Updater.checkOnce(ctx) }
-    val soon = { Toast.makeText(ctx, "로그인은 곧 지원돼요", Toast.LENGTH_SHORT).show() }
+    val scope = rememberCoroutineScope()
+    var accountOpen by remember { mutableStateOf(false) }
+    // 구글 로그인(안드로이드 계정 고르기 창)
+    val login: () -> Unit = {
+        val act = ctx as? Activity
+        if (act != null) scope.launch {
+            Cloud.signIn(act)?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+        }
+    }
+    val signedIn = Cloud.account != null
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier
@@ -83,23 +94,28 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
                 "곁두리\n데스크", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.02).em, lineHeight = 33.sp),
                 modifier = Modifier.weight(1f).padding(start = 2.dp, top = 4.dp),
             )
-            ProfileButton(onClick = soon)
+            ProfileButton(signedIn, onClick = { if (signedIn) accountOpen = true else login() })
         }
         Spacer(Modifier.height(22.dp))
-        LoginCard(onClick = soon)
-        Spacer(Modifier.height(14.dp))
+        if (!signedIn) {
+            LoginCard(busy = Cloud.signingIn, onClick = login)
+            Spacer(Modifier.height(14.dp))
+        }
         DayBox("오늘 일정", today, "오늘은 일정이 없어요", onOpen)
         Spacer(Modifier.height(14.dp))
         DayBox("내일 일정", today.plusDays(1), "내일은 일정이 없어요", onOpen)
         Spacer(Modifier.height(14.dp))
         UpdateBox()
     }
+    if (accountOpen) AccountSheet(onClose = { accountOpen = false })
 }
 
 /** 오른쪽 위 동그란 프로필(로그인 전에는 빈 사람 모양). */
 @Composable
-private fun ProfileButton(onClick: () -> Unit) {
-    Box(
+private fun ProfileButton(signedIn: Boolean, onClick: () -> Unit) {
+    if (signedIn) {
+        Box(Modifier.padding(top = 4.dp).press(onClick = onClick).softShadow(CircleShape, 4.dp)) { ProfilePhoto(44.dp) }
+    } else Box(
         Modifier.padding(top = 4.dp).size(44.dp).press(onClick = onClick).clip(CircleShape).background(G.Surface2),
         contentAlignment = Alignment.Center,
     ) {
@@ -112,7 +128,7 @@ private fun ProfileButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun LoginCard(onClick: () -> Unit) {
+private fun LoginCard(busy: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.AccentSoft)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
@@ -124,7 +140,7 @@ private fun LoginCard(onClick: () -> Unit) {
             Text("PC 프로그램과 일정이 자동으로 같아져요", style = ts(13.sp, W5, G.InkSoft))
         }
         Spacer(Modifier.width(10.dp))
-        Pill("로그인", primary = true, height = 36.dp, onClick = onClick)
+        Pill(if (busy) "로그인 중" else "로그인", primary = true, height = 36.dp, enabled = !busy, onClick = onClick)
     }
 }
 

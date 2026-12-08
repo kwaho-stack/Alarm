@@ -49,6 +49,9 @@ object Store {
 
     val cal: CalData get() = CalData(events, lunar, table)
 
+    /** 사용자가 일정을 고친 뒤 부름(클라우드 동기화 요청). */
+    var onEdit: (() -> Unit)? = null
+
     fun info(day: LocalDate): DayInfo = dayInfo(day, holidays, override)
 
     @Synchronized
@@ -93,6 +96,15 @@ object Store {
     private fun putEvents(m: Map<LocalDate, List<Ev>>) {
         events = m.filterValues { it.isNotEmpty() }.toSortedMap()
         write("events.json", eventsToJson(events))
+        onEdit?.invoke()
+    }
+
+    /** 클라우드에서 받아 온 내용으로 바꾸기(다시 올리지 않음). */
+    fun applyRemote(ev: Map<LocalDate, List<Ev>>, lun: List<LunarEv>) {
+        events = ev.filterValues { it.isNotEmpty() }.toSortedMap()
+        lunar = lun
+        write("events.json", eventsToJson(events))
+        write("lunar.json", lunarToJson(lunar))
     }
 
     fun findEvent(id: String): Pair<LocalDate, Ev>? {
@@ -107,12 +119,14 @@ object Store {
         val i = lunar.indexOfFirst { it.id == clean.id }
         lunar = if (i >= 0) lunar.toMutableList().also { it[i] = clean } else lunar + clean
         write("lunar.json", lunarToJson(lunar))
+        onEdit?.invoke()
         return true
     }
 
     fun deleteLunar(id: String) {
         lunar = lunar.filter { it.id != id }
         write("lunar.json", lunarToJson(lunar))
+        onEdit?.invoke()
     }
 
     // ---------- 매 시 기록 알림 · 평일/휴일 ----------

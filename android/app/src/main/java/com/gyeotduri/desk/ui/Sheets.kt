@@ -10,6 +10,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +66,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.BEFORES
+import com.gyeotduri.desk.data.Cloud
 import com.gyeotduri.desk.core.COLORS
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Ev
@@ -560,5 +564,64 @@ private fun NumBox(value: String, onChange: (String) -> Unit, unit: String, erro
             modifier = Modifier.width(26.dp),
         )
         Text(unit, style = ts(14.sp, W6, G.InkSoft), modifier = Modifier.padding(start = 2.dp))
+    }
+}
+
+// =====================================================================
+// 내 계정(프로필 누르면): 이름 · 이메일 · 동기화 · 로그아웃
+// =====================================================================
+
+/** 동그란 프로필 사진(없으면 이름 첫 글자). */
+@Composable
+fun ProfilePhoto(size: androidx.compose.ui.unit.Dp) {
+    val acc = Cloud.account
+    val img = Cloud.photo
+    val m = Modifier.size(size).clip(CircleShape)
+    if (img != null) {
+        Image(img, contentDescription = "프로필", contentScale = ContentScale.Crop, modifier = m)
+    } else {
+        Box(m.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFB9A6FF), Color(0xFF8B6DFF)))), contentAlignment = Alignment.Center) {
+            Text((acc?.name?.ifEmpty { acc.email } ?: "?").take(1).uppercase(), style = ts((size.value * 0.4f).sp, W7, Color.White))
+        }
+    }
+}
+
+@Composable
+fun AccountSheet(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val acc = Cloud.account
+    Sheet(onDismiss = onClose) { close ->
+        SheetHead("내 계정", close)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProfilePhoto(52.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(acc?.name?.ifEmpty { "구글 계정" } ?: "로그인 안 됨", style = ts(17.sp, W7), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(acc?.email ?: "", style = ts(13.sp, W5, G.InkSoft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // 동기화: 회색 틀 5:5(왼쪽 글씨, 오른쪽 상태)
+        val st = Cloud.sync
+        val (txt, col) = when (st) {
+            is Cloud.Sync.Idle -> "곧 맞춰요" to G.InkSoft
+            is Cloud.Sync.Busy -> "맞추는 중…" to G.Accent
+            is Cloud.Sync.Ok -> "${st.at}에 맞췄어요" to G.Ink
+            is Cloud.Sync.Error -> st.msg to G.Red
+        }
+        Seg("PC와 일정 맞추기", true) {
+            Box(Modifier.weight(1f).height(36.dp).whiteBox().clickable { scope.launch { Cloud.syncNow() } }, contentAlignment = Alignment.Center) {
+                Text(txt, style = ts(14.sp, W6, col, tnum = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("PC 프로그램 · 웹 캘린더와 같은 계정이면 일정이 자동으로 같아져요. 상태 칸을 누르면 바로 맞춰요.",
+            style = ts(12.5.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill("로그아웃", danger = true, height = 42.dp) { scope.launch { Cloud.signOut(ctx); close() } }
+            Spacer(Modifier.weight(1f))
+            Pill("닫기", height = 42.dp, onClick = close)
+        }
     }
 }

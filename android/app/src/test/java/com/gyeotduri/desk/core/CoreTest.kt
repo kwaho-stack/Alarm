@@ -111,4 +111,39 @@ class CoreTest {
         assertNull(normalizeTime("2460")); assertNull(normalizeTime("12345"))
         assertEquals("14:30", timeDraft("1430")); assertEquals("9:30", timeDraft("930")); assertEquals("14", timeDraft("14"))
     }
+
+    @Test fun syncRules() {
+        val d = LocalDate.of(2026, 12, 8)
+        val ev = mapOf(d to listOf(Ev("aaaaaaaaaaaa", "회의", time = "10:00", repeat = "weekly", days = listOf(2), alarm = true, before = 10)))
+        val lun = listOf(LunarEv("llllllllllll", "생신", "red", 11, 3))
+        // 정규 JSON 은 키 정렬 · 같은 내용이면 같은 문자열
+        val c = canonEvent(d, ev[d]!![0])!!
+        assertEquals("{\"alarm\":true,\"base\":\"2026-12-08\",\"before\":10,\"color\":\"\",\"days\":[2],\"end\":\"\",\"repeat\":\"weekly\",\"time\":\"10:00\",\"title\":\"회의\"}", canonJson(c))
+        // 처음: 둘 다 올림
+        val st = SyncState("u1", null, linkedMapOf())
+        val e1 = flatEvents(ev); val l1 = flatLunar(lun)
+        val w1 = pendingWrites(e1, l1, st)
+        assertEquals(setOf("events|aaaaaaaaaaaa", "lunar|llllllllllll"), w1.map { it.first }.toSet())
+        assertTrue(pendingWrites(e1, l1, st).isEmpty())   // 다시 하면 올릴 것 없음
+        // 서버에서 받은 새 일정 + 지운 음력 일정
+        val newDoc = remoteDoc("events", org.json.JSONObject().put("name", "x/bbbbbbbbbbbb").put("fields", org.json.JSONObject()
+            .put("base", fsEnc("2026-12-09")).put("title", fsEnc("출장")).put("days", fsEnc(listOf<Int>()))
+            .put("before", fsEnc(0)).put("alarm", fsEnc(false)).put("updatedAt", org.json.JSONObject().put("timestampValue", "2026-12-08T01:02:03.456789Z"))))
+        val delDoc = RemoteDoc("lunar", "llllllllllll", mapOf("deleted" to true), "2026-12-08T01:00:00Z")
+        assertTrue(applyRemote(listOf(newDoc, delDoc), e1, l1, st))
+        assertEquals("출장", unflatEvents(e1)[LocalDate.of(2026, 12, 9)]!![0].title)
+        assertTrue(unflatLunar(l1).isEmpty())
+        assertEquals("2026-12-08T01:02:03.456789Z", st.last)
+        assertTrue(pendingWrites(e1, l1, st).isEmpty())   // 받은 것은 다시 올리지 않음
+        // 이 기기에서 지우면 deleted 로 올림
+        e1.remove("aaaaaaaaaaaa")
+        assertEquals(listOf("events|aaaaaaaaaaaa" to null), pendingWrites(e1, l1, st))
+        // 기록 저장 · 불러오기
+        val again = SyncState.parse(st.toJson(), "u1")
+        assertEquals(st.synced, again.synced); assertEquals(st.last, again.last)
+        assertTrue(SyncState.parse(st.toJson(), "other").synced.isEmpty())
+        // Firestore 값 변환
+        assertEquals(listOf(1L, 2L), fsDec(fsEnc(listOf(1, 2))))
+        assertEquals(true, fsDec(fsEnc(true))); assertEquals("가", fsDec(fsEnc("가")))
+    }
 }
