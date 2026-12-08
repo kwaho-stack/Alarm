@@ -105,7 +105,11 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
         val r = request ?: return@LaunchedEffect
         kotlinx.coroutines.delay(250)   // 캘린더가 먼저 보인 뒤 아래에서 창이 올라오게
         pager.scrollToPage(monthPage(YearMonth.from(r.date)))
-        if (r.lunar) lunarSheet = r.id else { sel = r.date; editor = EditorReq(r.date, r.id) }
+        when {
+            r.monthOnly -> { sel = null; editor = null }
+            r.lunar && r.id != null -> lunarSheet = r.id
+            else -> { sel = r.date; editor = EditorReq(r.date, r.id, add = r.add) }
+        }
         onOpened()
     }
 

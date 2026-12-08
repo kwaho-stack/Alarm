@@ -51,6 +51,8 @@ object Store {
 
     /** 사용자가 일정을 고친 뒤 부름(클라우드 동기화 요청). */
     var onEdit: (() -> Unit)? = null
+    /** 일정이 바뀐 뒤 부름(고침 · 동기화로 받음) — 홈 화면 위젯 다시 그리기. */
+    var onChange: (() -> Unit)? = null
 
     fun info(day: LocalDate): DayInfo = dayInfo(day, holidays, override)
 
@@ -105,6 +107,7 @@ object Store {
         events = m.filterValues { it.isNotEmpty() }.toSortedMap()
         write("events.json", eventsToJson(events))
         onEdit?.invoke()
+        onChange?.invoke()
     }
 
     /** 클라우드에서 받아 온 내용으로 바꾸기(다시 올리지 않음). */
@@ -113,6 +116,7 @@ object Store {
         lunar = lun
         write("events.json", eventsToJson(events))
         write("lunar.json", lunarToJson(lunar))
+        onChange?.invoke()
     }
 
     fun findEvent(id: String): Pair<LocalDate, Ev>? {
@@ -128,6 +132,7 @@ object Store {
         lunar = if (i >= 0) lunar.toMutableList().also { it[i] = clean } else lunar + clean
         write("lunar.json", lunarToJson(lunar))
         onEdit?.invoke()
+        onChange?.invoke()
         return true
     }
 
@@ -135,6 +140,7 @@ object Store {
         lunar = lunar.filter { it.id != id }
         write("lunar.json", lunarToJson(lunar))
         onEdit?.invoke()
+        onChange?.invoke()
     }
 
     // ---------- 매 시 기록 알림 · 평일/휴일 ----------

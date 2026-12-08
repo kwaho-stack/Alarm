@@ -56,7 +56,16 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** 홈에서 일정을 누르면 캘린더에서 그 날 · 그 일정을 엶. */
-data class OpenReq(val date: LocalDate, val id: String, val lunar: Boolean)
+data class OpenReq(
+    val date: LocalDate, val id: String?, val lunar: Boolean,
+    val add: Boolean = false,          // 새 일정 입력으로 바로(위젯 +)
+    val monthOnly: Boolean = false,    // 그 달만 보여 주기(위젯 달 이름)
+)
+
+/** 앱 밖(위젯)에서 들어온 열기 요청 → 캘린더 탭으로. */
+object Nav {
+    var pending by mutableStateOf<OpenReq?>(null)
+}
 
 /** 홈: 제목 · 로그인 · 오늘 일정 · 내일 일정 · 앱 업데이트 */
 @Composable

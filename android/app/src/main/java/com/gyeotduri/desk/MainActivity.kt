@@ -1,5 +1,6 @@
 package com.gyeotduri.desk
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +15,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import com.gyeotduri.desk.ui.GyeotApp
+import com.gyeotduri.desk.ui.Nav
+import com.gyeotduri.desk.ui.OpenReq
+import com.gyeotduri.desk.widget.CalWidget
+import java.time.LocalDate
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,8 +32,28 @@ class MainActivity : ComponentActivity() {
         Store.init(this)
         Cloud.init(this)
         Alarms.schedule(this)
+        // 일정이 바뀌면 홈 화면 위젯도 다시 그림
+        Store.onChange = { CalWidget.refreshAll(applicationContext) }
+        CalWidget.refreshAll(applicationContext)
         // 화면에 있는 동안 클라우드 동기화(1분마다 + 고칠 때마다)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { Cloud.loop() } }
         setContent { GyeotApp() }
+        if (savedInstanceState == null) fromWidget(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        fromWidget(intent)
+    }
+
+    /** 위젯에서 누른 것: 그 날 열기 · 그 달 보기 · 새 일정. */
+    private fun fromWidget(i: Intent?) {
+        i ?: return
+        val req = runCatching {
+            i.getStringExtra(CalWidget.EXTRA_DATE)?.let { OpenReq(LocalDate.parse(it), null, false) }
+                ?: i.getStringExtra(CalWidget.EXTRA_ADD)?.let { OpenReq(LocalDate.parse(it), null, false, add = true) }
+                ?: i.getStringExtra(CalWidget.EXTRA_MONTH)?.let { OpenReq(YearMonth.parse(it).atDay(1), null, false, monthOnly = true) }
+        }.getOrNull() ?: return
+        Nav.pending = req
     }
 }

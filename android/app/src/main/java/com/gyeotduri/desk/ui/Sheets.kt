@@ -98,7 +98,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** 일정 입력창 열기: 그날(date), 고칠 일정 id(없으면 새 일정), end = 칸을 끌어 고른 기간의 끝날. */
-data class EditorReq(val date: LocalDate, val id: String?, val end: LocalDate? = null)
+data class EditorReq(val date: LocalDate, val id: String?, val end: LocalDate? = null, val add: Boolean = false)
 
 private fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 private fun utcDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
@@ -265,7 +265,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var before by remember(editId) { mutableStateOf(found?.second?.before ?: 0) }
     var titleErr by remember(editId) { mutableStateOf(false) }
     // '+ 새 일정 추가'를 누른 상태 — 일정이 없는 날이나 끌어서 고른 기간이면 처음부터
-    var adding by remember(req) { mutableStateOf(req.id == null && (req.end != null || Store.cal.occ(req.date).isEmpty())) }
+    var adding by remember(req) { mutableStateOf(req.id == null && (req.add || req.end != null || Store.cal.occ(req.date).isEmpty())) }
     val formOpen = editId != null || adding               // 입력칸은 일정을 고르거나 새로 추가할 때만 펼침
     var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 1 시간 · 2 기간 · 3 반복
     val focus = remember { FocusRequester() }

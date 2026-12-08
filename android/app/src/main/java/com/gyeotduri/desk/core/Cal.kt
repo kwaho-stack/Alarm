@@ -147,9 +147,36 @@ class LunarTable(private val starts: LongArray, private val ys: IntArray, privat
 
 // ---------- 공휴일 · 평일/휴일 ----------
 
+/** 공무원은 노동절(근로자의 날)에 출근 → 휴일로 보지 않음(데스크톱 scheduler._NOT_OFF 와 같음). */
+private val NOT_OFF = listOf("노동절", "근로자")
+
+/** 화면용 짧은 이름(데스크톱 scheduler.short_holiday 와 같음): 기독탄신일→성탄절, 신정연휴→신정,
+ *  설날·추석 전날/다음날→설날·추석 연휴, ○○ 대체 휴일→대체공휴일. */
+fun shortHoliday(name: String): String {
+    val out = mutableListOf<String>()
+    for (raw in name.split(";")) {
+        var part = raw.trim()
+        if (part.isEmpty()) continue
+        part = when {
+            "대체 휴일" in part || "대체휴일" in part -> "대체공휴일"
+            part == "설날 전날" || part == "설날 다음날" -> "설날 연휴"
+            part == "추석 전날" || part == "추석 다음날" -> "추석 연휴"
+            part == "기독탄신일" -> "성탄절"
+            part == "신정연휴" -> "신정"
+            else -> part
+        }
+        if (part !in out) out += part
+    }
+    return out.joinToString("; ")
+}
+
 class Holidays(private val names: Map<LocalDate, String>) {
-    /** 칸에 쓰는 이름(여러 개면 첫 번째). */
-    fun name(day: LocalDate): String? = names[day]?.split(";")?.first()?.trim()?.ifEmpty { null }
+    /** 칸에 쓰는 이름(여러 개면 첫 번째) — 윈도우 프로그램 캘린더와 같은 짧은 이름. 노동절은 휴일 아님. */
+    fun name(day: LocalDate): String? {
+        val n = names[day] ?: return null
+        if (NOT_OFF.any { it in n }) return null
+        return shortHoliday(n).split(";").first().trim().ifEmpty { null }
+    }
 
     companion object {
         fun parse(text: String?): Holidays {

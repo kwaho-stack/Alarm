@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">곁두리 데스크</string>
+    <string name="widget_name">곁두리 캘린더</string>
+    <string name="widget_desc">한 달 일정을 홈 화면에서 바로 봐요</string>
 </resources>

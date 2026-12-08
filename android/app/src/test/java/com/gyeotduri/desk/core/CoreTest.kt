@@ -33,8 +33,14 @@ class CoreTest {
     }
 
     @Test fun holidaysAndDayInfo() {
-        assertEquals("기독탄신일", hol.name(d("2026-12-25")))
-        assertEquals(DayInfo(true, "기독탄신일"), dayInfo(d("2026-12-25"), hol))
+        // 윈도우 프로그램과 같은 짧은 이름 · 노동절은 휴일 아님
+        assertEquals("성탄절", hol.name(d("2026-12-25")))
+        assertEquals(DayInfo(true, "성탄절"), dayInfo(d("2026-12-25"), hol))
+        assertNull(hol.name(d("2026-05-01")))
+        assertEquals(DayInfo(false, null), dayInfo(d("2026-05-01"), hol))
+        assertEquals("대체공휴일", shortHoliday("삼일절 대체 휴일"))
+        assertEquals("설날 연휴", shortHoliday("설날 다음날"))
+        assertEquals("신정", shortHoliday("신정연휴"))
         assertEquals(DayInfo(false, null), dayInfo(d("2026-12-07"), hol))
         assertEquals(DayInfo(true, "토요일"), dayInfo(d("2026-12-05"), hol))
         assertEquals(DayInfo(true, null, true), dayInfo(d("2026-12-07"), hol, mapOf(d("2026-12-07") to true)))

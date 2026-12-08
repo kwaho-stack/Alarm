@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,9 @@ fun GyeotApp(startTab: Int = 0) {
         val pager = rememberPagerState(initialPage = MONTH_PAGE0) { MONTH_PAGES }
         // 홈에서 누른 일정 → 캘린더에서 그 날 · 그 일정 열기
         var openReq by remember { mutableStateOf<OpenReq?>(null) }
+        // 위젯에서 누르고 들어온 경우
+        val ext = Nav.pending
+        LaunchedEffect(ext) { if (ext != null) { openReq = ext; tab = 1; Nav.pending = null } }
         Box(Modifier.fillMaxSize().background(G.Bg)) {
             when (tab) {
                 0 -> HomeScreen(onOpen = { openReq = it; tab = 1 })
