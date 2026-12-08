@@ -91,7 +91,7 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(
-                "곁두리\n데스크", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.02).em, lineHeight = 33.sp),
+                "곁두리\n데스크", style = ts(TITLE_SIZE, W8, family = WantedSans, spacing = (-0.02).em, lineHeight = TITLE_LINE),
                 modifier = Modifier.weight(1f).padding(start = 2.dp, top = 4.dp),
             )
             ProfileButton(signedIn, onClick = { if (signedIn) accountOpen = true else login() })
@@ -110,16 +110,21 @@ fun HomeScreen(onOpen: (OpenReq) -> Unit) {
     if (accountOpen) AccountSheet(onClose = { accountOpen = false })
 }
 
-/** 오른쪽 위 동그란 프로필(로그인 전에는 빈 사람 모양). */
+/** 홈 제목 글자 크기 · 한 줄 높이(프로필 동그라미 지름 = 한 줄 높이). */
+private val TITLE_SIZE = 24.sp
+private val TITLE_LINE = 28.sp
+private val AVATAR = 28.dp
+
+/** 오른쪽 위 동그란 프로필(로그인 전에는 빈 사람 모양) — '곁두리' 한 줄과 같은 높이. */
 @Composable
 private fun ProfileButton(signedIn: Boolean, onClick: () -> Unit) {
     if (signedIn) {
-        Box(Modifier.padding(top = 4.dp).press(onClick = onClick).softShadow(CircleShape, 4.dp)) { ProfilePhoto(44.dp) }
+        Box(Modifier.padding(top = 4.dp).press(onClick = onClick).softShadow(CircleShape, 3.dp)) { ProfilePhoto(AVATAR) }
     } else Box(
-        Modifier.padding(top = 4.dp).size(44.dp).press(onClick = onClick).clip(CircleShape).background(G.Surface2),
+        Modifier.padding(top = 4.dp).size(AVATAR).press(onClick = onClick).clip(CircleShape).background(G.Surface2),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(22.dp)) {
+        Canvas(Modifier.size(15.dp)) {
             val c = Color(0xFFB4B4BC)
             drawCircle(c, radius = size.width * 0.22f, center = Offset(size.width / 2, size.height * 0.32f))
             drawArc(c, 180f, 180f, true, topLeft = Offset(size.width * 0.12f, size.height * 0.62f), size = Size(size.width * 0.76f, size.height * 0.7f))
