@@ -954,7 +954,7 @@
     // 오른쪽 상태 칸: 매주 / 매월 / 매년 / 반복 안 함
     $("#calpop-multi-val").textContent = { weekly: "매주", monthly: "매월", yearly: "매년" }[pop.rep] || "반복 안 함";
     $("#calpop-multi").classList.toggle("is-open", pop.open);
-    $("#calpop-to-t").textContent = pop.to ? "~ " + (k2d(pop.to).getMonth() + 1) + "월 " + k2d(pop.to).getDate() + "일" : "~ 까지";
+    $("#calpop-to-t").textContent = pop.to ? (k2d(pop.to).getMonth() + 1) + "월 " + k2d(pop.to).getDate() + "일까지" : "~ 까지";
     $("#calpop-to-b").classList.toggle("is-ph", !pop.to);
     $("#calpop-to-x").hidden = !pop.to;
     $("#calpop-span").classList.toggle("is-filled", !!pop.to);
