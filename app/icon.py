@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-앱 아이콘(보라 그라데이션 + 알람시계, for-officer 로고 톤)을 PIL 로 직접 그린다.
+앱 아이콘(보라 그라데이션 둥근 사각형 — 안드로이드 앱 아이콘과 같은 모양)을 PIL 로 직접 그린다.
 바이너리 에셋 없이 트레이 아이콘과 exe 아이콘(.ico)을 같은 그림으로 만든다.
 
     python app/icon.py build/otalarm.ico   # exe 빌드용 ico 생성
@@ -31,22 +31,6 @@ def make_icon(size=256):
     ImageDraw.Draw(mask).rounded_rectangle([4 * k, 4 * k, 124 * k, 124 * k], radius=30 * k, fill=255)
     img.paste(grad, (0, 0), mask)
 
-    d = ImageDraw.Draw(img)
-    white = (246, 242, 255, 255)
-    # 종
-    d.pieslice([24 * k, 18 * k, 58 * k, 52 * k], 180, 270, fill=white)
-    d.pieslice([70 * k, 18 * k, 104 * k, 52 * k], 270, 360, fill=white)
-    # 다리
-    d.line([42 * k, 100 * k, 34 * k, 110 * k], fill=white, width=round(7 * k))
-    d.line([86 * k, 100 * k, 94 * k, 110 * k], fill=white, width=round(7 * k))
-    # 시계 몸체
-    d.ellipse([28 * k, 34 * k, 100 * k, 106 * k], fill=(255, 255, 255, 255))
-    # 바늘
-    purple = (120, 87, 245, 255)
-    w = round(6.5 * k)
-    d.line([64 * k, 70 * k, 64 * k, 48 * k], fill=purple, width=w)
-    d.line([64 * k, 70 * k, 80 * k, 78 * k], fill=purple, width=w)
-    d.ellipse([59 * k, 65 * k, 69 * k, 75 * k], fill=purple)
     return img.resize((size, size), Image.LANCZOS)
 
 
