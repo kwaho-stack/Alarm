@@ -2,6 +2,7 @@ package com.gyeotduri.desk.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,6 +61,8 @@ import com.gyeotduri.desk.data.Store
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlin.math.abs
 
 // 달 넘기기: 페이지 하나 = 한 달(가운데가 이번 달)
@@ -152,6 +159,10 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
                         else -> openDay(d, p.occ.id)
                     }
                 },
+                // 일정 꾹 눌러 끌기 → 놓은 날로 옮기기
+                onMove = { id, delta -> if (Store.moveEvent(id, delta)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                // 날짜 칸 꾹 눌러 끌기 → 고른 기간으로 새 일정
+                onRange = { lo, hi -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); sel = lo; editor = EditorReq(lo, null, end = hi) },
             )
         }
     }
@@ -171,7 +182,10 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
 
 /** 한 달 격자 + 일정 층 — 데스크톱 renderCal 과 같은 배치. */
 @Composable
-private fun MonthGrid(ym: YearMonth, onDay: (LocalDate, Boolean) -> Unit, onPiece: (Piece, LocalDate) -> Unit) {
+private fun MonthGrid(
+    ym: YearMonth, onDay: (LocalDate, Boolean) -> Unit, onPiece: (Piece, LocalDate) -> Unit,
+    onMove: (String, Long) -> Unit, onRange: (LocalDate, LocalDate) -> Unit,
+) {
     val lay = remember(ym, Store.events, Store.lunar) { layoutMonth(ym, Store.cal, Store.holidays) }
     val today = LocalDate.now()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -182,42 +196,126 @@ private fun MonthGrid(ym: YearMonth, onDay: (LocalDate, Boolean) -> Unit, onPiec
             pieces(lay, lay.need.map { n -> IntArray(7) { c -> visibleLanes(n[c], avail, LANE.value) } })
         }
         val limits = remember(lay, avail) { lay.need.map { n -> IntArray(7) { c -> visibleLanes(n[c], avail, LANE.value) } } }
-        // 1) 날짜 칸
-        lay.days.forEachIndexed { i, d ->
-            DayBox(d, d.date == today, Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
-                onDay(d.date, d.inMonth)
+        // 꾹 눌러 끌기: 일정 위면 옮기기, 날짜 칸이면 기간 고르기
+        val haptic = LocalHapticFeedback.current
+        val density = LocalDensity.current
+        var drag by remember(ym) { mutableStateOf<GridDrag?>(null) }
+        val gridMod = Modifier.fillMaxSize().pointerInput(lay, cw, ch, res) {
+            val cwp = cw.toPx(); val chp = ch.toPx(); val gp = GAP.toPx()
+            fun cellAt(o: Offset): Int {
+                val c = (o.x / (cwp + gp)).toInt().coerceIn(0, 6)
+                val r = (o.y / (chp + gp)).toInt().coerceIn(0, lay.rows - 1)
+                return r * 7 + c
+            }
+            detectDragGesturesAfterLongPress(
+                onDragStart = { o ->
+                    val slop = 4.dp.toPx()
+                    val hit = res.first.lastOrNull { p ->
+                        val (x, y, w) = chipGeom(p, cw, ch)
+                        o.x >= x.toPx() && o.x <= (x + w).toPx() && o.y >= y.toPx() - slop && o.y <= (y + CHIP_H).toPx() + slop
+                    }
+                    val at = cellAt(o)
+                    drag = when {
+                        hit != null && !hit.occ.isLunar -> GridDrag(hit, at, at, o)
+                        hit == null && lay.days[at].inMonth -> GridDrag(null, at, at, o)
+                        else -> null
+                    }
+                    if (drag != null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+                onDrag = { ch0, _ ->
+                    val d = drag ?: return@detectDragGesturesAfterLongPress
+                    ch0.consume()
+                    val at = cellAt(ch0.position)
+                    if (at != d.over) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    drag = d.copy(over = at, pos = ch0.position)
+                },
+                onDragEnd = {
+                    val d = drag
+                    drag = null
+                    if (d != null && d.over != d.from) {
+                        val a = lay.days[d.from].date
+                        val b = lay.days[d.over].date
+                        if (d.piece != null) onMove(d.piece.occ.id, ChronoUnit.DAYS.between(a, b))
+                        else onRange(minOf(a, b), maxOf(a, b))
+                    }
+                },
+                onDragCancel = { drag = null },
+            )
+        }
+        val dg = drag
+        val lit: (Int) -> Boolean = { i ->
+            when {
+                dg == null || dg.over == dg.from -> false
+                dg.piece != null -> i == dg.over
+                else -> i in minOf(dg.from, dg.over)..maxOf(dg.from, dg.over)
             }
         }
-        // 2) 휴일 이름(그 칸 첫 줄, 빨간 글씨)
-        lay.days.forEachIndexed { i, d ->
-            val r = i / 7
-            val c = i % 7
-            if (d.holName != null && limits[r][c] >= 1) {
+        // 칸 · 일정 위를 감싸는 틀(자식이 먼저 누름을 받고, 꾹 눌러 끌기는 이 틀이 받음)
+        Box(gridMod) {
+            // 1) 날짜 칸
+            lay.days.forEachIndexed { i, d ->
+                DayBox(d, d.date == today, lit(i), Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
+                    onDay(d.date, d.inMonth)
+                }
+            }
+            // 2) 휴일 이름(그 칸 첫 줄, 빨간 글씨)
+            lay.days.forEachIndexed { i, d ->
+                val r = i / 7
+                val c = i % 7
+                if (d.holName != null && limits[r][c] >= 1) {
+                    Text(
+                        d.holName, style = ts(11.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
+                        modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp),
+                    )
+                }
+            }
+            // 3) 일정·기간 막대
+            res.first.forEach { p -> Chip(p, cw, ch, dimmed = dg?.piece?.occ?.id == p.occ.id) { onPiece(p, lay.days[p.row * 7 + p.c0].date) } }
+            // 4) '+N'
+            res.second.forEach { m ->
                 Text(
-                    d.holName, style = ts(11.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
-                    modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp),
+                    "+${m.count}", style = ts(11.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
+                    modifier = Modifier.offset(x = (cw + GAP) * m.col, y = (ch + GAP) * m.row + LANE_TOP + LANE * m.lane).width(cw)
+                        .alpha(if (m.inMonth) 1f else 0.45f),
                 )
             }
-        }
-        // 3) 일정·기간 막대
-        res.first.forEach { p -> Chip(p, cw, ch) { onPiece(p, lay.days[p.row * 7 + p.c0].date) } }
-        // 4) '+N'
-        res.second.forEach { m ->
-            Text(
-                "+${m.count}", style = ts(11.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
-                modifier = Modifier.offset(x = (cw + GAP) * m.col, y = (ch + GAP) * m.row + LANE_TOP + LANE * m.lane).width(cw)
-                    .alpha(if (m.inMonth) 1f else 0.45f),
-            )
+            // 5) 옮기는 중: 손가락 위에 떠 있는 일정
+            dg?.piece?.let { p ->
+                val c = evColor(p.occ.color)
+                Row(
+                    Modifier.offset { IntOffset((dg.pos.x - with(density) { 24.dp.toPx() }).roundToInt(), (dg.pos.y - with(density) { 44.dp.toPx() }).roundToInt()) }
+                        .softShadow(RoundedCornerShape(7.dp), 6.dp).clip(RoundedCornerShape(7.dp))
+                        .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
+                        .height(26.dp).padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (p.occ.time.isNotEmpty()) { Box(Modifier.size(6.dp).background(c.cf, CircleShape)); Spacer(Modifier.width(4.dp)) }
+                    Text(p.occ.title, style = ts(13.sp, W7, c.cf), maxLines = 1)
+                }
+            }
         }
     }
 }
 
+/** 꾹 눌러 끌기 상태: piece 가 있으면 일정 옮기기, 없으면 기간 고르기. from·over = 칸 번호, pos = 손가락 위치(px). */
+private data class GridDrag(val piece: Piece?, val from: Int, val over: Int, val pos: Offset)
+
+/** 일정 토막의 자리(x, y, 너비) — 그리기와 꾹 눌러 찾기에 같이 씀. */
+private fun chipGeom(p: Piece, cw: Dp, ch: Dp): Triple<Dp, Dp, Dp> {
+    val padL = when { p.joinL && p.inMonth -> -GAP; p.joinL || p.contL -> 0.dp; else -> PAD }
+    val padR = when { p.joinR && p.inMonth -> -GAP; p.joinR || p.contR -> 0.dp; else -> PAD }
+    val x = (cw + GAP) * p.c0 + padL
+    val w = cw * (p.c1 - p.c0 + 1) + GAP * (p.c1 - p.c0) - padL - padR
+    val y = (ch + GAP) * p.row + LANE_TOP + LANE * p.lane
+    return Triple(x, y, w)
+}
+
 @Composable
-private fun DayBox(d: DayCell, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val shape = RoundedCornerShape(10.dp)
-    val bg = when { pressed -> Color(0xFFF0EDFF); d.inMonth -> G.Cell; else -> G.CellOut }
+    val bg = when { pressed || lit -> Color(0xFFF0EDFF); d.inMonth -> G.Cell; else -> G.CellOut }   // lit = 끌어서 놓을 칸 · 고른 기간
     Box(
         modifier
             .clip(shape)
@@ -247,13 +345,9 @@ private fun DayBox(d: DayCell, isToday: Boolean, modifier: Modifier, onClick: ()
 
 /** 일정 꼬리표·기간 막대 한 토막(연한 바탕 + 진한 글씨, 이어지는 쪽은 각지게). */
 @Composable
-private fun Chip(p: Piece, cw: Dp, ch: Dp, onClick: () -> Unit) {
+private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, onClick: () -> Unit) {
     val c = evColor(p.occ.color)
-    val padL = when { p.joinL && p.inMonth -> -GAP; p.joinL || p.contL -> 0.dp; else -> PAD }
-    val padR = when { p.joinR && p.inMonth -> -GAP; p.joinR || p.contR -> 0.dp; else -> PAD }
-    val x = (cw + GAP) * p.c0 + padL
-    val w = cw * (p.c1 - p.c0 + 1) + GAP * (p.c1 - p.c0) - padL - padR
-    val y = (ch + GAP) * p.row + LANE_TOP + LANE * p.lane
+    val (x, y, w) = chipGeom(p, cw, ch)
     val r = 5.dp
     val shape = RoundedCornerShape(
         topStart = if (p.contL) 0.dp else r, bottomStart = if (p.contL) 0.dp else r,
@@ -263,7 +357,7 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, onClick: () -> Unit) {
         Modifier
             .offset(x = x, y = y)
             .size(w, CHIP_H)
-            .alpha(if (p.inMonth) 1f else 0.45f)
+            .alpha(if (dimmed) 0.3f else if (p.inMonth) 1f else 0.45f)   // 옮기는 중이면 원래 자리는 흐리게
             .clip(shape)
             .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)

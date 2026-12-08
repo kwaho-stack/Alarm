@@ -91,6 +91,14 @@ object Store {
         return true
     }
 
+    /** 끌어 옮기기: 그 일정 전체를 delta 일 뒤(앞)로. */
+    fun moveEvent(id: String, delta: Long): Boolean {
+        val (base, ev) = findEvent(id) ?: return false
+        if (delta == 0L) return false
+        val (nb, ne) = com.gyeotduri.desk.core.moveEvent(base, ev, delta)
+        return upsertEvent(nb, ne)
+    }
+
     fun deleteEvent(id: String) = putEvents(events.mapValues { (_, l) -> l.filter { it.id != id } })
 
     private fun putEvents(m: Map<LocalDate, List<Ev>>) {

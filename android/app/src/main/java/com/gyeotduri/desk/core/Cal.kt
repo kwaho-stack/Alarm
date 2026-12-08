@@ -19,6 +19,14 @@ fun spanLen(base: LocalDate, ev: Ev): Int {
     return minOf(MAX_SPAN_DAYS, ChronoUnit.DAYS.between(base, end).toInt() + 1)
 }
 
+/** 일정을 delta 일만큼 옮기기(데스크톱 끌어 옮기기와 같음): 시작일 · 끝날 · 매주 요일을 함께 밈. */
+fun moveEvent(base: LocalDate, ev: Ev, delta: Long): Pair<LocalDate, Ev> {
+    val nb = base.plusDays(delta)
+    val end = parseDate(ev.end)?.plusDays(delta)?.toString() ?: ev.end
+    val days = if (ev.repeat == "weekly" && ev.days.isNotEmpty()) ev.days.map { (((it + delta) % 7 + 7) % 7).toInt() }.sorted() else ev.days
+    return nb to ev.copy(end = end, days = days)
+}
+
 /** 반복 규칙상 s 날에 시작하는지(s >= 시작일). */
 fun startsOn(base: LocalDate, ev: Ev, s: LocalDate): Boolean = when (ev.repeat) {
     "" -> s == base

@@ -97,8 +97,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** 일정 입력창 열기: 그날(date), 고칠 일정 id(없으면 새 일정). */
-data class EditorReq(val date: LocalDate, val id: String?)
+/** 일정 입력창 열기: 그날(date), 고칠 일정 id(없으면 새 일정), end = 칸을 끌어 고른 기간의 끝날. */
+data class EditorReq(val date: LocalDate, val id: String?, val end: LocalDate? = null)
 
 private fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 private fun utcDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
@@ -258,7 +258,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var title by remember(editId) { mutableStateOf(found?.second?.title ?: "") }
     var color by remember(editId) { mutableStateOf(found?.second?.color ?: "") }
     var time by remember(editId) { mutableStateOf(TextFieldValue(found?.second?.time ?: "")) }
-    var end by remember(editId) { mutableStateOf(found?.second?.end?.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) }) }
+    var end by remember(editId) { mutableStateOf(found?.second?.end?.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) } ?: req.end.takeIf { editId == null }) }
     var repeat by remember(editId) { mutableStateOf(found?.second?.repeat ?: "") }
     var days by remember(editId) { mutableStateOf(found?.second?.days?.toSet() ?: emptySet()) }
     var alarm by remember(editId) { mutableStateOf(found?.second?.alarm ?: false) }
@@ -266,7 +266,8 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var multiOpen by remember(editId) { mutableStateOf(found?.second?.let { it.end.isNotEmpty() || it.repeat.isNotEmpty() } ?: false) }
     var titleErr by remember(editId) { mutableStateOf(false) }
     var timeErr by remember(editId) { mutableStateOf(false) }
-    var adding by remember(req) { mutableStateOf(false) }   // '+ 새 일정 추가'를 누름
+    // '+ 새 일정 추가'를 누른 상태 — 일정이 없는 날이나 끌어서 고른 기간이면 처음부터
+    var adding by remember(req) { mutableStateOf(req.id == null && (req.end != null || Store.cal.occ(req.date).isEmpty())) }
     val formOpen = editId != null || adding               // 입력칸은 일정을 고르거나 새로 추가할 때만 펼침
     var pickEnd by remember { mutableStateOf(false) }
     var beforeMenu by remember { mutableStateOf(false) }
@@ -291,7 +292,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
             if (Store.upsertEvent(base, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); close() }
         }
 
-        SheetHead(dateLabel(req.date), close)
+        SheetHead(req.end?.let { e -> dateLabel(req.date) + " ~ " + (if (e.monthValue != req.date.monthValue) "${e.monthValue}월 " else "") + "${e.dayOfMonth}일" } ?: dateLabel(req.date), close)
 
         // 그날 일정(칸에 보이는 순서) — 누르면 고치기
         val list = remember(Store.events, Store.lunar, req.date) { Store.cal.occ(req.date) }

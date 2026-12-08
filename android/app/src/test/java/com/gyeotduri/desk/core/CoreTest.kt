@@ -146,4 +146,17 @@ class CoreTest {
         assertEquals(listOf(1L, 2L), fsDec(fsEnc(listOf(1, 2))))
         assertEquals(true, fsDec(fsEnc(true))); assertEquals("가", fsDec(fsEnc("가")))
     }
+
+    @Test fun moveByDrag() {
+        val d = { s: String -> LocalDate.parse(s) }
+        // 기간 일정: 시작 · 끝 같이 밀림
+        val (b1, e1) = moveEvent(d("2026-12-08"), Ev("a", "교육", end = "2026-12-10"), 3)
+        assertEquals(d("2026-12-11"), b1); assertEquals("2026-12-13", e1.end)
+        // 매주 월·수 → 이틀 뒤면 수·금, 앞으로 하루면 일·화
+        assertEquals(listOf(3, 5), moveEvent(d("2026-11-30"), Ev("b", "회의", repeat = "weekly", days = listOf(1, 3)), 2).second.days)
+        assertEquals(listOf(0, 2), moveEvent(d("2026-11-30"), Ev("b", "회의", repeat = "weekly", days = listOf(1, 3)), -1).second.days)
+        // 하루 일정은 날만
+        val (b3, e3) = moveEvent(d("2026-12-31"), Ev("c", "종무식", time = "10:00"), 2)
+        assertEquals(d("2027-01-02"), b3); assertEquals("", e3.end); assertEquals("10:00", e3.time)
+    }
 }
