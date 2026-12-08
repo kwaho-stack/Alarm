@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -151,7 +151,25 @@ private fun ListRow(color: String, title: String, right: String, editing: Boolea
     }
 }
 
-/** 일정 제목(두 줄, 40자). */
+/** 목록 아래 '+ 새 일정 추가' 줄(목록 한 줄과 같은 높이 · 같은 왼쪽 선). */
+@Composable
+private fun AddRow(onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    Row(
+        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) G.Surface2 else Color.Transparent)
+            .clickable(src, indication = null, onClick = onClick)
+            .padding(start = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ico.Plus, null, tint = G.Accent, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(7.dp))
+        Text("새 일정 추가", style = ts(15.sp, W6, G.Accent))
+    }
+}
+
+/** 일정 제목(한 줄, 40자). */
 @Composable
 private fun TitleField(value: String, onChange: (String) -> Unit, placeholder: String, error: Boolean, focus: FocusRequester, onDone: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -161,14 +179,15 @@ private fun TitleField(value: String, onChange: (String) -> Unit, placeholder: S
         onValueChange = { onChange(it.replace("\n", " ").take(TITLE_MAX)) },
         textStyle = ts(16.sp, W6),
         cursorBrush = SolidColor(G.Accent),
-        maxLines = 2,
+        singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
-                    .border(1.5.dp, border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
+                    .border(1.5.dp, border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) Text(placeholder, style = ts(16.sp, W5, G.InkFaint))
                 inner()
@@ -247,14 +266,16 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var multiOpen by remember(editId) { mutableStateOf(found?.second?.let { it.end.isNotEmpty() || it.repeat.isNotEmpty() } ?: false) }
     var titleErr by remember(editId) { mutableStateOf(false) }
     var timeErr by remember(editId) { mutableStateOf(false) }
+    var adding by remember(req) { mutableStateOf(false) }   // '+ 새 일정 추가'를 누름
+    val formOpen = editId != null || adding               // 입력칸은 일정을 고르거나 새로 추가할 때만 펼침
     var pickEnd by remember { mutableStateOf(false) }
     var beforeMenu by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val timeOk = normalizeTime(time.text)
     val timed = !timeOk.isNullOrEmpty()
 
-    // 새 일정이면 바로 제목 입력
-    LaunchedEffect(editId) { if (editId == null) { delay(250); runCatching { focus.requestFocus() } } }
+    // 새 일정 추가를 누르면 바로 제목 입력
+    LaunchedEffect(adding) { if (adding) { delay(250); runCatching { focus.requestFocus() } } }
 
     Sheet(onDismiss = onClose) { close ->
         fun save() {
@@ -275,11 +296,11 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
         // 그날 일정(칸에 보이는 순서) — 누르면 고치기
         val list = remember(Store.events, Store.lunar, req.date) { Store.cal.occ(req.date) }
         if (list.isNotEmpty()) {
-            Column(Modifier.padding(bottom = 10.dp)) {
+            Column {
                 list.forEach { o ->
                     ListRow(
                         o.color, o.title, if (o.isLunar) "음력" else o.time, editing = !o.isLunar && o.id == editId,
-                        onClick = { if (o.isLunar) onOpenLunar(o.id) else editId = if (editId == o.id) null else o.id },
+                        onClick = { if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = if (editId == o.id) null else o.id } },
                         onDelete = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (o.isLunar) Store.deleteLunar(o.id) else Store.deleteEvent(o.id)
@@ -290,157 +311,167 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
             }
         }
 
-        TitleField(title, { title = it; titleErr = false }, "일정 제목", titleErr, focus, ::save)
-        ColorRow(color) { color = it }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
-        Spacer(Modifier.height(12.dp))
-
-        // 시간 지정: 비워 두면 하루 종일(숫자만 쳐도 14:30 처럼)
-        Seg("시간 지정", timed) {
-            BasicTextField(
-                value = time,
-                onValueChange = { v -> val s = timeDraft(v.text); time = TextFieldValue(s, TextRange(s.length)); timeErr = false },
-                singleLine = true,
-                textStyle = ts(15.sp, W6, tnum = true).copy(textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(G.Accent),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                modifier = Modifier.weight(1f).height(36.dp),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().height(36.dp).whiteBox(timeErr), contentAlignment = Alignment.Center) {
-                        if (time.text.isEmpty()) Text("00:00", style = ts(15.sp, W5, G.InkFaint))
-                        inner()
-                    }
-                },
-            )
+        // 새 일정 추가(새로 쓰는 중에는 숨김)
+        AnimatedVisibility(!adding, enter = fadeIn(tween(150)) + expandVertically(tween(180)), exit = fadeOut(tween(100)) + shrinkVertically(tween(160))) {
+            AddRow { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true }
         }
-        Spacer(Modifier.height(8.dp))
 
-        // 다중 일정: 기간 · 반복 (누르면 펼침)
-        val multiVal = when {
-            end != null -> "${end!!.monthValue}월 ${end!!.dayOfMonth}일까지"
-            repeat.isNotEmpty() -> ruleText(base, Ev("x", "x", repeat = repeat, days = days.ifEmpty { setOf(base.dow) }.toList()))
-            else -> "반복 안 함"
-        }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(G.Surface2).padding(3.dp)) {
-            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).height(36.dp).clickable(remember { MutableInteractionSource() }, indication = null) { multiOpen = !multiOpen },
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val rot by animateFloatAsState(if (multiOpen) 180f else 0f, tween(150), label = "rot")
-                    Text("다중 일정", style = ts(14.sp, W6, if (multiOpen || end != null || repeat.isNotEmpty()) G.Ink else G.InkSoft))
-                    Icon(Ico.Down, null, tint = G.InkSoft, modifier = Modifier.padding(start = 3.dp).size(13.dp).rotate(rot))
+        // 입력칸: 일정을 누르거나 새 일정 추가를 누르면 아래에서 더 올라옴
+        AnimatedVisibility(formOpen, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
+            Column(Modifier.padding(top = 10.dp)) {
+                TitleField(title, { title = it; titleErr = false }, "일정 제목", titleErr, focus, ::save)
+                ColorRow(color) { color = it }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
+                Spacer(Modifier.height(12.dp))
+
+                // 시간 지정: 비워 두면 하루 종일(숫자만 쳐도 14:30 처럼)
+                Seg("시간 지정", timed) {
+                    BasicTextField(
+                        value = time,
+                        onValueChange = { v -> val s = timeDraft(v.text); time = TextFieldValue(s, TextRange(s.length)); timeErr = false },
+                        singleLine = true,
+                        textStyle = ts(15.sp, W6, tnum = true).copy(textAlign = TextAlign.Center),
+                        cursorBrush = SolidColor(G.Accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        modifier = Modifier.weight(1f).height(36.dp),
+                        decorationBox = { inner ->
+                            Box(Modifier.fillMaxWidth().height(36.dp).whiteBox(timeErr), contentAlignment = Alignment.Center) {
+                                if (time.text.isEmpty()) Text("00:00", style = ts(15.sp, W5, G.InkFaint))
+                                inner()
+                            }
+                        },
+                    )
                 }
-                Text(
-                    multiVal, style = ts(14.sp, W6, if (end != null || repeat.isNotEmpty()) G.Accent else G.InkFaint),
-                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-            }
-            AnimatedVisibility(multiOpen, enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
-                    // 기간: '~ 까지'를 누르면 끝나는 날 고르기
+                Spacer(Modifier.height(8.dp))
+
+                // 다중 일정: 기간 · 반복 (누르면 펼침)
+                val multiVal = when {
+                    end != null -> "${end!!.monthValue}월 ${end!!.dayOfMonth}일까지"
+                    repeat.isNotEmpty() -> ruleText(base, Ev("x", "x", repeat = repeat, days = days.ifEmpty { setOf(base.dow) }.toList()))
+                    else -> "반복 안 함"
+                }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(G.Surface2).padding(3.dp)) {
                     Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("기간", style = ts(14.sp, W6, if (end != null) G.Ink else G.InkSoft), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                        Box(Modifier.weight(1f).height(36.dp).whiteBox().clickable { pickEnd = true }, contentAlignment = Alignment.Center) {
-                            Text(
-                                end?.let { "~ ${it.monthValue}월 ${it.dayOfMonth}일까지" } ?: "~ 까지",
-                                style = ts(14.sp, if (end != null) W6 else W5, if (end != null) G.Ink else G.InkFaint),
-                            )
-                            if (end != null) {
-                                Box(Modifier.align(Alignment.CenterEnd).size(30.dp).clickable { end = null }, contentAlignment = Alignment.Center) {
-                                    Icon(Ico.Close, "끝나는 날 지우기", tint = G.InkSoft, modifier = Modifier.size(13.dp))
+                        Row(
+                            Modifier.weight(1f).height(36.dp).clickable(remember { MutableInteractionSource() }, indication = null) { multiOpen = !multiOpen },
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val rot by animateFloatAsState(if (multiOpen) 180f else 0f, tween(150), label = "rot")
+                            Text("다중 일정", style = ts(14.sp, W6, if (multiOpen || end != null || repeat.isNotEmpty()) G.Ink else G.InkSoft))
+                            Icon(Ico.Down, null, tint = G.InkSoft, modifier = Modifier.padding(start = 3.dp).size(13.dp).rotate(rot))
+                        }
+                        Text(
+                            multiVal, style = ts(14.sp, W6, if (end != null || repeat.isNotEmpty()) G.Accent else G.InkFaint),
+                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                    }
+                    AnimatedVisibility(multiOpen, enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                        Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+                            // 기간: '~ 까지'를 누르면 끝나는 날 고르기
+                            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("기간", style = ts(14.sp, W6, if (end != null) G.Ink else G.InkSoft), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Box(Modifier.weight(1f).height(36.dp).whiteBox().clickable { pickEnd = true }, contentAlignment = Alignment.Center) {
+                                    Text(
+                                        end?.let { "~ ${it.monthValue}월 ${it.dayOfMonth}일까지" } ?: "~ 까지",
+                                        style = ts(14.sp, if (end != null) W6 else W5, if (end != null) G.Ink else G.InkFaint),
+                                    )
+                                    if (end != null) {
+                                        Box(Modifier.align(Alignment.CenterEnd).size(30.dp).clickable { end = null }, contentAlignment = Alignment.Center) {
+                                            Icon(Ico.Close, "끝나는 날 지우기", tint = G.InkSoft, modifier = Modifier.size(13.dp))
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    // 반복(기간 일정은 반복 못 고름): 2 × 2
-                    Column(Modifier.fillMaxWidth().whiteBox()) {
-                        listOf(listOf("" to "반복 안 함", "weekly" to "매주"), listOf("monthly" to "매월", "yearly" to "매년")).forEachIndexed { ri, row ->
-                            if (ri == 1) Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
-                            Row(Modifier.fillMaxWidth().height(38.dp)) {
-                                row.forEachIndexed { ci, (v, label) ->
-                                    if (ci == 1) Box(Modifier.width(1.dp).height(38.dp).background(G.LineSoft))
-                                    val on = end == null && repeat == v
-                                    Box(
-                                        Modifier.weight(1f).height(38.dp).background(if (on) G.Accent.copy(alpha = 0.1f) else Color.Transparent)
-                                            .clickable(enabled = end == null) {
-                                                repeat = v
-                                                if (v == "weekly" && days.isEmpty()) days = setOf(base.dow)
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(label, style = ts(14.sp, W6, when { end != null -> G.InkFaint; on -> G.Accent; else -> G.InkSoft }))
+                            Spacer(Modifier.height(4.dp))
+                            // 반복(기간 일정은 반복 못 고름): 2 × 2
+                            Column(Modifier.fillMaxWidth().whiteBox()) {
+                                listOf(listOf("" to "반복 안 함", "weekly" to "매주"), listOf("monthly" to "매월", "yearly" to "매년")).forEachIndexed { ri, row ->
+                                    if (ri == 1) Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
+                                    Row(Modifier.fillMaxWidth().height(38.dp)) {
+                                        row.forEachIndexed { ci, (v, label) ->
+                                            if (ci == 1) Box(Modifier.width(1.dp).height(38.dp).background(G.LineSoft))
+                                            val on = end == null && repeat == v
+                                            Box(
+                                                Modifier.weight(1f).height(38.dp).background(if (on) G.Accent.copy(alpha = 0.1f) else Color.Transparent)
+                                                    .clickable(enabled = end == null) {
+                                                        repeat = v
+                                                        if (v == "weekly" && days.isEmpty()) days = setOf(base.dow)
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(label, style = ts(14.sp, W6, when { end != null -> G.InkFaint; on -> G.Accent; else -> G.InkSoft }))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            // 매주: 요일
+                            AnimatedVisibility(end == null && repeat == "weekly") {
+                                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    for (dd in listOf(1, 2, 3, 4, 5, 6, 0)) {
+                                        val on = dd in days
+                                        Box(
+                                            Modifier.size(36.dp).clip(CircleShape).background(if (on) G.Accent else Color.White)
+                                                .clickable {
+                                                    val nd = if (on) days - dd else days + dd
+                                                    if (nd.isNotEmpty()) days = nd
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(DAYS_KO[dd], style = ts(14.sp, W6, when { on -> Color.White; dd == 0 -> G.Sun; dd == 6 -> G.Sat; else -> G.InkSoft }))
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    // 매주: 요일
-                    AnimatedVisibility(end == null && repeat == "weekly") {
-                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            for (dd in listOf(1, 2, 3, 4, 5, 6, 0)) {
-                                val on = dd in days
-                                Box(
-                                    Modifier.size(36.dp).clip(CircleShape).background(if (on) G.Accent else Color.White)
-                                        .clickable {
-                                            val nd = if (on) days - dd else days + dd
-                                            if (nd.isNotEmpty()) days = nd
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(DAYS_KO[dd], style = ts(14.sp, W6, when { on -> Color.White; dd == 0 -> G.Sun; dd == 6 -> G.Sat; else -> G.InkSoft }))
+                }
+
+                // 시간을 넣으면 알림 줄이 펼쳐짐
+                AnimatedVisibility(timed) {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { alarm = !alarm }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (alarm) G.Accent else Color.White)
+                                    .then(if (alarm) Modifier else Modifier.border(1.5.dp, G.Line, RoundedCornerShape(6.dp))),
+                                contentAlignment = Alignment.Center,
+                            ) { if (alarm) Icon(Ico.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                            Spacer(Modifier.width(8.dp))
+                            Text("알림 받기", style = ts(15.sp, W6))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Box {
+                            Row(
+                                Modifier.alpha(if (alarm) 1f else 0.45f).clip(RoundedCornerShape(10.dp)).background(G.Surface2)
+                                    .clickable(enabled = alarm) { beforeMenu = true }.height(38.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(beforeText(before), style = ts(14.sp, W6))
+                                Icon(Ico.Down, null, tint = G.InkSoft, modifier = Modifier.padding(start = 4.dp).size(13.dp))
+                            }
+                            DropdownMenu(expanded = beforeMenu, onDismissRequest = { beforeMenu = false }) {
+                                BEFORES.forEach { b ->
+                                    DropdownMenuItem(
+                                        text = { Text(beforeText(b), style = ts(15.sp, if (b == before) W7 else W5, if (b == before) G.Accent else G.Ink)) },
+                                        onClick = { before = b; beforeMenu = false },
+                                    )
                                 }
                             }
                         }
                     }
                 }
+
+                Foot(
+                    canDelete = editId != null,
+                    onDelete = { editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; close() },
+                    onCancel = close,
+                    onSave = ::save,
+                )
             }
         }
-
-        // 시간을 넣으면 알림 줄이 펼쳐짐
-        AnimatedVisibility(timed) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { alarm = !alarm }.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (alarm) G.Accent else Color.White)
-                            .then(if (alarm) Modifier else Modifier.border(1.5.dp, G.Line, RoundedCornerShape(6.dp))),
-                        contentAlignment = Alignment.Center,
-                    ) { if (alarm) Icon(Ico.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
-                    Spacer(Modifier.width(8.dp))
-                    Text("알림 받기", style = ts(15.sp, W6))
-                }
-                Spacer(Modifier.weight(1f))
-                Box {
-                    Row(
-                        Modifier.alpha(if (alarm) 1f else 0.45f).clip(RoundedCornerShape(10.dp)).background(G.Surface2)
-                            .clickable(enabled = alarm) { beforeMenu = true }.height(38.dp).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(beforeText(before), style = ts(14.sp, W6))
-                        Icon(Ico.Down, null, tint = G.InkSoft, modifier = Modifier.padding(start = 4.dp).size(13.dp))
-                    }
-                    DropdownMenu(expanded = beforeMenu, onDismissRequest = { beforeMenu = false }) {
-                        BEFORES.forEach { b ->
-                            DropdownMenuItem(
-                                text = { Text(beforeText(b), style = ts(15.sp, if (b == before) W7 else W5, if (b == before) G.Accent else G.Ink)) },
-                                onClick = { before = b; beforeMenu = false },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Foot(
-            canDelete = editId != null,
-            onDelete = { editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; close() },
-            onCancel = close,
-            onSave = ::save,
-        )
     }
 
     // 끝나는 날 고르기(시작일 다음 날 ~ 1년)

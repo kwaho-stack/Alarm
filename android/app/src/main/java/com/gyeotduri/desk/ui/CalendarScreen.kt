@@ -1,7 +1,6 @@
 package com.gyeotduri.desk.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -140,7 +139,7 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
             beyondViewportPageCount = 1, key = { it },
         ) { page ->
             MonthGrid(
-                ym = pageMonth(page), sel = sel,
+                ym = pageMonth(page),
                 onDay = { d, inMonth ->
                     if (!inMonth) goMonth(YearMonth.from(d))
                     else if (sel == d && editor != null) { editor = null; sel = null }
@@ -172,7 +171,7 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
 
 /** 한 달 격자 + 일정 층 — 데스크톱 renderCal 과 같은 배치. */
 @Composable
-private fun MonthGrid(ym: YearMonth, sel: LocalDate?, onDay: (LocalDate, Boolean) -> Unit, onPiece: (Piece, LocalDate) -> Unit) {
+private fun MonthGrid(ym: YearMonth, onDay: (LocalDate, Boolean) -> Unit, onPiece: (Piece, LocalDate) -> Unit) {
     val lay = remember(ym, Store.events, Store.lunar) { layoutMonth(ym, Store.cal, Store.holidays) }
     val today = LocalDate.now()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -185,7 +184,7 @@ private fun MonthGrid(ym: YearMonth, sel: LocalDate?, onDay: (LocalDate, Boolean
         val limits = remember(lay, avail) { lay.need.map { n -> IntArray(7) { c -> visibleLanes(n[c], avail, LANE.value) } } }
         // 1) 날짜 칸
         lay.days.forEachIndexed { i, d ->
-            DayBox(d, d.date == today, d.inMonth && d.date == sel, Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
+            DayBox(d, d.date == today, Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
                 onDay(d.date, d.inMonth)
             }
         }
@@ -214,7 +213,7 @@ private fun MonthGrid(ym: YearMonth, sel: LocalDate?, onDay: (LocalDate, Boolean
 }
 
 @Composable
-private fun DayBox(d: DayCell, isToday: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayBox(d: DayCell, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val shape = RoundedCornerShape(10.dp)
@@ -222,8 +221,7 @@ private fun DayBox(d: DayCell, isToday: Boolean, selected: Boolean, modifier: Mo
     Box(
         modifier
             .clip(shape)
-            .background(bg)
-            .then(if (selected) Modifier.border(2.dp, G.Accent, shape) else Modifier)
+            .background(bg)   // 눌러도 테두리 없이(누르는 동안만 연보라)
             .clickable(src, indication = null, onClick = onClick),
     ) {
         val dow = d.date.dow
