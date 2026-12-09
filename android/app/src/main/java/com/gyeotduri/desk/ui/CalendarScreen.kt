@@ -81,10 +81,10 @@ private val BASE_YM: YearMonth = YearMonth.now()
 fun pageMonth(page: Int): YearMonth = BASE_YM.plusMonths((page - MONTH_PAGE0).toLong())
 fun monthPage(ym: YearMonth): Int = MONTH_PAGE0 + (ym.year - BASE_YM.year) * 12 + (ym.monthValue - BASE_YM.monthValue)
 
-// 칸 위 일정 줄: 줄 20 = 꼬리표 17 + 틈 3(데스크톱보다 촘촘), 첫 줄은 칸 윗선에서 33
-private val LANE = 20.dp
-private val LANE_TOP = 33.dp
-private val CHIP_H = 17.dp
+// 칸 위 일정 줄: 줄 16 = 꼬리표 14 + 틈 2(데스크톱보다 촘촘), 첫 줄은 칸 윗선에서 27
+private val LANE = 16.dp
+private val LANE_TOP = 27.dp
+private val CHIP_H = 14.dp
 private val GAP = 2.dp
 /** 화면 좌우 여백 = 칸 사이 간격(격자를 화면 끝까지 꽉 채움). 머리·요일은 원래 자리(12dp) 그대로. */
 private val SIDE = GAP
@@ -149,7 +149,7 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
             for (i in 0 until 7) {
                 Text(
                     listOf("일", "월", "화", "수", "목", "금", "토")[i],
-                    style = ts(13.sp, W6, when (i) { 0 -> G.Sun; 6 -> G.Sat; else -> G.InkSoft }),
+                    style = ts(11.sp, W6, when (i) { 0 -> G.Sun; 6 -> G.Sat; else -> G.InkSoft }),
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                 )
                 if (i < 6) Spacer(Modifier.width(GAP))
@@ -341,7 +341,7 @@ private fun MonthGrid(
                 val c = i % 7
                 if (d.holName != null && limits[r][c] >= 1) {
                     Text(
-                        d.holName, style = ts(11.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
+                        d.holName, style = ts(9.5.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
                         modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp),
                     )
                 }
@@ -351,7 +351,7 @@ private fun MonthGrid(
             // 4) '+N'
             res.second.forEach { m ->
                 Text(
-                    "+${m.count}", style = ts(11.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
+                    "+${m.count}", style = ts(9.5.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
                     modifier = Modifier.offset(x = (cw + GAP) * m.col, y = (ch + GAP) * m.row + LANE_TOP + LANE * m.lane).width(cw)
                         .alpha(if (m.inMonth) 1f else 0.45f),
                 )
@@ -420,12 +420,12 @@ private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, mo
             Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 3.dp)
-                .size(24.dp)
+                .size(20.dp)
                 .then(if (isToday) Modifier.shadow(5.dp, CircleShape, spotColor = G.Accent, ambientColor = G.Accent).background(G.Accent, CircleShape) else Modifier)
                 .alpha(if (d.inMonth || isToday) 1f else 0.35f),
             contentAlignment = Alignment.Center,
         ) {
-            Text("${d.date.dayOfMonth}", style = ts(14.sp, if (isToday) W7 else W6, numColor, tnum = true))
+            Text("${d.date.dayOfMonth}", style = ts(12.sp, if (isToday) W7 else W6, numColor, tnum = true))
         }
     }
 }
@@ -453,12 +453,12 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, onClick: () 
     ) {
         // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 막대만(제목·점 없이)
         if (!p.bare) {
-            if (p.occ.isLunar) Text("음", style = ts(9.sp, W8, c.cf.copy(alpha = 0.6f)), modifier = Modifier.padding(end = 2.dp))
+            if (p.occ.isLunar) Text("음", style = ts(8.sp, W8, c.cf.copy(alpha = 0.6f)), modifier = Modifier.padding(end = 2.dp))
             else if (p.occ.time.isNotEmpty()) {
                 Box(Modifier.size(5.dp).background(c.cf, CircleShape))
                 Spacer(Modifier.width(2.dp))
             }
-            Text(p.occ.title, style = ts(11.sp, W6, c.cf), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            Text(p.occ.title, style = ts(9.5.sp, W6, c.cf), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
         }
     }
 }
