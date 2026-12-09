@@ -132,7 +132,7 @@ private fun SheetHead(title: String, onClose: () -> Unit) {
 }
 
 /** 그날 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제).
- *  tag 가 있으면 색 동그라미 대신 '색 띠 + 시간(하루 종일)' — 윈도우 일정 창과 같음. */
+ *  tag 가 있으면 색 동그라미 대신 '색 띠 + 시간'(하루 종일은 띠만) — 윈도우 일정 창과 같음. */
 @Composable
 private fun ListRow(
     color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit,
@@ -156,11 +156,11 @@ private fun ListRow(
     }
 }
 
-/** 색 띠(연한 일정 색, 높이 6) 위에 시간 · '하루 종일'을 그 일정의 진한 색으로. */
+/** 색 띠(연한 일정 색, 높이 6) 위에 시간을 그 일정의 진한 색으로(하루 종일은 띠만). */
 @Composable
 private fun TimeTag(color: String, text: String) {
     val c = evColor(color)
-    Box(Modifier.width(68.dp).height(26.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(55.dp).height(26.dp), contentAlignment = Alignment.Center) {
         val bar = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
         Box(if (c.brush != null) bar.background(c.brush) else bar.background(c.cb))
         Text(text, style = ts(12.5.sp, W6, c.cf, tnum = true), maxLines = 1, softWrap = false)
@@ -320,7 +320,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                     }
                     ListRow(
                         o.color, o.title, right, editing = !o.isLunar && o.id == editId,
-                        tag = o.time.ifEmpty { "하루 종일" }, bell = ev?.alarm == true && o.time.isNotEmpty(),
+                        tag = o.time, bell = ev?.alarm == true && o.time.isNotEmpty(),
                         onClick = { if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = if (editId == o.id) null else o.id } },
                         onDelete = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

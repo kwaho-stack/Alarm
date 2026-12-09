@@ -1033,10 +1033,10 @@
     evs.forEach(({ base: b, ev, start, end }) => {
       const li = document.createElement("li");
       if (ev.id === pop.id) li.className = "is-edit";
-      // 색 띠(연한 일정 색) 위에 시간 · '하루 종일'(진한 일정 색) — 안드로이드 일정 목록과 같음
+      // 색 띠(연한 일정 색) 위에 시간(진한 일정 색) · 하루 종일은 띠만 — 안드로이드 일정 목록과 같음
       const dot = document.createElement("i");
       dot.className = "calpop__tag cal-c" + (ev.color ? " cal-c--" + ev.color : "");
-      dot.textContent = ev.time || "하루 종일";
+      dot.textContent = ev.time || "";
       const t = document.createElement("span");
       t.textContent = ev.title;
       li.append(dot, t);

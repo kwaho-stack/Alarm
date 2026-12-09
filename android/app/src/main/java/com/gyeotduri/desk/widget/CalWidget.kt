@@ -160,10 +160,10 @@ private class CanvasPainter(ctx: Context, private val cv: Canvas, private val s:
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
-    override fun rect(l: Float, t: Float, r: Float, b: Float, tl: Float, tr: Float, br: Float, bl: Float, colors: IntArray) {
+    override fun rect(l: Float, t: Float, r: Float, b: Float, rl: Float, rr: Float, colors: IntArray) {
+        val a = rl * s; val c = rr * s
         val path = Path().apply {
-            addRoundRect(RectF(l * s, t * s, r * s, b * s),
-                floatArrayOf(tl * s, tl * s, tr * s, tr * s, br * s, br * s, bl * s, bl * s), Path.Direction.CW)
+            addRoundRect(RectF(l * s, t * s, r * s, b * s), floatArrayOf(a, a, c, c, c, c, a, a), Path.Direction.CW)
         }
         fill.shader = if (colors.size > 1) LinearGradient(l * s, 0f, r * s, 0f, colors, null, Shader.TileMode.CLAMP) else null
         fill.color = colors[0]

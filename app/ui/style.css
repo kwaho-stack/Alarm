@@ -591,7 +591,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__list li:hover, .calpop__list li.is-edit { background: var(--surface-2); }
 .calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
 /* 일정 창 목록: 색 동그라미 대신 색 띠(높이 6) + 그 위에 시간 · '하루 종일'(진한 일정 색) */
-.calpop__list li i.calpop__tag { flex: 0 0 58px; height: 20px; border-radius: 0; background: none; box-shadow: none; position: relative; display: grid; place-items: center;
+.calpop__list li i.calpop__tag { flex: 0 0 47px; height: 20px; border-radius: 0; background: none; box-shadow: none; position: relative; display: grid; place-items: center;
   font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--cf); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .calpop__list li i.calpop__tag::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 6px; border-radius: 3px; background: var(--cb); z-index: -1; }
 .calpop__list li i.calpop__tag { z-index: 0; }
