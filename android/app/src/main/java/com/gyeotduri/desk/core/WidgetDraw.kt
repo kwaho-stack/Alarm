@@ -9,8 +9,9 @@ import java.time.YearMonth
  * 단위는 모두 dp(그리는 쪽이 화면 밀도만큼 키움). 누르는 자리(res/layout/widget_cal.xml)와 크기를 맞춰 둠.
  */
 interface Painter {
-    /** 둥근 사각형. rl = 왼쪽 두 모서리, rr = 오른쪽 두 모서리 반지름. colors 가 2개 이상이면 가로 그라데이션. */
-    fun rect(l: Float, t: Float, r: Float, b: Float, rl: Float, rr: Float, colors: IntArray)
+    /** 둥근 사각형(모서리마다 반지름: 왼위 · 오위 · 오아래 · 왼아래). colors 가 2개 이상이면 가로 그라데이션. */
+    fun rect(l: Float, t: Float, r: Float, b: Float, tl: Float, tr: Float, br: Float, bl: Float, colors: IntArray)
+    fun rect(l: Float, t: Float, r: Float, b: Float, rl: Float, rr: Float, colors: IntArray) = rect(l, t, r, b, rl, rr, rr, rl, colors)
     fun circle(cx: Float, cy: Float, radius: Float, color: Int)
     fun line(x0: Float, y0: Float, x1: Float, y1: Float, color: Int)
     /** baseline 기준 글자. align 0 = 왼쪽, 1 = 가운데. clipR > 0 이면 그 x 를 넘는 부분은 잘림. */
@@ -21,14 +22,16 @@ interface Painter {
 enum class WFont { P500, P600, P700, P800, TITLE }
 
 object WidgetSpec {
-    const val PAD_X = 10f        // 좌우 여백
+    const val PAD_X = 10f        // 머리 좌우 여백
+    const val GAP = 1f           // 칸 사이 = 위젯 좌우·아래 여백(앱 캘린더와 같음)
+    const val CELL_R = 8f        // 칸 모서리(바깥 모서리 칸은 위젯 모서리에 맞춰 둥글게)
     const val PAD_TOP = 14f
     const val HEAD_H = 36f       // 12월 2026 · ‹ › +
     const val BTN_SLOT = 36f     // 버튼 하나가 차지하는 폭(누르는 자리)
     const val BTN_D = 30f        // 버튼 동그라미 지름
     const val DOW_GAP = 6f
     const val DOW_H = 18f
-    const val PAD_BOTTOM = 8f
+    const val PAD_BOTTOM = GAP
     const val GRID_TOP = PAD_TOP + HEAD_H + DOW_GAP + DOW_H
     const val RADIUS = 24f
 
@@ -45,7 +48,8 @@ object WidgetSpec {
     const val ACCENT = 0xFF8B6DFF.toInt()
     const val SUN = 0xFFE5647A.toInt()
     const val SAT = 0xFF5B7FF0.toInt()
-    const val LINE = 0x0F000000
+    const val CELL = 0xFFF7F7FA.toInt()
+    const val CELL_OUT = 0xFFFBFBFC.toInt()
 
     /** 일정 색(앱 Theme.evColor 와 같음): 바탕들, 글씨. */
     fun colors(name: String): Pair<IntArray, Int> = when (name) {
@@ -93,29 +97,36 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         }
     }
 
+    // 칸 자리: 좌우·아래는 칸 사이 간격만 남기고 꽉 채움
+    val gl = S.GAP
+    val cw = (w - S.GAP * 8) / 7f
+    fun cx0(c: Int) = gl + (cw + S.GAP) * c
     // 요일
-    val gl = S.PAD_X
-    val gw = w - S.PAD_X * 2
-    val cw = gw / 7f
     val dowBase = S.PAD_TOP + S.HEAD_H + S.DOW_GAP + 12f
     for (i in 0 until 7) {
-        p.text(DAYS_KO[i], gl + cw * i + cw / 2f, dowBase, 11f, WFont.P600, when (i) { 0 -> S.SUN; 6 -> S.SAT; else -> S.FAINT }, align = 1)
+        p.text(DAYS_KO[i], cx0(i) + cw / 2f, dowBase, 11f, WFont.P600, when (i) { 0 -> S.SUN; 6 -> S.SAT; else -> S.FAINT }, align = 1)
     }
 
     // 칸
     val lay = layoutMonth(ym, cal, hol)
     val gt = S.GRID_TOP
     val gh = h - gt - S.PAD_BOTTOM
-    val rh = gh / lay.rows
+    val rh = (gh - S.GAP * (lay.rows - 1)) / lay.rows
+    fun ry0(r: Int) = gt + (rh + S.GAP) * r
     // 칸에 들어가는 줄 수(마지막 막대는 아래 틈이 필요 없음): 다 들어가면 다, 넘치면 한 줄을 '+N' 에 씀
     val slots = ((rh - S.LANE_TOP - 1f + (S.LANE - S.CHIP_H)) / S.LANE).toInt().coerceAtLeast(1)
     val limits = lay.need.map { n -> IntArray(7) { c -> if (n[c] <= slots) n[c] else slots - 1 } }
     for (r in 0 until lay.rows) {
-        val top = gt + rh * r
-        p.line(gl, top, gl + gw, top, S.LINE)
+        val top = ry0(r)
+        val last = r == lay.rows - 1
+        val outer = S.RADIUS - S.GAP
         for (c in 0 until 7) {
             val d = lay.days[r * 7 + c]
-            val cx = gl + cw * c + cw / 2f
+            val x = cx0(c)
+            p.rect(x, top, x + cw, top + rh, S.CELL_R, S.CELL_R,
+                if (last && c == 6) outer else S.CELL_R, if (last && c == 0) outer else S.CELL_R,
+                intArrayOf(if (d.inMonth) S.CELL else S.CELL_OUT))
+            val cx = x + cw / 2f
             val isToday = d.date == today
             var col = when {
                 c == 0 || d.holName != null -> S.SUN
@@ -130,17 +141,18 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
             p.text("${d.date.dayOfMonth}", cx, top + 18.5f, 13f, WFont.P600, col, align = 1)
             // 휴일 이름(첫 줄)
             if (d.holName != null && limits[r][c] > 0) {
-                p.text(d.holName, cx, top + S.LANE_TOP + 11f, 9.5f, WFont.P600, S.SUN, align = 1, clipR = gl + cw * (c + 1))
+                p.text(d.holName, cx, top + S.LANE_TOP + 11f, 9.5f, WFont.P600, S.SUN, align = 1, clipR = x + cw)
             }
         }
     }
     val (pcs, more) = pieces(lay, limits)
     for (pc in pcs) {
-        val padL = if (pc.contL || pc.joinL) 0f else S.CHIP_PAD
-        val padR = if (pc.contR || pc.joinR) 0f else S.CHIP_PAD
-        val x0 = gl + cw * pc.c0 + padL
-        val x1 = gl + cw * (pc.c1 + 1) - padR
-        val y0 = gt + rh * pc.row + S.LANE_TOP + S.LANE * pc.lane
+        // 이어지는 쪽은 칸 사이 틈까지 덮음(앱 캘린더와 같음)
+        val padL = when { pc.joinL && pc.inMonth -> -S.GAP; pc.joinL || pc.contL -> 0f; else -> S.CHIP_PAD }
+        val padR = when { pc.joinR && pc.inMonth -> -S.GAP; pc.joinR || pc.contR -> 0f; else -> S.CHIP_PAD }
+        val x0 = cx0(pc.c0) + padL
+        val x1 = cx0(pc.c1) + cw - padR
+        val y0 = ry0(pc.row) + S.LANE_TOP + S.LANE * pc.lane
         val (bgs, fg) = S.colors(pc.occ.color)
         val a = if (pc.inMonth) 1f else 0.45f
         p.rect(x0, y0, x1, y0 + S.CHIP_H, if (pc.contL) 0f else 4f, if (pc.contR) 0f else 4f, IntArray(bgs.size) { alpha(bgs[it], a) })
@@ -157,7 +169,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         p.text(pc.occ.title, tx, y0 + 11f, 10f, WFont.P600, fgA, clipR = x1 - 1f)
     }
     for (m in more) {
-        val y0 = gt + rh * m.row + S.LANE_TOP + S.LANE * m.lane
-        p.text("+${m.count}", gl + cw * m.col + cw / 2f, y0 + 10.5f, 9.5f, WFont.P600, alpha(S.SOFT, if (m.inMonth) 1f else 0.45f), align = 1)
+        val y0 = ry0(m.row) + S.LANE_TOP + S.LANE * m.lane
+        p.text("+${m.count}", cx0(m.col) + cw / 2f, y0 + 10.5f, 9.5f, WFont.P600, alpha(S.SOFT, if (m.inMonth) 1f else 0.45f), align = 1)
     }
 }

@@ -1033,16 +1033,19 @@
     evs.forEach(({ base: b, ev, start, end }) => {
       const li = document.createElement("li");
       if (ev.id === pop.id) li.className = "is-edit";
+      // 색 띠(연한 일정 색) 위에 시간 · '하루 종일'(진한 일정 색) — 안드로이드 일정 목록과 같음
       const dot = document.createElement("i");
-      dot.className = "cal-c" + (ev.color ? " cal-c--" + ev.color : "");
+      dot.className = "calpop__tag cal-c" + (ev.color ? " cal-c--" + ev.color : "");
+      dot.textContent = ev.time || "하루 종일";
       const t = document.createElement("span");
       t.textContent = ev.title;
       li.append(dot, t);
-      const rep = b === "lunar" ? "음력 " + ev.lm + "." + ev.ld + (ev.yearly ? " 매년" : "") : { weekly: "매주 ", monthly: "매월 ", yearly: "매년 " }[ev.repeat] || "";
-      const span = start !== end ? md(start) + "~" + md(end) + " " : "";
-      if (ev.time || rep || span) {
+      const rep = b === "lunar" ? "음력 " + ev.lm + "." + ev.ld + (ev.yearly ? " 매년" : "") : { weekly: "매주", monthly: "매월", yearly: "매년" }[ev.repeat] || "";
+      const span = start !== end ? md(start) + "~" + md(end) : "";
+      const bell = ev.alarm && ev.time;
+      if (rep || span || bell) {
         const tm = document.createElement("em");
-        tm.innerHTML = span + rep + (ev.time || "") + (ev.alarm ? ICO_BELL : "");
+        tm.innerHTML = [span, rep].filter(Boolean).join(" ") + (bell ? ICO_BELL : "");
         li.appendChild(tm);
       }
       const del = document.createElement("button");

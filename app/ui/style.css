@@ -501,7 +501,7 @@ button { font-family: inherit; cursor: pointer; }
 .cal-c--prism { --cb: linear-gradient(100deg, #fdd9dc 0%, #fce8c8 25%, #d3efdd 50%, #d6e2fd 75%, #e6dbfe 100%); --cf: #6650d8; }
 .calpop__color.cal-c--prism { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
 .calpop__color.cal-c--prism.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--cf); }
-.calpop__list li.cal-c--prism i, .evnow__list li.cal-c--prism i { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
+.calpop__list li.cal-c--prism i:not(.calpop__tag), .evnow__list li.cal-c--prism i { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
 .cal__ev {
   width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 17px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -590,6 +590,11 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__list li { display: flex; align-items: center; gap: 8px; height: 30px; flex-shrink: 0; padding: 0 4px 0 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .calpop__list li:hover, .calpop__list li.is-edit { background: var(--surface-2); }
 .calpop__list li i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
+/* 일정 창 목록: 색 동그라미 대신 색 띠(높이 6) + 그 위에 시간 · '하루 종일'(진한 일정 색) */
+.calpop__list li i.calpop__tag { flex: 0 0 58px; height: 20px; border-radius: 0; background: none; box-shadow: none; position: relative; display: grid; place-items: center;
+  font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--cf); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calpop__list li i.calpop__tag::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 6px; border-radius: 3px; background: var(--cb); z-index: -1; }
+.calpop__list li i.calpop__tag { z-index: 0; }
 .calpop__list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calpop__input {
   width: 100%; height: 30px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 9px; outline: none;   /* 입력창 안 높이는 모두 로그인 버튼과 같은 30px */

@@ -131,9 +131,13 @@ private fun SheetHead(title: String, onClose: () -> Unit) {
     }
 }
 
-/** 그날 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제). */
+/** 그날 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제).
+ *  tag 가 있으면 색 동그라미 대신 '색 띠 + 시간(하루 종일)' — 윈도우 일정 창과 같음. */
 @Composable
-private fun ListRow(color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ListRow(
+    color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit,
+    tag: String? = null, bell: Boolean = false,
+) {
     Row(
         Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
             .background(if (editing) G.Surface2 else Color.Transparent)
@@ -141,13 +145,25 @@ private fun ListRow(color: String, title: String, right: String, editing: Boolea
             .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ColorDot(color)
+        if (tag != null) TimeTag(color, tag) else ColorDot(color)
         Spacer(Modifier.width(10.dp))
         Text(title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
+        if (bell) Icon(Ico.Bell, "알림", tint = G.InkSoft, modifier = Modifier.padding(start = 4.dp).size(14.dp))
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onDelete), contentAlignment = Alignment.Center) {
             Icon(Ico.Trash, "삭제", tint = G.Red, modifier = Modifier.size(18.dp))
         }
+    }
+}
+
+/** 색 띠(연한 일정 색, 높이 6) 위에 시간 · '하루 종일'을 그 일정의 진한 색으로. */
+@Composable
+private fun TimeTag(color: String, text: String) {
+    val c = evColor(color)
+    Box(Modifier.width(68.dp).height(26.dp), contentAlignment = Alignment.Center) {
+        val bar = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+        Box(if (c.brush != null) bar.background(c.brush) else bar.background(c.cb))
+        Text(text, style = ts(12.5.sp, W6, c.cf, tnum = true), maxLines = 1, softWrap = false)
     }
 }
 
@@ -293,8 +309,18 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
         if (list.isNotEmpty()) {
             Column {
                 list.forEach { o ->
+                    // 오른쪽: 기간 · 반복 · 음력(시간은 왼쪽 색 띠 안으로)
+                    val ev = o.ev
+                    val right = when {
+                        o.isLunar -> "음력"
+                        else -> listOfNotNull(
+                            if (o.start != o.end) "${o.start.monthValue}.${o.start.dayOfMonth}~${o.end.monthValue}.${o.end.dayOfMonth}" else null,
+                            when (ev?.repeat) { "weekly" -> "매주"; "monthly" -> "매월"; "yearly" -> "매년"; else -> null },
+                        ).joinToString(" ")
+                    }
                     ListRow(
-                        o.color, o.title, if (o.isLunar) "음력" else o.time, editing = !o.isLunar && o.id == editId,
+                        o.color, o.title, right, editing = !o.isLunar && o.id == editId,
+                        tag = o.time.ifEmpty { "하루 종일" }, bell = ev?.alarm == true && o.time.isNotEmpty(),
                         onClick = { if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = if (editId == o.id) null else o.id } },
                         onDelete = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

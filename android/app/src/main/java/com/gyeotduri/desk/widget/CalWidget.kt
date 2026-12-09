@@ -23,7 +23,6 @@ import com.gyeotduri.desk.R
 import com.gyeotduri.desk.core.Painter
 import com.gyeotduri.desk.core.WFont
 import com.gyeotduri.desk.core.WidgetSpec
-import com.gyeotduri.desk.core.dow
 import com.gyeotduri.desk.core.drawCalWidget
 import com.gyeotduri.desk.data.Store
 import java.time.LocalDate
@@ -32,7 +31,7 @@ import java.util.concurrent.Executors
 
 /**
  * 홈 화면 캘린더 위젯(A안). 한 달을 그림 한 장으로 그리고(core/WidgetDraw.kt), 그 위에 누르는 자리를 겹침.
- * 날짜 → 앱 캘린더에서 그 날 열기 · + → 오늘 새 일정 · ‹ › → 위젯 안에서 달 넘기기 · 달 이름 → 앱 캘린더.
+ * 어디를 눌러도 → 앱을 열고 위젯에 보이던 달 캘린더로 · + → 오늘 새 일정 · ‹ › → 위젯 안에서 달 넘기기.
  * 일정이 바뀌면(앱에서 고침 · 동기화) Store.onChange 로 곧바로 다시 그림. 날짜 바뀜은 30분마다 확인.
  */
 class CalWidget : AppWidgetProvider() {
@@ -119,16 +118,14 @@ class CalWidget : AppWidgetProvider() {
 
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cal)
             rv.setImageViewBitmap(R.id.img, bmp)
-            // 날짜 칸
+            // 어디를 눌러도(날짜 칸 · 달 이름 · 빈 곳) 그 달 캘린더로 앱 열기
             val rows = WidgetSpec.rows(ym)
             ROW_IDS.forEachIndexed { r, rid -> rv.setViewVisibility(rid, if (r < rows) View.VISIBLE else View.GONE) }
-            val start = ym.atDay(1).minusDays(ym.atDay(1).dow.toLong())
-            for (i in 0 until rows * 7) {
-                val d = start.plusDays(i.toLong())
-                rv.setOnClickPendingIntent(CELL_IDS[i], open(ctx, id * 100 + i, EXTRA_DATE, d.toString()))
-            }
-            rv.setOnClickPendingIntent(R.id.head, open(ctx, id * 100 + 90, EXTRA_MONTH, ym.toString()))
-            rv.setOnClickPendingIntent(R.id.dow, open(ctx, id * 100 + 91, EXTRA_MONTH, ym.toString()))
+            val month = open(ctx, id * 100 + 90, EXTRA_MONTH, ym.toString())
+            rv.setOnClickPendingIntent(R.id.root, month)
+            for (i in 0 until rows * 7) rv.setOnClickPendingIntent(CELL_IDS[i], month)
+            rv.setOnClickPendingIntent(R.id.head, month)
+            rv.setOnClickPendingIntent(R.id.dow, month)
             rv.setOnClickPendingIntent(R.id.add, open(ctx, id * 100 + 92, EXTRA_ADD, today.toString()))
             rv.setOnClickPendingIntent(R.id.prev, step(ctx, id, ACT_PREV))
             rv.setOnClickPendingIntent(R.id.next, step(ctx, id, ACT_NEXT))
@@ -163,10 +160,10 @@ private class CanvasPainter(ctx: Context, private val cv: Canvas, private val s:
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
-    override fun rect(l: Float, t: Float, r: Float, b: Float, rl: Float, rr: Float, colors: IntArray) {
-        val a = rl * s; val c = rr * s
+    override fun rect(l: Float, t: Float, r: Float, b: Float, tl: Float, tr: Float, br: Float, bl: Float, colors: IntArray) {
         val path = Path().apply {
-            addRoundRect(RectF(l * s, t * s, r * s, b * s), floatArrayOf(a, a, c, c, c, c, a, a), Path.Direction.CW)
+            addRoundRect(RectF(l * s, t * s, r * s, b * s),
+                floatArrayOf(tl * s, tl * s, tr * s, tr * s, br * s, br * s, bl * s, bl * s), Path.Direction.CW)
         }
         fill.shader = if (colors.size > 1) LinearGradient(l * s, 0f, r * s, 0f, colors, null, Shader.TileMode.CLAMP) else null
         fill.color = colors[0]
