@@ -623,6 +623,17 @@ class JsApi:
             return False
         return self._app.cloud.save_from_ui("lunar", items)
 
+    def todos_load(self):
+        """할 일 목록 {lists, items, cur, sort} (이 컴퓨터에만 저장)."""
+        if not self._app.activated:
+            return scheduler.clean_todos({})
+        return scheduler.load_todos()
+
+    def todos_save(self, data):
+        if not self._app.activated:
+            return False
+        return scheduler.save_todos(data)
+
     # ---- 곁두리 계정(구글 로그인 · 동기화)
     def account_info(self):
         if not self._app.activated:

@@ -124,7 +124,9 @@
       $("#panel-alarm").hidden = b.dataset.tab !== "alarm";
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
+      $("#panel-todo").hidden = b.dataset.tab !== "todo";
       if (b.dataset.tab === "calendar") renderCal(); else closePop();
+      if (window.Todo) { if (b.dataset.tab === "todo") window.Todo.show(); else window.Todo.hide(); }
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -619,6 +621,8 @@
       });
     });
     lunEvents.forEach((ev) => { if (lunHits(ev, key)) out.push({ base: "lunar", ev, start: key, end: key }); });
+    // 할 일(캘린더 표시를 켠 것) — todo.js
+    if (window.Todo) window.Todo.occ(key).forEach((o) => out.push(o));
     return out.sort((a, b) => (a.ev.time || "").localeCompare(b.ev.time || "") || made(a.ev) - made(b.ev));
   }
   const ICO_BELL = '<svg class="ev-ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>';
@@ -626,7 +630,8 @@
   function chipHtml(ev) {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ESC_MAP[c]);
     // 칸에는 제목만(시간 있는 일정은 앞에 작은 점: is-timed). 시간·알림·반복은 입력창 목록에서
-    return esc(ev.title);
+    // 할 일: 앞에 작은 체크 상자(완료면 체크)
+    return (ev.todo ? '<i class="cal__ck"></i>' : "") + esc(ev.title);
   }
 
   // 칸 위에 일정·기간 막대·휴일 이름·'+N'을 줄(lane) 단위로 얹음(막대가 여러 칸에 이어지도록)
@@ -755,14 +760,15 @@
           const ev = s.o.ev, base = s.o.base;
           const el = document.createElement("span");
           el.className = "cal__ev cal-c" + (ev.color ? " cal-c--" + ev.color : "") + (ev.time ? " is-timed" : "") +
-            (s.o.start !== s.o.end ? " is-bar" : "") + (contL ? " is-cl" : "") + (contR ? " is-cr" : "") + (base === "lunar" ? " is-lunar" : "") + (inM ? "" : " is-out");
+            (s.o.start !== s.o.end ? " is-bar" : "") + (contL ? " is-cl" : "") + (contR ? " is-cr" : "") + (base === "lunar" ? " is-lunar" : "") + (inM ? "" : " is-out") +
+            (base === "todo" ? " is-todo" + (ev.done ? " is-done" : "") : "");
           // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 제목 없이 막대만
           const hasIn = !inM && days.slice(r * 7 + s.c0, r * 7 + s.c1 + 1).some((d, i) => d.inMonth && s.lane < limit[s.c0 + i]);
           el.innerHTML = hasIn ? "&nbsp;" : chipHtml(ev);
           if (hasIn) el.classList.add("is-bare");   // 제목 없는 막대엔 시간 점·'음'도 없이
           el.title = (ev.time ? ev.time + " " : "") + ev.title;
-          if (base !== "lunar") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
-          else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정은 끌어서 옮기지 않음
+          if (base !== "lunar" && base !== "todo") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
+          else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정·할 일은 끌어서 옮기지 않음
           // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
           el.addEventListener("click", (x) => {
             x.stopPropagation();
@@ -771,6 +777,7 @@
             const ck = cell ? cell.dataset.key : kA;
             if (cell && cell.classList.contains("is-out")) { cell.click(); return; }
             if (base === "lunar") { openLun(ev.id); return; }   // 음력 일정 → 음력 일정 창에서 수정
+            if (base === "todo") { closePop(); $('.navitem[data-tab="todo"]').click(); window.Todo.openItem(ev.tid); return; }   // 할 일 → 할 일 탭에서 펼침
             if (!$("#calpop").hidden && pop.id === ev.id && pop.key === ck) { closePop(); return; }
             calSel = ck;
             openPop(ck, ev.id, base);
@@ -1026,7 +1033,7 @@
     const key = pop.key;
     const ord = calOrder[key] || [];
     const at = (o) => { const i = ord.indexOf(o.base + "|" + o.ev.id + "|" + o.start); return i < 0 ? 1e9 : i; };
-    const evs = occ(key).sort((a, b) => at(a) - at(b));
+    const evs = occ(key).filter((o) => o.base !== "todo").sort((a, b) => at(a) - at(b));   // 할 일은 할 일 탭에서
     const list = $("#calpop-list");
     list.textContent = "";
     list.hidden = evs.length === 0;
@@ -1449,6 +1456,11 @@
       } catch (e) { /* 무시 */ }
     }
     KL_KEYS.forEach((k) => { $("#kl-" + k).checked = !!kl[k]; });
+    // 할 일: 바뀌면 캘린더도 다시(캘린더가 보일 때)
+    if (window.Todo) {
+      window.Todo.onChange = () => { if (!$("#panel-calendar").hidden) renderCal(); };
+      window.Todo.init(preview ? null : api(), preview);
+    }
     $("#keylock-unavail").hidden = desktop;
     setInterval(refresh, 30000);
   }

@@ -316,6 +316,101 @@ def save_events(data):
         return False
 
 
+# ---------------------------------------------------------------- 할 일 목록
+def _todos_path():
+    return os.path.join(data_dir(), "todos.json")
+
+
+def _day(v):
+    """'YYYY-MM-DD' 이면 그대로, 아니면 ''."""
+    v = str(v or "")
+    try:
+        _dt.date.fromisoformat(v)
+        return v if len(v) == 10 else ""
+    except ValueError:
+        return ""
+
+
+def clean_todos(data):
+    """할 일 검증: {lists:[{id,name(20자),color}] 최대 30, items:[{id,list,title(80자),done,doneAt,star,
+    start,end(YYYY-MM-DD),cal,color,memo(1000자),subs:[{id,t(80자),done}] 최대 30,order}] 최대 2000,
+    cur, sort}. 목록이 하나도 없으면 '업무' 하나."""
+    if not isinstance(data, dict):
+        data = {}
+    lists, ids = [], set()
+    for li in (data.get("lists") or [])[:30]:
+        if not isinstance(li, dict):
+            continue
+        lid = str(li.get("id") or "")[:24]
+        name = str(li.get("name") or "").strip()[:20]
+        if not lid or not name or lid in ids:
+            continue
+        color = li.get("color") or ""
+        lists.append({"id": lid, "name": name, "color": color if color in _EVENT_COLORS else ""})
+        ids.add(lid)
+    if not lists:
+        lists = [{"id": "work", "name": "업무", "color": ""}]
+        ids = {"work"}
+    items = []
+    for it in (data.get("items") or [])[:2000]:
+        if not isinstance(it, dict):
+            continue
+        title = str(it.get("title") or "").strip()[:80]
+        iid = str(it.get("id") or "")[:24]
+        if not title or not iid:
+            continue
+        lid = str(it.get("list") or "")
+        start, end = _day(it.get("start")), _day(it.get("end"))
+        if start and not end:
+            end = start
+        if end and not start:
+            start = end
+        if start > end:
+            start, end = end, start
+        color = it.get("color") or ""
+        subs = []
+        for sb in (it.get("subs") or [])[:30]:
+            if isinstance(sb, dict) and str(sb.get("t") or "").strip():
+                subs.append({"id": str(sb.get("id") or "")[:24] or f"s{len(subs)}",
+                             "t": str(sb.get("t")).strip()[:80], "done": bool(sb.get("done"))})
+        try:
+            order = float(it.get("order") or 0)
+        except (TypeError, ValueError):
+            order = 0.0
+        try:
+            done_at = int(it.get("doneAt") or 0)
+        except (TypeError, ValueError):
+            done_at = 0
+        items.append({"id": iid, "list": lid if lid in ids else lists[0]["id"], "title": title,
+                      "done": bool(it.get("done")), "doneAt": done_at, "star": bool(it.get("star")),
+                      "start": start, "end": end, "cal": bool(it.get("cal")) and bool(start),
+                      "color": color if color in _EVENT_COLORS else "",
+                      "memo": str(it.get("memo") or "")[:1000], "subs": subs, "order": order})
+    cur = str(data.get("cur") or "")
+    sort = data.get("sort") if data.get("sort") in ("added", "due") else "added"
+    return {"lists": lists, "items": items, "cur": cur if cur in ids else lists[0]["id"], "sort": sort}
+
+
+def load_todos():
+    try:
+        with open(_todos_path(), "r", encoding="utf-8") as f:
+            return clean_todos(json.load(f))
+    except Exception:
+        return clean_todos({})
+
+
+def save_todos(data):
+    path = _todos_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean_todos(data), f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
 def data_dir():
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") \
         or os.path.join(os.path.expanduser("~"), ".local", "share")
