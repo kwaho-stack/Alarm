@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +18,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -75,7 +82,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.BEFORES
 import com.gyeotduri.desk.data.Cloud
@@ -83,6 +92,7 @@ import com.gyeotduri.desk.core.COLORS
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Ev
 import com.gyeotduri.desk.core.LunarEv
+import com.gyeotduri.desk.core.Occ
 import com.gyeotduri.desk.core.TITLE_MAX
 import com.gyeotduri.desk.core.beforeText
 import com.gyeotduri.desk.core.dow
@@ -96,13 +106,13 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 
 /** 일정 입력창 열기: 그날(date), 고칠 일정 id(없으면 새 일정), end = 칸을 끌어 고른 기간의 끝날. */
 data class EditorReq(val date: LocalDate, val id: String?, val end: LocalDate? = null, val add: Boolean = false)
 
 private fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 private fun utcDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-private fun dateLabel(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일 (${DAYS_KO[d.dow]})"
 
 /** 아래에서 올라오는 창(흰 바탕 · 손잡이). 데스크톱 말풍선 입력창과 같은 내용. */
 @Composable
@@ -131,13 +141,9 @@ private fun SheetHead(title: String, onClose: () -> Unit) {
     }
 }
 
-/** 그날 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제).
- *  tag 가 있으면 색 동그라미 대신 '색 띠 + 시간'(하루 종일은 띠만) — 윈도우 일정 창과 같음. */
+/** 음력 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제). */
 @Composable
-private fun ListRow(
-    color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit,
-    tag: String? = null, bell: Boolean = false,
-) {
+private fun ListRow(color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
             .background(if (editing) G.Surface2 else Color.Transparent)
@@ -145,43 +151,132 @@ private fun ListRow(
             .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (tag != null) TimeTag(color, tag) else ColorDot(color)
+        ColorDot(color)
         Spacer(Modifier.width(10.dp))
         Text(title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
-        if (bell) Icon(Ico.Bell, "알림", tint = G.InkSoft, modifier = Modifier.padding(start = 4.dp).size(14.dp))
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onDelete), contentAlignment = Alignment.Center) {
             Icon(Ico.Trash, "삭제", tint = G.Red, modifier = Modifier.size(18.dp))
         }
     }
 }
 
-/** 색 띠(연한 일정 색, 높이 6) 위에 시간을 그 일정의 진한 색으로(하루 종일은 띠만). */
+/** 날짜 창 머리: 큰 날짜 숫자 + "12월 · 수요일" / "일정 5개 [음 10.20]" + 오른쪽 보라 + 버튼. */
 @Composable
-private fun TimeTag(color: String, text: String) {
-    val c = evColor(color)
-    Box(Modifier.width(55.dp).height(26.dp), contentAlignment = Alignment.Center) {
-        val bar = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
-        Box(if (c.brush != null) bar.background(c.brush) else bar.background(c.cb))
-        Text(text, style = ts(12.5.sp, W6, c.cf, tnum = true), maxLines = 1, softWrap = false)
+private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean, onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("${d.dayOfMonth}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.04).em, lineHeight = 42.sp, tnum = true))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("${d.monthValue}월 · ${DAYS_KO[d.dow]}요일", style = ts(15.sp, W7))
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (end != null) {
+                    val tail = if (end.monthValue != d.monthValue) "${end.monthValue}월 ${end.dayOfMonth}일" else "${end.dayOfMonth}일"
+                    Text("~ $tail까지 · ${ChronoUnit.DAYS.between(d, end) + 1}일", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
+                } else {
+                    Text(if (count == 0) "일정 없음" else "일정 ${count}개", style = ts(12.5.sp, W6, G.InkSoft))
+                    val lun = remember(d, Store.table) { Store.table?.lunarOf(d) }
+                    if (lun != null) {
+                        Text(
+                            "음 ${if (lun.leap) "윤" else ""}${lun.m}.${lun.d}", style = ts(11.5.sp, W6, G.InkSoft, tnum = true),
+                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(G.Surface2).padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.size(38.dp)) {
+            AnimatedVisibility(showAdd, enter = fadeIn(tween(150)) + scaleIn(tween(180), 0.6f), exit = fadeOut(tween(100)) + scaleOut(tween(140), 0.6f)) {
+                Box(
+                    Modifier.size(38.dp).press(onClick = onAdd).shadow(6.dp, CircleShape, ambientColor = G.Accent, spotColor = G.Accent)
+                        .clip(CircleShape).background(G.Accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Ico.Plus, "새 일정", tint = Color.White, modifier = Modifier.size(19.dp)) }
+            }
+        }
     }
 }
 
-/** 목록 아래 '+ 새 일정 추가' 줄(목록 한 줄과 같은 높이 · 같은 왼쪽 선). */
+/** "14:30" → "오후 2:30" */
+private fun ampm(t: String): String {
+    val h = t.substringBefore(':').toIntOrNull() ?: return t
+    val m = t.substringAfter(':', "00")
+    return if (h < 12) "오전 ${if (h == 0) 12 else h}:$m" else "오후 ${if (h == 12) 12 else h - 12}:$m"
+}
+
+/** 그날 일정 2열 카드: 하루 종일 → 시간순 → 음력. 홀수면 마지막 줄 왼쪽 칸만. */
 @Composable
-private fun AddRow(onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    Row(
-        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (pressed) G.Surface2 else Color.Transparent)
-            .clickable(src, indication = null, onClick = onClick)
-            .padding(start = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun DayCards(list: List<Occ>, day: LocalDate, onOpen: (Occ) -> Unit) {
+    if (list.isEmpty()) {
+        Text("이 날은 일정이 없어요", style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
+        return
+    }
+    val sorted = remember(list) { list.sortedBy { if (it.isLunar) 2 else if (it.time.isEmpty()) 0 else 1 } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        sorted.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { o -> DayCard(o, day, Modifier.weight(1f).fillMaxHeight()) { onOpen(o) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** 카드 한 장: 위 아이콘+시간, 가운데 제목(2줄), 아래 기간·반복·알림. 바탕은 일정 색(연한). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayCard(o: Occ, day: LocalDate, modifier: Modifier, onClick: () -> Unit) {
+    val c = evColor(o.color)
+    val ev = o.ev
+    val lun = o.lun
+    val (icon, tag) = when {
+        lun != null -> Ico.Moon to "음 ${lun.lm}.${lun.ld}"
+        o.time.isEmpty() -> Ico.Cal to "하루 종일"
+        else -> Ico.Clock to ampm(o.time)
+    }
+    val subs = buildList<Pair<ImageVector?, String>> {
+        if (lun != null) {
+            if (lun.yearly) add(null to "매년")
+        } else if (ev != null) {
+            if (o.start != o.end) {
+                val from = if (o.start == day) "~" else "${o.start.monthValue}.${o.start.dayOfMonth}~"
+                add(null to "$from${o.end.monthValue}.${o.end.dayOfMonth} · ${ChronoUnit.DAYS.between(o.start, day) + 1}일째")
+            }
+            when (ev.repeat) {
+                "weekly" -> add(Ico.Repeat to if (ev.days.size > 1) repeatLabel("weekly", ev.days.toSet()) else "매주")
+                "monthly" -> add(Ico.Repeat to "매월")
+                "yearly" -> add(Ico.Repeat to "매년")
+            }
+            if (ev.alarm && ev.time.isNotEmpty()) add(Ico.Bell to beforeText(ev.before))
+        }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.heightIn(min = 104.dp).press(onClick = onClick).clip(shape)
+            .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Icon(Ico.Plus, null, tint = G.Accent, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(7.dp))
-        Text("새 일정 추가", style = ts(15.sp, W6, G.Accent))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = c.cf, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(tag, style = ts(12.sp, W7, c.cf, tnum = true), maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(o.title, style = ts(15.5.sp, W7, Color(0xFF1D1D22), spacing = (-0.02).em, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        if (subs.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            FlowRow(Modifier.alpha(0.75f), verticalArrangement = Arrangement.Center) {
+                subs.forEachIndexed { i, (ic, t) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (i > 0) Text(" · ", style = ts(12.sp, W6, c.cf))
+                        if (ic != null) Icon(ic, null, tint = c.cf, modifier = Modifier.padding(end = 3.dp).size(12.dp))
+                        Text(t, style = ts(12.sp, W6, c.cf, tnum = true), maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -284,6 +379,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var adding by remember(req) { mutableStateOf(req.id == null && (req.add || req.end != null || Store.cal.occ(req.date).isEmpty())) }
     val formOpen = editId != null || adding               // 입력칸은 일정을 고르거나 새로 추가할 때만 펼침
     var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 1 시간 · 2 기간 · 3 반복
+    var fromCards by remember(req) { mutableStateOf(false) }   // 카드에서 들어왔으면 취소 = 카드로 돌아감
     val focus = remember { FocusRequester() }
 
     // 새 일정 추가를 누르면 바로 제목 입력
@@ -302,44 +398,25 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
             if (Store.upsertEvent(base, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); close() }
         }
 
-        SheetHead(req.end?.let { e -> dateLabel(req.date) + " ~ " + (if (e.monthValue != req.date.monthValue) "${e.monthValue}월 " else "") + "${e.dayOfMonth}일" } ?: dateLabel(req.date), close)
-
-        // 그날 일정(칸에 보이는 순서) — 누르면 고치기
         val list = remember(Store.events, Store.lunar, req.date) { Store.cal.occ(req.date) }
-        if (list.isNotEmpty()) {
-            Column {
-                list.forEach { o ->
-                    // 오른쪽: 기간 · 반복 · 음력(시간은 왼쪽 색 띠 안으로)
-                    val ev = o.ev
-                    val right = when {
-                        o.isLunar -> "음력"
-                        else -> listOfNotNull(
-                            if (o.start != o.end) "${o.start.monthValue}.${o.start.dayOfMonth}~${o.end.monthValue}.${o.end.dayOfMonth}" else null,
-                            when (ev?.repeat) { "weekly" -> "매주"; "monthly" -> "매월"; "yearly" -> "매년"; else -> null },
-                        ).joinToString(" ")
-                    }
-                    ListRow(
-                        o.color, o.title, right, editing = !o.isLunar && o.id == editId,
-                        tag = o.time, bell = ev?.alarm == true && o.time.isNotEmpty(),
-                        onClick = { if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = if (editId == o.id) null else o.id } },
-                        onDelete = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (o.isLunar) Store.deleteLunar(o.id) else Store.deleteEvent(o.id)
-                            if (o.id == editId) editId = null
-                        },
-                    )
-                }
-            }
+        fun cancel() { if (fromCards && list.isNotEmpty()) { editId = null; adding = false; titleErr = false } else close() }
+
+        // 머리: 큰 날짜 + 요일 · 일정 수 · 음력, 오른쪽 + (입력 중엔 숨김)
+        DayHead(req.date, list.size, req.end.takeIf { adding && editId == null }, showAdd = !formOpen) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true; fromCards = true
         }
 
-        // 새 일정 추가(새로 쓰는 중에는 숨김)
-        AnimatedVisibility(!adding, enter = fadeIn(tween(150)) + expandVertically(tween(180)), exit = fadeOut(tween(100)) + shrinkVertically(tween(160))) {
-            AddRow { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true }
+        // 그날 일정 2열 카드 — 누르면 아래 입력칸으로 바뀜(음력은 음력 창)
+        AnimatedVisibility(!formOpen, enter = fadeIn(tween(180)) + expandVertically(tween(220)), exit = fadeOut(tween(120)) + shrinkVertically(tween(180))) {
+            DayCards(list, req.date) { o ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = o.id; fromCards = true }
+            }
         }
 
         // 입력칸: 일정을 누르거나 새 일정 추가를 누르면 아래에서 더 올라옴
         AnimatedVisibility(formOpen, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
-            Column(Modifier.padding(top = 10.dp)) {
+            Column {
                 TitleField(title, { title = it; titleErr = false }, "일정 제목", titleErr, focus, ::save)
                 ColorRow(color) { color = it }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
@@ -357,7 +434,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                 Foot(
                     canDelete = editId != null,
                     onDelete = { editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; close() },
-                    onCancel = close,
+                    onCancel = ::cancel,
                     onSave = ::save,
                 )
             }
