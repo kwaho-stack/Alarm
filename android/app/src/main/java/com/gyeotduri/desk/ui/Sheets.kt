@@ -161,24 +161,21 @@ private fun ListRow(color: String, title: String, right: String, editing: Boolea
     }
 }
 
-/** 날짜 창 머리: 큰 날짜 숫자 + "수요일" / "일정 5개" + 오른쪽 보라 + 버튼(36, 그림자 살짝). */
+/** 날짜 창 머리: "12월 17일 (목)" + 옆 회색 상자 "일정 3개" + 오른쪽 보라 + 버튼(36, 그림자 살짝). */
 @Composable
 private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 2.dp, top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${d.dayOfMonth}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.04).em, lineHeight = 42.sp, tnum = true))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("${DAYS_KO[d.dow]}요일", style = ts(15.sp, W7))
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (end != null) {
-                    val tail = if (end.monthValue != d.monthValue) "${end.monthValue}월 ${end.dayOfMonth}일" else "${end.dayOfMonth}일"
-                    Text("~ ${tail}까지 · ${ChronoUnit.DAYS.between(d, end) + 1}일", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
-                } else {
-                    Text(if (count == 0) "일정 없음" else "일정 ${count}개", style = ts(12.5.sp, W6, G.InkSoft))
-                }
-            }
-        }
+        Text("${d.monthValue}월 ${d.dayOfMonth}일 (${DAYS_KO[d.dow]})", style = ts(21.sp, W7, spacing = (-0.02).em, tnum = true), maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        val chip = if (end != null) {
+            val tail = if (end.monthValue != d.monthValue) "${end.monthValue}월 ${end.dayOfMonth}일" else "${end.dayOfMonth}일"
+            "~ ${tail}까지"
+        } else if (count == 0) "일정 없음" else "일정 ${count}개"
+        Text(
+            chip, style = ts(12.5.sp, W7, G.InkSoft, tnum = true), maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(G.Surface2).padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.weight(1f))
         // 입력 중엔 + 를 작아지며 숨김(자리는 그대로)
         val a by animateFloatAsState(if (showAdd) 1f else 0f, tween(160), label = "add")
         Box(Modifier.size(36.dp).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a }) {

@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.drawWithContent
 import kotlin.math.abs as absF
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,9 +102,11 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
     var editor by remember { mutableStateOf<EditorReq?>(null) }
     var lunarSheet by remember { mutableStateOf<String?>(null) }   // "" = 새로, id = 고치기
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var pick by remember { mutableStateOf(false) }          // 달 고르기 창
+    var pickClosedAt by remember { mutableStateOf(0L) }
 
     fun goMonth(target: YearMonth) {
-        val p = monthPage(target)
+        val p = monthPage(target).coerceIn(0, MONTH_PAGES - 1)
         scope.launch { if (abs(p - pager.currentPage) > 2) pager.scrollToPage(p) else pager.animateScrollToPage(p) }
     }
     fun openDay(d: LocalDate, id: String? = null) {
@@ -125,16 +129,32 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
     }
 
     Column(Modifier.fillMaxSize().padding(top = top + 6.dp, start = SIDE, end = SIDE, bottom = tabBarSpace() + 8.dp)) {
-        // 12 월/2026 · [+ 음력 일정] [오늘] ‹ ›
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp - SIDE, end = 12.dp - SIDE, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            // 날짜 창 머리와 같은 모양: 큰 달 숫자 + 옆에 '월' / 해
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text("${ym.monthValue}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.04).em, lineHeight = 42.sp, tnum = true))
-                Spacer(Modifier.width(9.dp))
-                Column {
-                    Text("월", style = ts(15.sp, W7))
-                    Spacer(Modifier.height(2.dp))
-                    Text("${ym.year}", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
+        // 2026년 12월 ⌄ (누르면 달 고르기) · [+ 음력 일정] [오늘] — 달 넘기기는 칸을 좌우로 밀기
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp - SIDE, end = 12.dp - SIDE, top = 0.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(9.dp)).clickable(remember { MutableInteractionSource() }, indication = null) {
+                        // 바깥을 눌러 닫힌 바로 그 손길로 다시 열리지 않게
+                        if (System.currentTimeMillis() - pickClosedAt > 250) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pick = !pick }
+                    }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${ym.year}년 ${ym.monthValue}월", style = ts(21.sp, W7, spacing = (-0.02).em, tnum = true), maxLines = 1)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(if (pick) Ico.Up else Ico.Down, "달 고르기", tint = G.InkSoft, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+                }
+                if (pick) {
+                    val dy = with(LocalDensity.current) { 42.dp.roundToPx() }
+                    Popup(
+                        alignment = Alignment.TopStart, offset = IntOffset(0, dy),
+                        onDismissRequest = { pick = false; pickClosedAt = System.currentTimeMillis() },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        MonthPick(ym) { t ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            pick = false; pickClosedAt = System.currentTimeMillis(); goMonth(t)
+                        }
+                    }
                 }
             }
             // 음력 일정 추가: + 만
@@ -146,9 +166,6 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
             }
             Spacer(Modifier.width(8.dp))
             Pill("오늘") { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); goMonth(YearMonth.now()) }
-            Spacer(Modifier.width(4.dp))
-            Arrow(Ico.Prev, "이전 달") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
-            Arrow(Ico.Next, "다음 달") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
         }
         // 요일
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -199,6 +216,41 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
 private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Box(Modifier.size(34.dp, 30.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = G.Ink, modifier = Modifier.size(19.dp))
+    }
+}
+
+/** 달 고르기 창: 위 ‹ 2026년 › 로 해 넘기기, 아래 1~12월(지금 보는 달 = 보라 칸, 이번 달 = 보라 글씨). */
+@Composable
+private fun MonthPick(cur: YearMonth, onPick: (YearMonth) -> Unit) {
+    var y by remember { mutableIntStateOf(cur.year) }
+    val now = YearMonth.now()
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.padding(8.dp).width(250.dp).shadow(16.dp, shape, ambientColor = G.Shadow.copy(alpha = 0.3f), spotColor = G.Shadow.copy(alpha = 0.3f))
+            .clip(shape).background(Color.White).padding(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Arrow(Ico.Prev, "이전 해") { y-- }
+            Text("${y}년", style = ts(15.sp, W7, tnum = true), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Arrow(Ico.Next, "다음 해") { y++ }
+        }
+        for (r in 0 until 3) {
+            Row(Modifier.fillMaxWidth().padding(top = if (r > 0) 4.dp else 0.dp)) {
+                for (c in 1..4) {
+                    val m = r * 4 + c
+                    val on = y == cur.year && m == cur.monthValue
+                    val isNow = y == now.year && m == now.monthValue
+                    Box(
+                        Modifier.weight(1f).padding(horizontal = 2.dp).height(36.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (on) G.Accent else Color.Transparent)
+                            .clickable { onPick(YearMonth.of(y, m)) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("${m}월", style = ts(14.sp, W6, if (on) Color.White else if (isNow) G.Accent else G.Ink, tnum = true))
+                    }
+                }
+            }
+        }
     }
 }
 

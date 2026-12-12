@@ -27,6 +27,7 @@ object Ico {
     val Close = stroke(2f, "M6 6l12 12M18 6L6 18")
     val Chevron = stroke(2.2f, "M9 6l6 6-6 6")
     val Down = stroke(2.4f, "M6 9l6 6 6-6")
+    val Up = stroke(2.4f, "M6 15l6-6 6 6")
     val Swap = stroke(2.2f, "M5.5 9A7.5 7.5 0 0 1 19 8", "M19.5 4v4.5H15", "M18.5 15A7.5 7.5 0 0 1 5 16", "M4.5 20v-4.5H9")
     val Home = stroke(1.8f, "M3.5 10.5 12 3.5l8.5 7", "M5.5 9v10.5h4.5v-6h4v6h4.5V9")
     val HomeOn = stroke(2.1f, "M3.5 10.5 12 3.5l8.5 7", "M5.5 9v10.5h4.5v-6h4v6h4.5V9")
