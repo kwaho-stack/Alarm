@@ -9,6 +9,12 @@
 <body class="app" data-tab="alarm">
   <!-- ===== 맨 윗줄(제목줄 직접 그림) ===== -->
   <header class="titlebar">
+    <!-- 맥: 빨·노·초 창 단추(화면 안에 맥과 같은 모양으로) — 윈도우에서는 숨김 -->
+    <span class="mac-tl">
+      <button type="button" class="mac-tl__b mac-tl__b--close" id="tl-close" aria-label="Dock 으로 내리기"><svg viewBox="0 0 8 8"><path d="M2.2 2.2l3.6 3.6M5.8 2.2L2.2 5.8" /></svg></button>
+      <button type="button" class="mac-tl__b mac-tl__b--min" id="tl-min" aria-label="최소화"><svg viewBox="0 0 8 8"><path d="M1.6 4h4.8" /></svg></button>
+      <button type="button" class="mac-tl__b mac-tl__b--zoom" id="tl-zoom" aria-label="확대/축소"><svg viewBox="0 0 8 8"><path class="f" d="M2.1 5.9V2.9l3 3zM5.9 2.1v3l-3-3z" /></svg></button>
+    </span>
     <span class="titlebar__name">곁<span class="brand__rest">두리 </span>데<span class="brand__rest">스크</span></span>
     <span class="titlebar__page" id="topbar-title">초과근무 기록 알람</span>
     <div class="titlebar__snap">

@@ -138,11 +138,17 @@
     $("#tb-snap-r").addEventListener("click", () => { if (!preview) { try { api().snap("right"); } catch (e) { /* 무시 */ } } });
     $("#tb-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
     $("#tb-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
+    // 맥: 빨(Dock 으로) · 노(최소화) · 초(확대/축소), 다른 창을 보면 회색
+    $("#tl-close").addEventListener("click", () => { if (!preview) { try { api().close_window(); } catch (e) { /* 무시 */ } } });
+    $("#tl-min").addEventListener("click", () => { if (!preview) { try { api().minimize(); } catch (e) { /* 무시 */ } } });
+    $("#tl-zoom").addEventListener("click", () => { if (!preview) { try { api().toggle_maximize(); } catch (e) { /* 무시 */ } } });
+    window.addEventListener("blur", () => document.documentElement.classList.add("is-blur"));
+    window.addEventListener("focus", () => document.documentElement.classList.remove("is-blur"));
     // 맨 윗줄(버튼 제외): 누른 채 4px 이상 움직이면 창 이동(윈도우 기본 창 끌기 — 화면 끝 붙이기·
     // 위로 끌어 최대화 포함), 더블클릭하면 최대화 ↔ 원래 크기.
     // 누르자마자 창 끌기를 시작하면 윈도우가 클릭을 가로채 더블클릭이 안 잡히므로, 움직일 때 시작한다.
     let tbDown = null;
-    const onTitlebar = (e) => e.button === 0 && !e.target.closest(".titlebar__btn") && !preview;
+    const onTitlebar = (e) => e.button === 0 && !e.target.closest(".titlebar__btn, .mac-tl") && !preview;
     $(".titlebar").addEventListener("mousedown", (e) => {
       if (!onTitlebar(e)) return;
       e.preventDefault();

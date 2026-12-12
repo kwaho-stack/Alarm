@@ -138,24 +138,6 @@ def attach_frame(window):
         return False
 
 
-def mac_titlebar(window):
-    """맥: 기본 창 틀(왼쪽 위 빨·노·초 단추)은 그대로 두고, 제목 글씨는 숨기고 내용을 틀 밑까지 깔아
-    화면의 맨 윗줄이 창 틀 자리에 오게 한다."""
-    if not IS_MAC:
-        return
-    try:
-        from PyObjCTools import AppHelper
-
-        def _do():
-            w = window.native
-            w.setTitlebarAppearsTransparent_(True)
-            w.setTitleVisibility_(1)                     # NSWindowTitleHidden
-            w.setStyleMask_(w.styleMask() | (1 << 15))   # NSWindowStyleMaskFullSizeContentView
-        AppHelper.callAfter(_do)
-    except Exception:
-        pass
-
-
 def mac_quit_hook(app):
     """맥: ⌘Q(앱 끝내기)일 때만 진짜 종료되게 표시. 빨간 단추(창 닫기)는 Dock 으로 내림."""
     if not IS_MAC:
@@ -843,7 +825,23 @@ class JsApi:
         return True
 
     def snap(self, side):
-        """맨 윗줄 ≪ / ≫ 버튼 → 윈도우 창 붙이기(Win+← / Win+→)"""
+        """맨 윗줄 ≪ / ≫ 버튼 → 윈도우 창 붙이기(Win+← / Win+→). 맥은 화면 왼쪽/오른쪽 절반으로."""
+        if IS_MAC and side in ("left", "right"):
+            try:
+                import AppKit
+                from PyObjCTools import AppHelper
+                w = self._app.window.native
+
+                def _do():
+                    scr = w.screen() or AppKit.NSScreen.mainScreen()
+                    vf = scr.visibleFrame()
+                    width = max(vf.size.width / 2, MIN_W)
+                    x = vf.origin.x if side == "left" else vf.origin.x + vf.size.width - width
+                    w.setFrame_display_animate_(AppKit.NSMakeRect(x, vf.origin.y, width, vf.size.height), True, True)
+                AppHelper.callAfter(_do)
+            except Exception:
+                pass
+            return True
         if _FRAME is not None and side in ("left", "right"):
             _safe(lambda: _FRAME.Snap(-1 if side == "left" else 1))
         return True
@@ -1273,7 +1271,7 @@ def main():
         height=WIN_H,
         resizable=IS_MAC,    # 크기 조절·최대화는 창 도우미(framehelper.dll)가 붙임. 없으면 크기 고정(맥은 기본 창 틀로)
         **({"min_size": (MIN_W, MIN_H)} if IS_MAC else {}),
-        frameless=not IS_MAC,  # 윈도우 제목줄 대신 화면 안에 맨 윗줄을 직접 그림(맥은 기본 틀 + 빨·노·초 단추)
+        frameless=True,      # 운영체제 제목줄 대신 화면 안에 맨 윗줄을 직접 그림(맥은 빨·노·초 단추도 화면 안에)
         easy_drag=False,     # 창 이동은 맨 윗줄을 누르면 JsApi.drag → 윈도우 기본 창 끌기
         hidden=background,
         background_color="#ffffff",
@@ -1281,7 +1279,6 @@ def main():
     app.window = window
     window.events.closing += app.on_closing
     window.events.before_show += lambda: attach_frame(window) or fix_window_size(window)
-    window.events.before_show += lambda: mac_titlebar(window)
     mac_quit_hook(app)
     window.events.loaded += lambda: style_window(window)
     window.events.loaded += lambda: drop_resource_hooks(window)

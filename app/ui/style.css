@@ -1080,6 +1080,21 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .cal__ev.is-done .cal__ck { background: var(--cf); }
 .cal__ev.is-done .cal__ck::after { content: ""; position: absolute; left: 1.6px; top: 0.6px; width: 4px; height: 2.6px; border-left: 1.6px solid #fff; border-bottom: 1.6px solid #fff; transform: rotate(-45deg); }
 
-/* 맥 시험판: 창 단추는 맥 기본(왼쪽 위 빨·노·초) — 오른쪽 단추 · 창 붙이기 · 가장자리 크기 조절 없음 */
-.is-mac #tb-snap-l, .is-mac #tb-snap-r, .is-mac #tb-min, .is-mac #tb-max, .is-mac #tb-close, .is-mac .rz { display: none !important; }
+/* 맥 시험판: 창 단추는 왼쪽 위 빨·노·초(화면 안에 그림) — 오른쪽 ─ □ ✕ · 가장자리 크기 조절 없음, ≪ ≫ 는 그대로 */
+.mac-tl { display: none; }
+.is-mac #tb-min, .is-mac #tb-max, .is-mac #tb-close, .is-mac .rz { display: none !important; }
 .is-mac .titlebar__name, .is-mac.is-side-min .titlebar__name { padding-left: 84px; }   /* 빨·노·초 단추 자리 */
+.is-mac .mac-tl { display: flex; gap: 8px; position: absolute; left: 16px; top: 14px; z-index: 1; }
+.mac-tl__b {
+  width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%; cursor: default;
+  display: grid; place-items: center; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+.mac-tl__b--close { background: #ff5f57; }
+.mac-tl__b--min { background: #febc2e; }
+.mac-tl__b--zoom { background: #28c840; }
+.mac-tl__b svg { width: 8px; height: 8px; fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 1.3; stroke-linecap: round; opacity: 0; }
+.mac-tl__b svg .f { fill: rgba(0, 0, 0, 0.55); stroke: none; }
+.mac-tl:hover .mac-tl__b svg { opacity: 1; }
+.mac-tl__b:active { filter: brightness(0.85); }
+.is-blur .mac-tl:not(:hover) .mac-tl__b { background: #dddde0; }   /* 다른 창을 보고 있을 때 */
+.is-mac .titlebar__snap { margin-right: 12px; }   /* 오른쪽 끝 단추가 없으니 끝에서 조금 띄움 */
