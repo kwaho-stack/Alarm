@@ -99,7 +99,7 @@
   let openId = null;      // 펼쳐서 고치는 중인 할 일
   let selId = null;       // 고른 할 일(키보드 Space·Del·Ctrl+→)
   let showDone = false;   // 완료한 일 펼침
-  let freshId = null, freshT = null;   // 방금 넣은 할 일(잠깐 보라색)
+  let animId = null;   // 방금 펼친 할 일(흰 박스가 늘어나는 움직임 한 번)
   let draft = { start: "", end: "", cal: true, list: null };   // 입력칸 📅 · 목록 고르기
   let delArm = null;      // 목록 삭제: 한 번 더 누르면
 
@@ -137,7 +137,7 @@
 
   const listOf = (id) => D.lists.find((l) => l.id === id) || D.lists[0];
   const itemOf = (id) => D.items.find((i) => i.id === id) || null;
-  const colorOf = (it) => it.color || listOf(it.list).color || "";
+  const colorOf = (it) => listOf(it.list).color || "";   // 할 일 색 = 목록 색
   const visible = () => !$("#panel-todo").hidden;
 
   // ---------- 그리기 ----------
@@ -145,8 +145,6 @@
     cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
     sub: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
     memo: '<svg viewBox="0 0 24 24"><path d="M5 4h14v16l-4-3H5z"/></svg>',
-    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
-    next: '<svg viewBox="0 0 24 24"><path d="M5 12h12M13 7l5 5-5 5"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -230,8 +228,6 @@
       '<div class="td-tx"><div class="td-t">' + esc(it.title) + "</div>" + (meta.length ? '<div class="td-m">' + meta.join("") + "</div>" : "") + "</div>" +
       (it.star ? '<span class="td-star" title="중요">★</span>' : "") +
       '<div class="td-acts">' +
-      '<button type="button" data-a="today" title="오늘 하기">' + ICO.sun + "</button>" +
-      '<button type="button" data-a="later" title="하루 미루기 (Ctrl+→)">' + ICO.next + "</button>" +
       '<button type="button" data-a="star" title="중요' + (it.star ? " 해제" : "") + '"' + (it.star ? ' class="is-on"' : "") + ">" + ICO.star + "</button>" +
       '<button type="button" data-a="del" title="삭제 (Del)">' + ICO.trash + "</button></div>";
   }
@@ -263,19 +259,49 @@
   }
 
   function row(it) {
-    const wrap = document.createDocumentFragment();
     const el = document.createElement("div");
     const c = colorOf(it);
-    el.className = "td-it cal-c" + (c ? " cal-c--" + c : "") + (it.color ? " has-color" : "") + (it.done ? " is-done" : "") +
-      (it.id === openId ? " is-open" : "") + (it.id === selId ? " is-sel" : "") + (it.id === freshId ? " is-fresh" : "");
+    el.className = "td-it cal-c" + (c ? " cal-c--" + c : "") + (it.done ? " is-done" : "") +
+      (it.id === openId ? " is-open" : "") + (it.id === selId ? " is-sel" : "");
     el.dataset.id = it.id;
     el.innerHTML = rowHtml(it);
     el.querySelector(".td-ck").addEventListener("click", (e) => { e.stopPropagation(); toggleDone(it); });
     el.querySelectorAll(".td-acts button").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act(it, b.dataset.a); }));
     el.addEventListener("mousedown", (e) => startDrag(e, el, it));
-    wrap.appendChild(el);
-    if (it.id === openId) wrap.appendChild(editor(it));
-    return wrap;
+    if (it.id !== openId) return el;
+    // 펼친 할 일: 줄 + 고치는 칸을 흰 박스 하나로(처음 펼칠 때만 아래로 늘어나는 움직임)
+    const box = document.createElement("div");
+    box.className = "td-box" + (animId === it.id ? " is-anim" : "");
+    const grow = document.createElement("div");
+    grow.className = "td-grow";
+    const inner = document.createElement("div");
+    inner.className = "td-grow__in";
+    inner.appendChild(editor(it));
+    grow.appendChild(inner);
+    box.append(el, grow);
+    animId = null;
+    return box;
+  }
+  // 펼치기/접기 — 접을 때도 박스가 줄어든 다음 다시 그림
+  function setOpen(id) {
+    const box = document.querySelector(".td-box");
+    if (box && !box.classList.contains("is-closing") && openId && id !== openId) {
+      box.classList.remove("is-anim");
+      box.classList.add("is-closing");
+      let done = false;
+      const fin = () => { if (done) return; done = true; openId = id; animId = id; renderItems(true); scrollOpen(); };
+      const g = box.querySelector(".td-grow");
+      g.addEventListener("animationend", (e) => { if (e.target === g) fin(); });
+      setTimeout(fin, 260);
+      return;
+    }
+    openId = id; animId = id;
+    renderItems(true);
+    scrollOpen();
+  }
+  function scrollOpen() {
+    const b = document.querySelector(".td-box");
+    if (b) setTimeout(() => b.scrollIntoView({ block: "nearest", behavior: "smooth" }), 230);
   }
 
   function render(scrollTop) {
@@ -325,9 +351,6 @@
       (it.start ? '<button type="button" class="td-ed__clear">날짜 지우기</button>' : "") + "</div>" +
       '<div class="td-ed__row"><span class="td-ed__lab">캘린더</span><label class="td-ed__tog' + (it.start ? "" : " is-off") + '"><input type="checkbox"' + (it.cal ? " checked" : "") + (it.start ? "" : " disabled") + ' /><i></i></label>' +
       '<span class="td-ed__hint">' + (it.start ? "캘린더에 기간 막대로 표시" : "기간을 정하면 캘린더에 표시할 수 있어요") + "</span></div>" +
-      '<div class="td-ed__row"><span class="td-ed__lab">색</span><span class="td-ed__colors">' +
-      COLORS.map((k) => '<button type="button" class="td-ed__color cal-c' + (k ? " cal-c--" + k : "") + (k === c ? " is-on" : "") + '" data-c="' + k + '" title="' + COLOR_NAME[k] + '"></button>').join("") +
-      "</span></div>" +
       '<div class="td-ed__subs"><div class="td-ed__subhd">세부 할 일' + (it.subs.length ? " <b>" + it.subs.filter((s) => s.done).length + "/" + it.subs.length + "</b>" : "") + "</div>" +
       it.subs.map((s) => '<div class="td-ed__sub' + (s.done ? " is-done" : "") + '" data-s="' + s.id + '"><button type="button" class="td-ck td-ck--s" aria-label="완료"></button><span>' + esc(s.t) + '</span><button type="button" class="td-ed__sx" title="지우기">' + ICO.x + "</button></div>").join("") +
       '<input class="td-ed__subin" type="text" maxlength="80" placeholder="+ 세부 할 일 추가 (Enter)" /></div>' +
@@ -352,10 +375,6 @@
     const clr = q(".td-ed__clear");
     if (clr) clr.addEventListener("click", () => { it.start = it.end = ""; it.cal = false; save(); renderHead(); renderItems(true); });
     q(".td-ed__tog input").addEventListener("change", (e) => { it.cal = e.target.checked && !!it.start; save(); renderItems(true); });
-    ed.querySelectorAll(".td-ed__color").forEach((b) => b.addEventListener("click", () => {
-      it.color = b.dataset.c === (listOf(it.list).color || "") ? "" : b.dataset.c;   // 목록 색과 같으면 목록 색 따라감
-      save(); renderItems(true);
-    }));
     ed.querySelectorAll(".td-ed__sub").forEach((r) => {
       const s = it.subs.find((x) => x.id === r.dataset.s);
       r.querySelector(".td-ck").addEventListener("click", () => { s.done = !s.done; save(); renderItems(true); });
@@ -390,7 +409,7 @@
     const tt = t && t.querySelector(".td-t");
     if (tt) tt.textContent = it.title;
   }
-  function closeEditor() { openId = null; renderItems(true); }
+  function closeEditor() { setOpen(null); }
 
   // ---------- 끌어서 순서 바꾸기(추가한 순일 때) · 누르면 펼치기 ----------
   let drag = null;
@@ -403,7 +422,11 @@
     if (!drag.on) {
       if (Math.abs(e.clientY - drag.y0) < 5 || drag.it.done || D.sort !== "added") return;
       drag.on = true;
-      if (openId) { openId = null; const ed = document.querySelector(".td-ed"); if (ed) ed.remove(); }
+      if (openId) {   // 펼친 박스를 풀고 줄만 남김
+        openId = null;
+        const bx = document.querySelector(".td-box");
+        if (bx) { const r = bx.querySelector(".td-it"); r.classList.remove("is-open"); bx.replaceWith(r); }
+      }
       drag.el.classList.add("is-drag");
       document.body.classList.add("is-tddrag");
     }
@@ -425,9 +448,7 @@
     drag = null;
     if (!d.on) {   // 그냥 누름 → 펼치기/접기
       selId = d.it.id;
-      openId = openId === d.it.id ? null : d.it.id;
-      renderItems(true);
-      if (openId) { const ed = document.querySelector(".td-ed"); if (ed) ed.scrollIntoView({ block: "nearest" }); }
+      setOpen(openId === d.it.id ? null : d.it.id);
       return;
     }
     document.body.classList.remove("is-tddrag");
@@ -469,9 +490,7 @@
     D.cur = tl.id;
     draft = { start: "", end: "", cal: true, list: null };
     inp.value = "";
-    freshId = it.id; selId = it.id; openId = null;
-    clearTimeout(freshT);
-    freshT = setTimeout(() => { freshId = null; const r = document.querySelector('.td-it[data-id="' + it.id + '"]'); if (r) r.classList.remove("is-fresh"); }, 2200);
+    selId = it.id; openId = null;
     save(); render(true);
   }
 
@@ -600,7 +619,7 @@
       if (e.key === " ") { e.preventDefault(); toggleDone(it); }
       else if (e.key === "Delete") { e.preventDefault(); remove(it); }
       else if ((e.ctrlKey || e.metaKey) && e.key === "ArrowRight") { e.preventDefault(); act(it, "later"); }
-      else if (e.key === "Enter") { e.preventDefault(); openId = openId === it.id ? null : it.id; renderItems(true); }
+      else if (e.key === "Enter") { e.preventDefault(); setOpen(openId === it.id ? null : it.id); }
     });
     // 날짜가 바뀌면(자정) 남은 날 표시 다시
     let day = today();
@@ -632,7 +651,7 @@
     openItem(id) {
       const it = itemOf(id);
       if (!it) return;
-      D.cur = it.list; openId = it.id; selId = it.id;
+      D.cur = it.list; openId = it.id; selId = it.id; animId = it.id;
       if (it.done) showDone = true;
       render();
       const r = document.querySelector('.td-it[data-id="' + id + '"]');
