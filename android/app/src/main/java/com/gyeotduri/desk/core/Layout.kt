@@ -64,6 +64,16 @@ fun layoutMonth(ym: YearMonth, cal: CalData, hol: Holidays): MonthLayout {
     return MonthLayout(ym, rows, days, allSegs, allNeed)
 }
 
+/** 그날 칸에 보이는 순서 그대로(위 줄부터)의 일정 — 날짜 창 카드도 이 순서로. */
+fun dayOrder(date: LocalDate, cal: CalData, hol: Holidays): List<Occ> {
+    val lay = layoutMonth(YearMonth.from(date), cal, hol)
+    val i = lay.days.indexOfFirst { it.date == date }
+    if (i < 0) return cal.occ(date)
+    val r = i / 7
+    val c = i % 7
+    return lay.segs[r].filter { c in it.c0..it.c1 }.sortedBy { it.lane }.map { it.o }
+}
+
 /** 칸마다 보이는 줄 수: 다 들어가면 다, 넘치면 들어가는 만큼 + 마지막 줄 '+N'(높이 18). */
 fun visibleLanes(need: Int, avail: Float, lane: Float): Int =
     if (need * lane <= avail) need else maxOf(0, ((avail - 18f) / lane).toInt())

@@ -192,8 +192,8 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
                 onPiece = { p, d ->
                     when {
                         !p.inMonth -> goMonth(YearMonth.from(d))
-                        p.occ.isLunar -> { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); lunarSheet = p.occ.id }
-                        else -> openDay(d, p.occ.id)
+                        // 칸 안 일정 막대를 눌러도 그날 일정 목록(카드)이 뜸
+                        else -> openDay(d)
                     }
                 },
                 // 일정 꾹 눌러 끌기 → 놓은 날로 옮기기
