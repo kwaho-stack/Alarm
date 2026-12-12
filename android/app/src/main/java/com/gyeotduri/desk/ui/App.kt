@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** 탭 바 높이(내비게이션 줄 제외). 화면 내용은 이만큼 아래를 비움. */
-val TAB_H = 58.dp
+val TAB_H = 44.dp   // 아이콘만(글씨 없앤 만큼 낮춤)
 
 @Composable
 fun tabBarSpace(): Dp = TAB_H + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -92,11 +92,9 @@ private fun TabItem(label: String, icon: ImageVector, on: Boolean, onClick: () -
         Modifier
             .width(120.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, style = ts(11.sp, W6, color))
     }
 }

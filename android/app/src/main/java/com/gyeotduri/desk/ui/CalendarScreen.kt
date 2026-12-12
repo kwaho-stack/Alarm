@@ -125,11 +125,17 @@ fun CalendarScreen(pager: PagerState, request: OpenReq? = null, onOpened: () -> 
     }
 
     Column(Modifier.fillMaxSize().padding(top = top + 6.dp, start = SIDE, end = SIDE, bottom = tabBarSpace() + 8.dp)) {
-        // 12월 2026 · [+ 음력 일정] [오늘] ‹ ›
+        // 12 월/2026 · [+ 음력 일정] [오늘] ‹ ›
         Row(Modifier.fillMaxWidth().padding(start = 14.dp - SIDE, end = 12.dp - SIDE, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                Text("${ym.monthValue}월", style = ts(28.sp, W8, family = WantedSans, spacing = (-0.03).em))
-                Text("${ym.year}", style = ts(15.sp, W6, G.InkSoft, family = WantedSans, tnum = true), modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+            // 날짜 창 머리와 같은 모양: 큰 달 숫자 + 옆에 '월' / 해
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text("${ym.monthValue}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.04).em, lineHeight = 42.sp, tnum = true))
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    Text("월", style = ts(15.sp, W7))
+                    Spacer(Modifier.height(2.dp))
+                    Text("${ym.year}", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
+                }
             }
             // 음력 일정 추가: + 만
             Box(

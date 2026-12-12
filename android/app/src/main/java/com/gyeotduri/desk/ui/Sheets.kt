@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -160,14 +161,14 @@ private fun ListRow(color: String, title: String, right: String, editing: Boolea
     }
 }
 
-/** 날짜 창 머리: 큰 날짜 숫자 + "12월 · 수요일" / "일정 5개 [음 10.20]" + 오른쪽 보라 + 버튼. */
+/** 날짜 창 머리: 큰 날짜 숫자 + "수요일" / "일정 5개" + 오른쪽 보라 + 버튼(36, 그림자 살짝). */
 @Composable
 private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 2.dp, top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${d.dayOfMonth}", style = ts(40.sp, W8, family = WantedSans, spacing = (-0.04).em, lineHeight = 42.sp, tnum = true))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("${d.monthValue}월 · ${DAYS_KO[d.dow]}요일", style = ts(15.sp, W7))
+            Text("${DAYS_KO[d.dow]}요일", style = ts(15.sp, W7))
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (end != null) {
@@ -175,24 +176,18 @@ private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean,
                     Text("~ ${tail}까지 · ${ChronoUnit.DAYS.between(d, end) + 1}일", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
                 } else {
                     Text(if (count == 0) "일정 없음" else "일정 ${count}개", style = ts(12.5.sp, W6, G.InkSoft))
-                    val lun = remember(d, Store.table) { Store.table?.lunarOf(d) }
-                    if (lun != null) {
-                        Text(
-                            "음 ${if (lun.leap) "윤" else ""}${lun.m}.${lun.d}", style = ts(11.5.sp, W6, G.InkSoft, tnum = true),
-                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(G.Surface2).padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
                 }
             }
         }
         // 입력 중엔 + 를 작아지며 숨김(자리는 그대로)
         val a by animateFloatAsState(if (showAdd) 1f else 0f, tween(160), label = "add")
-        Box(Modifier.size(38.dp).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a }) {
+        Box(Modifier.size(36.dp).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a }) {
             Box(
-                Modifier.size(38.dp).press(enabled = showAdd, onClick = onAdd).shadow(6.dp, CircleShape, ambientColor = G.Accent, spotColor = G.Accent)
+                Modifier.size(36.dp).press(enabled = showAdd, onClick = onAdd)
+                    .shadow(3.dp, CircleShape, ambientColor = G.Accent.copy(alpha = 0.5f), spotColor = G.Accent.copy(alpha = 0.5f))
                     .clip(CircleShape).background(G.Accent),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Ico.Plus, "새 일정", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                contentAlignment = Alignment.Center,   // + 를 원 정가운데
+            ) { Icon(Ico.Plus, "새 일정", tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
     }
 }
@@ -222,7 +217,8 @@ private fun DayCards(list: List<Occ>, day: LocalDate, onOpen: (Occ) -> Unit) {
     }
 }
 
-/** 카드 한 장: 위 아이콘+시간, 가운데 제목(2줄), 아래 기간·반복·알림. 바탕은 일정 색(연한). */
+/** 카드 한 장: 위 아이콘+시간, 가운데 제목(2줄), 아래 기간·반복·알림.
+ *  바탕은 일정 색을 아주 연하게(흰색에 30%), 테두리 없음. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayCard(o: Occ, day: LocalDate, modifier: Modifier, onClick: () -> Unit) {
@@ -253,7 +249,10 @@ private fun DayCard(o: Occ, day: LocalDate, modifier: Modifier, onClick: () -> U
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier.heightIn(min = 104.dp).press(onClick = onClick).clip(shape)
-            .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
+            .then(
+                if (c.brush != null) Modifier.background(Color.White).background(c.brush, alpha = 0.3f)
+                else Modifier.background(lerp(Color.White, c.cb, 0.3f)),
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
