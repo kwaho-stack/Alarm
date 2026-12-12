@@ -1,4 +1,4 @@
-/* 할 일 — 목록 탭(업무·개인 …) + 아래 고정 입력칸(넣으면 바로 위에 생김).
+/* 할 일 — 목록 탭(업무·개인 …) + 위 고정 입력칸(넣으면 바로 아래 맨 위에 생김).
    기간을 정한 할 일은 캘린더에 체크 상자 막대로 보임(app.js 가 Todo.occ 로 가져감).
    데스크톱은 %LOCALAPPDATA%\OTAlarm\todos.json, 미리보기(브라우저)는 브라우저 저장소. */
 (function () {
@@ -209,7 +209,7 @@
   function sorted(items) {
     const a = items.slice();
     if (D.sort === "due") a.sort((x, y) => (x.end || "9999") .localeCompare(y.end || "9999") || x.order - y.order);
-    else a.sort((x, y) => x.order - y.order);
+    else a.sort((x, y) => y.order - x.order);   // 최근 추가가 맨 위
     return a;
   }
 
@@ -238,12 +238,12 @@
 
   function renderItems(keepScroll) {
     const sc = $("#td-scroll"), box = $("#td-items");
-    const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4;
     const prevTop = sc.scrollTop;
     box.textContent = "";
     const mine = D.items.filter((i) => i.list === D.cur);
-    const done = mine.filter((i) => i.done).sort((a, b) => a.doneAt - b.doneAt);
+    const done = mine.filter((i) => i.done).sort((a, b) => b.doneAt - a.doneAt);
     const todo = sorted(mine.filter((i) => !i.done));
+    todo.forEach((it) => box.appendChild(row(it)));
     if (done.length) {
       const t = document.createElement("button");
       t.type = "button";
@@ -253,15 +253,13 @@
       box.appendChild(t);
       if (showDone) done.forEach((it) => box.appendChild(row(it)));
     }
-    todo.forEach((it) => box.appendChild(row(it)));
     if (!mine.length) {
       const e = document.createElement("div");
       e.className = "td-empty";
-      e.innerHTML = "<b>" + esc(listOf(D.cur).name) + "</b> 목록이 비어 있어요<br>아래 입력칸에 할 일을 적고 Enter";
+      e.innerHTML = "<b>" + esc(listOf(D.cur).name) + "</b> 목록이 비어 있어요<br>위 입력칸에 할 일을 적고 Enter";
       box.appendChild(e);
     }
-    if (keepScroll === "bottom" || (!keepScroll && atBottom)) sc.scrollTop = sc.scrollHeight;
-    else sc.scrollTop = prevTop;
+    sc.scrollTop = keepScroll === "top" ? 0 : prevTop;
   }
 
   function row(it) {
@@ -280,11 +278,11 @@
     return wrap;
   }
 
-  function render(scrollBottom) {
+  function render(scrollTop) {
     if (!loaded) return;
     renderHead();
     renderLists();
-    renderItems(scrollBottom ? "bottom" : false);
+    renderItems(scrollTop ? "top" : true);
     renderDock();
   }
 
@@ -433,12 +431,12 @@
       return;
     }
     document.body.classList.remove("is-tddrag");
-    Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done)")).forEach((r, i) => { const it = itemOf(r.dataset.id); if (it) it.order = i + 1; });
+    Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done)")).forEach((r, i, all) => { const it = itemOf(r.dataset.id); if (it) it.order = all.length - i; });
     selId = d.it.id;
     save(); renderItems(true);
   });
 
-  // ---------- 아래 입력칸 ----------
+  // ---------- 위 입력칸 ----------
   function target() { return listOf(draft.list || D.cur); }
   function renderDock() {
     const tl = target();
@@ -535,7 +533,7 @@
       draft.list = b.dataset.id === D.cur ? null : b.dataset.id;
       closeMenu(); renderDock(); $("#td-in").focus();
     }));
-    placeMenu($("#td-to"), true);
+    placeMenu($("#td-to"), false);
   }
   function dateMenu() {
     const m = $("#td-menu");
@@ -560,7 +558,7 @@
       closeMenu(); renderDock(); $("#td-in").focus();
     });
     m.querySelector(".td-menu__clear").addEventListener("click", () => { draft.start = draft.end = ""; closeMenu(); renderDock(); $("#td-in").focus(); });
-    placeMenu($("#td-dcal"), true);
+    placeMenu($("#td-dcal"), false);
   }
 
   // ---------- 조작 연결 ----------
@@ -573,7 +571,7 @@
     });
     $("#td-to").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } toMenu(); });
     $("#td-dcal").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(); });
-    $("#td-sort").addEventListener("click", () => { D.sort = D.sort === "due" ? "added" : "due"; save(); renderHead(); renderItems("bottom"); });
+    $("#td-sort").addEventListener("click", () => { D.sort = D.sort === "due" ? "added" : "due"; save(); renderHead(); renderItems("top"); });
     $("#td-menu").addEventListener("mousedown", (e) => e.stopPropagation());
     document.addEventListener("mousedown", (e) => {
       if ($("#td-menu").hidden) return;
