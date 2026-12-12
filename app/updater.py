@@ -21,6 +21,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 
 REPO = "kwaho-stack/Alarm"
@@ -28,6 +29,22 @@ LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"          # �
 MANIFEST_URL = f"https://github.com/{REPO}/releases/latest/download/latest.json"
 DOWNLOAD_URL = "https://github.com/" + REPO + "/releases/download/v{version}/{file}"
 ASSET_NAME = "OTAlarm.exe"
+IS_MAC = sys.platform == "darwin"
+# 맥: 빌드할 때마다 고정 릴리스 mac-latest 에 칩별 zip + 버전 파일(mac-<칩>.json)을 덮어씀
+MAC_BASE = f"https://github.com/{REPO}/releases/download/mac-latest/"
+
+
+def mac_arch():
+    import platform
+    return "apple-silicon" if platform.machine() == "arm64" else "intel"
+
+
+def app_bundle():
+    """맥: 실행 중인 …/OTAlarm.app 경로(묶은 앱이 아니면 None)."""
+    p = os.path.abspath(sys.executable)
+    for _ in range(3):
+        p = os.path.dirname(p)
+    return p if p.endswith(".app") else None
 CACHE_SEC = 600     # 시작할 때·설정창 열 때 확인은 10분 안에 다시 묻지 않음
 DEV_VERSION = "1.0.0"
 UA = "OTAlarm-updater"
@@ -146,8 +163,21 @@ def check(timeout=10, use_cache=False):
             if r and time.monotonic() - _cache["at"] < CACHE_SEC:
                 return dict(r)
     cur = current_version()
+    if IS_MAC:
+        try:
+            m = _read_json(MAC_BASE + f"mac-{mac_arch()}.json", timeout)
+            name = str(m.get("file") or "")
+            rel = pick_manifest(m)
+            if not rel or not name or "/" in name:
+                return {"ok": False, "current": cur, "error": "올라온 버전이 없습니다"}
+            rel["url"] = MAC_BASE + name
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "current": cur, "error": error_text(e)}
+        out = {"ok": True, "current": cur, "latest": rel["version"], "newer": is_newer(rel["version"], cur), "release": rel}
+        with _cache_lock:
+            _cache.update(at=time.monotonic(), result=dict(out))
+        return out
     if not sys.platform.startswith("win"):
-        # 올라오는 새 버전은 윈도우 exe 뿐 — 맥 시험판은 새 버전을 새로 받아 깔아야 함
         return {"ok": True, "current": cur, "latest": cur, "newer": False}
     rel, err = None, None
     try:
@@ -178,9 +208,23 @@ def old_path():
     return exe_path() + ".old"
 
 
+def _mac_paths():
+    b = app_bundle()
+    if not b:
+        return None
+    d = os.path.dirname(b)
+    return b, b + ".old", os.path.join(d, ".OTAlarm-update")
+
+
 def cleanup_old():
     """업데이트 후 남은 이전 exe(.old)·덜 받은 파일 지우기(아직 실행 중이면 다음에)."""
     if not getattr(sys, "frozen", False):
+        return
+    if IS_MAC:
+        import shutil
+        mp = _mac_paths()
+        for p in (mp[1:] if mp else ()):
+            shutil.rmtree(p, ignore_errors=True)
         return
     for p in (old_path(), exe_path() + ".download"):
         try:
@@ -210,8 +254,8 @@ class Updater:
     def start(self):
         if not getattr(sys, "frozen", False):
             return {"ok": False, "error": "개발 실행에서는 업데이트할 수 없습니다"}
-        if not sys.platform.startswith("win"):
-            return {"ok": False, "error": "맥에서는 프로그램 안 업데이트를 지원하지 않습니다"}
+        if not (sys.platform.startswith("win") or (IS_MAC and app_bundle())):
+            return {"ok": False, "error": "이 컴퓨터에서는 프로그램 안 업데이트를 지원하지 않습니다"}
         if self._thread and self._thread.is_alive():
             return {"ok": True}
         self._set(state="checking", pct=0, error="")
@@ -228,11 +272,24 @@ class Updater:
                 self._set(state="latest", pct=0)
                 return
             rel = info["release"]
-            new = exe_path() + ".download"
+            if IS_MAC:
+                b, old, work = _mac_paths()
+                import shutil
+                shutil.rmtree(work, ignore_errors=True)
+                try:
+                    os.makedirs(work)
+                except PermissionError:
+                    raise RuntimeError("이 폴더에는 파일을 쓸 수 없습니다(앱을 '응용 프로그램' 폴더로 옮겨 주세요)")
+                new = os.path.join(work, "update.zip")
+            else:
+                new = exe_path() + ".download"
             self._set(state="downloading", pct=0)
             self._download(rel, new)
             self._set(state="applying", pct=100)
-            apply_and_restart(new, self._on_restart)
+            if IS_MAC:
+                mac_apply_and_restart(new, self._on_restart)
+            else:
+                apply_and_restart(new, self._on_restart)
         except Exception as e:  # noqa: BLE001
             msg = str(e) if isinstance(e, RuntimeError) else f"업데이트하지 못했습니다 ({type(e).__name__})"
             self._set(state="error", error=msg)
@@ -290,8 +347,39 @@ def apply_and_restart(new_file, on_restart):
     on_restart()
 
 
+def mac_apply_and_restart(zip_path, on_restart):
+    """맥: zip 을 풀어 OTAlarm.app → OTAlarm.app.old, 새 앱 → OTAlarm.app. 새 앱을 띄우고 지금 앱 종료."""
+    import shutil
+    b, old, work = _mac_paths()
+    r = subprocess.run(["/usr/bin/ditto", "-x", "-k", zip_path, work], capture_output=True, timeout=120)
+    new_app = os.path.join(work, "OTAlarm.app")
+    if r.returncode != 0 or not os.path.isdir(new_app):
+        shutil.rmtree(work, ignore_errors=True)
+        raise RuntimeError("내려받은 파일을 풀지 못했습니다")
+    shutil.rmtree(old, ignore_errors=True)
+    os.rename(b, old)                     # 실행 중인 앱도 이름 바꾸기는 됨
+    try:
+        os.rename(new_app, b)
+    except Exception:
+        os.rename(old, b)                 # 실패하면 원래대로
+        shutil.rmtree(work, ignore_errors=True)
+        raise RuntimeError("새 앱으로 바꾸지 못했습니다")
+    subprocess.Popen(["/usr/bin/open", "-n", b, "--args", "--after-update", str(os.getpid())], close_fds=True)
+    on_restart()
+
+
 def wait_for_pid(pid, timeout_ms=20000):
     """업데이트 직후: 이전 프로그램이 완전히 끝날 때까지 기다림(단일 실행 포트가 비도록)."""
+    if IS_MAC and pid:
+        import time
+        end = time.monotonic() + timeout_ms / 1000
+        while time.monotonic() < end:
+            try:
+                os.kill(int(pid), 0)
+            except (ProcessLookupError, PermissionError, OSError):
+                return
+            time.sleep(0.2)
+        return
     if not sys.platform.startswith("win") or not pid:
         return
     try:

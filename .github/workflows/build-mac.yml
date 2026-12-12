@@ -3,6 +3,7 @@ name: Build macOS App
 # 윈도우 프로그램(app/)을 맥에서도 돌려 보기 위한 시험판.
 # 애플 실리콘(M1~)과 인텔 맥 두 가지로 OTAlarm.app 을 만들어 zip 으로 묶고,
 # 미리 보기 릴리스(mac-v1.0.<빌드번호>)에 올림. 윈도우 자동 업데이트(releases/latest)에는 영향 없음.
+# 고정 릴리스 mac-latest 에는 칩별 zip + mac-<칩>.json 을 늘 최신으로 덮어씀(앱 안 업데이트).
 # 서명·공증이 없는 앱이라 처음 열 때 '확인되지 않은 개발자' 경고가 뜸 → 릴리스 설명의 여는 법 참고.
 
 on:
@@ -99,3 +100,23 @@ jobs:
               --title "곁두리 데스크 맥 시험판 $tag" --notes "$notes" --prerelease --latest=false || true
           fi
           gh release upload "$tag" out/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: 앱 안 업데이트용 최신 파일 올리기(mac-latest)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="OTAlarm-mac-${{ matrix.arch }}.zip"
+          sha=$(shasum -a 256 "out/$f" | cut -d' ' -f1)
+          size=$(stat -f%z "out/$f")
+          mkdir -p latest
+          printf '{"version": "%s", "file": "%s", "size": %d, "sha256": "%s"}' "$VERSION" "$f" "$size" "$sha" > "latest/mac-${{ matrix.arch }}.json"
+          cat "latest/mac-${{ matrix.arch }}.json"
+          if ! gh release view mac-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create mac-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "곁두리 데스크 맥 (앱 안 업데이트용)" --notes "맥 앱이 새 버전을 확인하는 고정 주소입니다. 빌드할 때마다 덮어씁니다." \
+              --prerelease --latest=false || true
+          fi
+          # zip 먼저, 그다음 버전 파일(받을 파일이 없는 순간이 없게)
+          gh release upload mac-latest "out/$f" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload mac-latest "latest/mac-${{ matrix.arch }}.json" --repo "$GITHUB_REPOSITORY" --clobber
