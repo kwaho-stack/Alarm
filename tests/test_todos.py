@@ -23,7 +23,7 @@ class TodosTest(unittest.TestCase):
                       {"id": "b", "name": "개인", "color": "<x>"}, {"id": "c", "name": ""}],
             "items": [
                 {"id": "1", "list": "a", "title": " 보고서 ", "start": "2026-12-14", "end": "2026-12-10", "cal": True,
-                 "subs": [{"id": "s", "t": "표", "done": True}, {"t": ""}], "order": "3", "star": 1},
+                 "subs": [{"id": "s", "t": "표", "done": True}, {"t": ""}], "order": "3", "star": 1, "pin": "5"},
                 {"id": "2", "list": "zz", "title": "목록 없음", "end": "2026-12-11"},
                 {"id": "3", "list": "b", "title": "날짜 이상", "start": "2026-13-40", "cal": True},
                 {"id": "", "title": "아이디 없음"}, {"id": "4", "title": ""}, "x",
@@ -37,6 +37,7 @@ class TodosTest(unittest.TestCase):
         self.assertEqual((it1["title"], it1["start"], it1["end"], it1["cal"], it1["star"], it1["order"]),
                          ("보고서", "2026-12-10", "2026-12-14", True, True, 3.0))
         self.assertEqual(it1["subs"], [{"id": "s", "t": "표", "done": True}])
+        self.assertEqual((it1["pin"], it2["pin"]), (5, 0))
         self.assertEqual((it2["list"], it2["start"], it2["end"]), ("a", "2026-12-11", "2026-12-11"))
         self.assertEqual((it3["start"], it3["end"], it3["cal"]), ("", "", False))
         self.assertEqual((out["cur"], out["sort"]), ("b", "due"))

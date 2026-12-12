@@ -109,7 +109,7 @@
     const ids = lists.map((l) => l.id);
     const items = (r.items || []).filter((i) => i && i.id && i.title).map((i) => ({
       id: String(i.id), list: ids.includes(i.list) ? i.list : lists[0].id, title: String(i.title),
-      done: !!i.done, doneAt: +i.doneAt || 0, star: !!i.star, start: i.start || "", end: i.end || i.start || "",
+      done: !!i.done, doneAt: +i.doneAt || 0, star: !!i.star, pin: +i.pin || 0, start: i.start || "", end: i.end || i.start || "",
       cal: !!i.cal && !!i.start, color: COLORS.includes(i.color) ? i.color : "", memo: i.memo || "",
       subs: Array.isArray(i.subs) ? i.subs.filter((s) => s && s.t).map((s) => ({ id: s.id || newId(), t: String(s.t), done: !!s.done })) : [],
       order: +i.order || 0,
@@ -145,9 +145,11 @@
     cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
     sub: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
     memo: '<svg viewBox="0 0 24 24"><path d="M5 4h14v16l-4-3H5z"/></svg>',
+    pin: '<svg viewBox="0 0 24 24"><path d="M9.5 3.5h5l-.8 6.2 3.3 3.3H7l3.3-3.3z"/><path d="M12 13v7.5"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
 
@@ -205,10 +207,11 @@
   }
 
   function sorted(items) {
-    const a = items.slice();
+    const pinned = items.filter((x) => x.pin).sort((x, y) => x.pin - y.pin);   // 고정: 누른 순서대로 맨 위
+    const a = items.filter((x) => !x.pin);
     if (D.sort === "due") a.sort((x, y) => (x.end || "9999") .localeCompare(y.end || "9999") || x.order - y.order);
     else a.sort((x, y) => y.order - x.order);   // 최근 추가가 맨 위
-    return a;
+    return pinned.concat(a);
   }
 
   function rowHtml(it) {
@@ -226,8 +229,10 @@
     if (it.memo.trim()) meta.push("<span>" + ICO.memo + "메모</span>");
     return '<button class="td-ck" type="button" aria-label="완료"></button>' +
       '<div class="td-tx"><div class="td-t">' + esc(it.title) + "</div>" + (meta.length ? '<div class="td-m">' + meta.join("") + "</div>" : "") + "</div>" +
+      (it.pin ? '<span class="td-pinmk" title="고정">' + ICO.pin + "</span>" : "") +
       (it.star ? '<span class="td-star" title="중요">★</span>' : "") +
       '<div class="td-acts">' +
+      '<button type="button" data-a="pin" title="' + (it.pin ? "고정 풀기" : "맨 위에 고정") + '"' + (it.pin ? ' class="is-pin"' : "") + ">" + ICO.pin + "</button>" +
       '<button type="button" data-a="star" title="중요' + (it.star ? " 해제" : "") + '"' + (it.star ? ' class="is-on"' : "") + ">" + ICO.star + "</button>" +
       '<button type="button" data-a="del" title="삭제 (Del)">' + ICO.trash + "</button></div>";
   }
@@ -261,10 +266,20 @@
   function row(it) {
     const el = document.createElement("div");
     const c = colorOf(it);
-    el.className = "td-it cal-c" + (c ? " cal-c--" + c : "") + (it.done ? " is-done" : "") +
+    el.className = "td-it cal-c" + (c ? " cal-c--" + c : "") + (it.done ? " is-done" : "") + (it.pin ? " is-pin" : "") +
       (it.id === openId ? " is-open" : "") + (it.id === selId ? " is-sel" : "");
     el.dataset.id = it.id;
     el.innerHTML = rowHtml(it);
+    if (it.id === openId) {   // 펼치면 제목을 바로 고침
+      const t = el.querySelector(".td-t");
+      const inp = document.createElement("input");
+      inp.className = "td-t td-t--in";
+      inp.type = "text"; inp.maxLength = 80; inp.value = it.title; inp.spellcheck = false;
+      inp.addEventListener("input", () => { const v = inp.value.trim(); if (v) { it.title = v; save(); } });
+      inp.addEventListener("blur", () => { if (!inp.value.trim()) inp.value = it.title; });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); closeEditor(); } });
+      t.replaceWith(inp);
+    }
     el.querySelector(".td-ck").addEventListener("click", (e) => { e.stopPropagation(); toggleDone(it); });
     el.querySelectorAll(".td-acts button").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act(it, b.dataset.a); }));
     el.addEventListener("mousedown", (e) => startDrag(e, el, it));
@@ -283,13 +298,15 @@
     return box;
   }
   // 펼치기/접기 — 접을 때도 박스가 줄어든 다음 다시 그림
+  let openTok = 0;
   function setOpen(id) {
+    const tok = ++openTok;
     const box = document.querySelector(".td-box");
     if (box && !box.classList.contains("is-closing") && openId && id !== openId) {
       box.classList.remove("is-anim");
       box.classList.add("is-closing");
       let done = false;
-      const fin = () => { if (done) return; done = true; openId = id; animId = id; renderItems(true); scrollOpen(); };
+      const fin = () => { if (done || tok !== openTok) return; done = true; openId = id; animId = id; renderItems(true); scrollOpen(); };
       const g = box.querySelector(".td-grow");
       g.addEventListener("animationend", (e) => { if (e.target === g) fin(); });
       setTimeout(fin, 260);
@@ -329,6 +346,7 @@
         it.start = addDays(it.start, n); it.end = addDays(it.end, n);
       }
     } else if (a === "star") it.star = !it.star;
+    else if (a === "pin") it.pin = it.pin ? 0 : Date.now();   // 고정: 누른 순서대로 맨 위
     else if (a === "del") { remove(it); return; }
     save(); renderHead(); renderItems(true);
   }
@@ -339,46 +357,39 @@
     save(); renderHead(); renderLists(); renderItems(true);
   }
 
+  // 펼친 칸: 칩 한 줄(기간 · 캘린더 · 목록 · 중요 · 삭제) + 세부 할 일 + 메모 — 입력칸 테두리 없이 글처럼
   function editor(it) {
     const ed = document.createElement("div");
     const c = colorOf(it);
+    const l = listOf(it.list);
     ed.className = "td-ed cal-c" + (c ? " cal-c--" + c : "");
     ed.innerHTML =
-      '<input class="td-ed__title" type="text" maxlength="80" value="' + esc(it.title) + '" />' +
-      '<div class="td-ed__row"><span class="td-ed__lab">기간</span>' +
-      '<input type="date" class="td-ed__date" data-k="start" value="' + it.start + '" /><span class="td-ed__til">~</span>' +
-      '<input type="date" class="td-ed__date" data-k="end" value="' + it.end + '" />' +
-      (it.start ? '<button type="button" class="td-ed__clear">날짜 지우기</button>' : "") + "</div>" +
-      '<div class="td-ed__row"><span class="td-ed__lab">캘린더</span><label class="td-ed__tog' + (it.start ? "" : " is-off") + '"><input type="checkbox"' + (it.cal ? " checked" : "") + (it.start ? "" : " disabled") + ' /><i></i></label>' +
-      '<span class="td-ed__hint">' + (it.start ? "캘린더에 기간 막대로 표시" : "기간을 정하면 캘린더에 표시할 수 있어요") + "</span></div>" +
-      '<div class="td-ed__subs"><div class="td-ed__subhd">세부 할 일' + (it.subs.length ? " <b>" + it.subs.filter((s) => s.done).length + "/" + it.subs.length + "</b>" : "") + "</div>" +
-      it.subs.map((s) => '<div class="td-ed__sub' + (s.done ? " is-done" : "") + '" data-s="' + s.id + '"><button type="button" class="td-ck td-ck--s" aria-label="완료"></button><span>' + esc(s.t) + '</span><button type="button" class="td-ed__sx" title="지우기">' + ICO.x + "</button></div>").join("") +
-      '<input class="td-ed__subin" type="text" maxlength="80" placeholder="+ 세부 할 일 추가 (Enter)" /></div>' +
-      '<textarea class="td-ed__memo" rows="2" maxlength="1000" placeholder="메모">' + esc(it.memo) + "</textarea>" +
-      '<div class="td-ed__foot"><span>목록</span><select class="td-ed__list">' + D.lists.map((l) => '<option value="' + l.id + '"' + (l.id === it.list ? " selected" : "") + ">" + esc(l.name) + "</option>").join("") + "</select>" +
-      '<button type="button" class="td-ed__del">삭제</button><button type="button" class="td-ed__ok">닫기</button></div>';
-    const q = (s) => ed.querySelector(s);
-    const title = q(".td-ed__title");
-    title.addEventListener("input", () => { const v = title.value.trim(); if (v) { it.title = v; saveSoft(it); } });
-    title.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); closeEditor(); } });
-    ed.querySelectorAll(".td-ed__date").forEach((inp) => inp.addEventListener("change", () => {
-      let s = q('[data-k="start"]').value, e = q('[data-k="end"]').value;
-      if (inp.dataset.k === "start" && s && (!e || e < s)) e = s;     // 시작을 끝 뒤로 → 끝도 같이
-      if (inp.dataset.k === "end" && e && (!s || s > e)) s = e;       // 끝을 시작 앞으로 → 시작도 같이
-      if (!s) s = e;
-      if (!e) e = s;
-      const was = !!it.start;
-      it.start = s; it.end = e;
-      if (!s) it.cal = false; else if (!was) it.cal = s !== e;
-      save(); renderHead(); renderItems(true);
-    }));
-    const clr = q(".td-ed__clear");
-    if (clr) clr.addEventListener("click", () => { it.start = it.end = ""; it.cal = false; save(); renderHead(); renderItems(true); });
-    q(".td-ed__tog input").addEventListener("change", (e) => { it.cal = e.target.checked && !!it.start; save(); renderItems(true); });
+      '<div class="td-chips">' +
+      '<button type="button" class="td-chip td-chip--date' + (it.start ? "" : " is-empty") + '">' + ICO.cal + '<span>' + (it.start ? esc(it.start === it.end ? mdw(it.end) + " 까지" : mdw(it.start) + " ~ " + mdw(it.end)) : "기간 정하기") + "</span></button>" +
+      (it.start ? '<button type="button" class="td-chip td-chip--cal' + (it.cal ? " is-on" : "") + '" title="캘린더에 표시"><i class="td-bar"></i>캘린더' + (it.cal ? " 표시" : "에 안 보임") + "</button>" : "") +
+      '<button type="button" class="td-chip td-chip--list cal-c' + (l.color ? " cal-c--" + l.color : "") + '"><i></i>' + esc(l.name) + ICO.down + "</button>" +
+      '<span class="td-chips__sp"></span>' +
+      '<button type="button" class="td-ibtn td-ibtn--pin' + (it.pin ? " is-on" : "") + '" title="' + (it.pin ? "고정 풀기" : "맨 위에 고정") + '">' + ICO.pin + "</button>" +
+      '<button type="button" class="td-ibtn td-ibtn--star' + (it.star ? " is-on" : "") + '" title="중요">' + ICO.star + "</button>" +
+      '<button type="button" class="td-ibtn td-ibtn--del" title="삭제">' + ICO.trash + "<span>한 번 더 누르면 삭제</span></button>" +
+      "</div>" +
+      '<div class="td-ed__subs">' +
+      it.subs.map((x) => '<div class="td-ed__sub' + (x.done ? " is-done" : "") + '" data-s="' + x.id + '"><button type="button" class="td-ck td-ck--s" aria-label="완료"></button><span>' + esc(x.t) + '</span><button type="button" class="td-ed__sx" title="지우기">' + ICO.x + "</button></div>").join("") +
+      '<label class="td-ed__subadd"><b>+</b><input class="td-ed__subin" type="text" maxlength="80" placeholder="세부 할 일" /></label></div>' +
+      '<textarea class="td-ed__memo" rows="1" maxlength="1000" placeholder="메모 추가…">' + esc(it.memo) + "</textarea>";
+    const q = (sel) => ed.querySelector(sel);
+    q(".td-chip--date").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(it, e.currentTarget); });
+    const cal = q(".td-chip--cal");
+    if (cal) cal.addEventListener("click", () => { it.cal = !it.cal; save(); renderItems(true); });
+    q(".td-chip--list").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } listPick(it, e.currentTarget); });
+    q(".td-ibtn--star").addEventListener("click", () => { it.star = !it.star; save(); renderItems(true); });
+    q(".td-ibtn--pin").addEventListener("click", () => { act(it, "pin"); });
+    const del = q(".td-ibtn--del");
+    del.addEventListener("click", () => { if (!del.classList.contains("is-armed")) { del.classList.add("is-armed"); return; } remove(it); });
     ed.querySelectorAll(".td-ed__sub").forEach((r) => {
-      const s = it.subs.find((x) => x.id === r.dataset.s);
-      r.querySelector(".td-ck").addEventListener("click", () => { s.done = !s.done; save(); renderItems(true); });
-      r.querySelector(".td-ed__sx").addEventListener("click", () => { it.subs = it.subs.filter((x) => x !== s); save(); renderItems(true); });
+      const x = it.subs.find((y) => y.id === r.dataset.s);
+      r.querySelector(".td-ck").addEventListener("click", () => { x.done = !x.done; save(); renderItems(true); });
+      r.querySelector(".td-ed__sx").addEventListener("click", () => { it.subs = it.subs.filter((y) => y !== x); save(); renderItems(true); });
     });
     const sin = q(".td-ed__subin");
     sin.addEventListener("keydown", (e) => {
@@ -391,23 +402,11 @@
       const n = document.querySelector(".td-ed__subin"); if (n) n.focus();
     });
     const memo = q(".td-ed__memo");
-    memo.addEventListener("input", () => { it.memo = memo.value; saveSoft(it); });
-    q(".td-ed__list").addEventListener("change", (e) => { it.list = e.target.value; openId = null; save(); renderLists(); renderItems(true); });
-    let armed = false;
-    q(".td-ed__del").addEventListener("click", (e) => {
-      if (!armed) { armed = true; e.target.textContent = "한 번 더 누르면 삭제"; e.target.classList.add("is-armed"); return; }
-      remove(it);
-    });
-    q(".td-ed__ok").addEventListener("click", closeEditor);
+    const fit = () => { memo.style.height = "auto"; memo.style.height = memo.scrollHeight + "px"; };
+    memo.addEventListener("input", () => { it.memo = memo.value; save(); fit(); });
+    requestAnimationFrame(fit);
     ed.addEventListener("mousedown", (e) => e.stopPropagation());
     return ed;
-  }
-  // 글자 고칠 때는 목록을 다시 그리지 않음(입력 중 커서 유지) — 저장만, 줄 글씨만 바꿈
-  function saveSoft(it) {
-    save();
-    const t = document.querySelector('.td-it[data-id="' + it.id + '"]');
-    const tt = t && t.querySelector(".td-t");
-    if (tt) tt.textContent = it.title;
   }
   function closeEditor() { setOpen(null); }
 
@@ -420,7 +419,7 @@
   document.addEventListener("mousemove", (e) => {
     if (!drag) return;
     if (!drag.on) {
-      if (Math.abs(e.clientY - drag.y0) < 5 || drag.it.done || D.sort !== "added") return;
+      if (Math.abs(e.clientY - drag.y0) < 5 || drag.it.done || drag.it.pin || D.sort !== "added") return;
       drag.on = true;
       if (openId) {   // 펼친 박스를 풀고 줄만 남김
         openId = null;
@@ -430,7 +429,7 @@
       drag.el.classList.add("is-drag");
       document.body.classList.add("is-tddrag");
     }
-    const rows = Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done)"));
+    const rows = Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done):not(.is-pin)"));
     for (const r of rows) {
       if (r === drag.el) continue;
       const b = r.getBoundingClientRect();
@@ -452,7 +451,7 @@
       return;
     }
     document.body.classList.remove("is-tddrag");
-    Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done)")).forEach((r, i, all) => { const it = itemOf(r.dataset.id); if (it) it.order = all.length - i; });
+    Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done):not(.is-pin)")).forEach((r, i, all) => { const it = itemOf(r.dataset.id); if (it) it.order = all.length - i; });
     selId = d.it.id;
     save(); renderItems(true);
   });
@@ -554,30 +553,49 @@
     }));
     placeMenu($("#td-to"), false);
   }
-  function dateMenu() {
+  function listPick(it, anchor) {
+    const m = $("#td-menu");
+    m.innerHTML = '<div class="td-menu__hd">목록 옮기기</div>' + D.lists.map((l) =>
+      '<button type="button" class="td-menu__item cal-c' + (l.color ? " cal-c--" + l.color : "") + (l.id === it.list ? " is-on" : "") + '" data-id="' + l.id + '"><i></i>' + esc(l.name) + "</button>").join("");
+    m.querySelectorAll(".td-menu__item").forEach((b) => b.addEventListener("click", () => {
+      closeMenu();
+      if (b.dataset.id === it.list) return;
+      it.list = b.dataset.id; openId = null; save(); renderLists(); renderItems(true);
+    }));
+    placeMenu(anchor, false);
+  }
+  // 기간 정하기 — 입력칸(draft) · 펼친 할 일(it) 둘 다
+  function dateMenu(it, anchor) {
     const m = $("#td-menu");
     const t0 = today();
+    const tg = it || draft;
+    const done = () => {
+      closeMenu();
+      if (it) { if (!it.start) it.cal = false; save(); renderHead(); renderItems(true); }
+      else { renderDock(); $("#td-in").focus(); }
+    };
     m.innerHTML = '<div class="td-menu__hd">기간 정하기</div>' +
       '<div class="td-menu__quick"><button type="button" data-q="0">오늘</button><button type="button" data-q="1">내일</button><button type="button" data-q="fri">이번 주 금요일</button><button type="button" data-q="next">다음 주 월요일</button></div>' +
-      '<div class="td-menu__dates"><input type="date" data-k="start" value="' + (draft.start || "") + '" /><span>~</span><input type="date" data-k="end" value="' + (draft.end || "") + '" /></div>' +
-      '<label class="td-menu__chk"><input type="checkbox"' + (draft.cal ? " checked" : "") + " />기간이면 캘린더에 표시</label>" +
+      '<div class="td-menu__dates"><input type="date" data-k="start" value="' + (tg.start || "") + '" /><span>~</span><input type="date" data-k="end" value="' + (tg.end || "") + '" /></div>' +
+      '<label class="td-menu__chk"><input type="checkbox"' + (tg.cal ? " checked" : "") + " />기간이면 캘린더에 표시</label>" +
       '<div class="td-menu__foot"><button type="button" class="td-menu__del td-menu__clear">지우기</button><button type="button" class="td-menu__ok">확인</button></div>';
     const sI = m.querySelector('[data-k="start"]'), eI = m.querySelector('[data-k="end"]');
     m.querySelectorAll(".td-menu__quick button").forEach((b) => b.addEventListener("click", () => {
       const q = b.dataset.q;
-      const k = q === "fri" ? weekday("이번주", "금", t0) : q === "next" ? weekday("다음주", "월", t0) : addDays(t0, +q);
-      draft.start = draft.end = k;
-      closeMenu(); renderDock(); $("#td-in").focus();
+      let k = q === "fri" ? weekday("이번주", "금", t0) : q === "next" ? weekday("다음주", "월", t0) : addDays(t0, +q);
+      if (k < t0) k = weekday("다음주", "금", t0);   // 주말엔 다음 주 금요일
+      tg.start = tg.end = k;
+      done();
     }));
     sI.addEventListener("change", () => { if (sI.value && (!eI.value || eI.value < sI.value)) eI.value = sI.value; });
     eI.addEventListener("change", () => { if (eI.value && (!sI.value || sI.value > eI.value)) sI.value = eI.value; });
     m.querySelector(".td-menu__ok").addEventListener("click", () => {
-      draft.start = sI.value || eI.value || ""; draft.end = eI.value || sI.value || "";
-      draft.cal = m.querySelector(".td-menu__chk input").checked;
-      closeMenu(); renderDock(); $("#td-in").focus();
+      tg.start = sI.value || eI.value || ""; tg.end = eI.value || sI.value || "";
+      tg.cal = m.querySelector(".td-menu__chk input").checked;
+      done();
     });
-    m.querySelector(".td-menu__clear").addEventListener("click", () => { draft.start = draft.end = ""; closeMenu(); renderDock(); $("#td-in").focus(); });
-    placeMenu($("#td-dcal"), false);
+    m.querySelector(".td-menu__clear").addEventListener("click", () => { tg.start = tg.end = ""; done(); });
+    placeMenu(anchor || $("#td-dcal"), false);
   }
 
   // ---------- 조작 연결 ----------
@@ -589,13 +607,13 @@
       else if (e.key === "Escape") { inp.value = ""; draft = { start: "", end: "", cal: true, list: null }; renderDock(); }
     });
     $("#td-to").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } toMenu(); });
-    $("#td-dcal").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(); });
+    $("#td-dcal").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(null); });
     $("#td-sort").addEventListener("click", () => { D.sort = D.sort === "due" ? "added" : "due"; save(); renderHead(); renderItems("top"); });
     $("#td-menu").addEventListener("mousedown", (e) => e.stopPropagation());
     document.addEventListener("mousedown", (e) => {
-      if ($("#td-menu").hidden) return;
-      if (e.target.closest("#td-menu, #td-to, #td-dcal, .td-lc")) return;
-      closeMenu();
+      if (!$("#td-menu").hidden && !e.target.closest("#td-menu, #td-to, #td-dcal, .td-lc, .td-chip")) closeMenu();
+      // 펼친 박스 바깥을 누르면 접힘(다른 줄을 누르면 그 줄이 알아서 펼침)
+      if (openId && visible() && !e.target.closest(".td-box, .td-it, #td-menu")) closeEditor();
     });
     // 키보드: Ctrl+N 새 할 일 · Space 완료 · Del 삭제 · Ctrl+→ 하루 미루기 · ↑↓ 고르기 · Esc 닫기
     document.addEventListener("keydown", (e) => {

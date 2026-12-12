@@ -332,7 +332,7 @@ def _day(v):
 
 
 def clean_todos(data):
-    """할 일 검증: {lists:[{id,name(20자),color}] 최대 30, items:[{id,list,title(80자),done,doneAt,star,
+    """할 일 검증: {lists:[{id,name(20자),color}] 최대 30, items:[{id,list,title(80자),done,doneAt,star,pin,
     start,end(YYYY-MM-DD),cal,color,memo(1000자),subs:[{id,t(80자),done}] 최대 30,order}] 최대 2000,
     cur, sort}. 목록이 하나도 없으면 '업무' 하나."""
     if not isinstance(data, dict):
@@ -381,8 +381,12 @@ def clean_todos(data):
             done_at = int(it.get("doneAt") or 0)
         except (TypeError, ValueError):
             done_at = 0
+        try:
+            pin = max(0, int(it.get("pin") or 0))   # 고정한 때(0 = 고정 안 함) — 먼저 고정한 게 맨 위
+        except (TypeError, ValueError):
+            pin = 0
         items.append({"id": iid, "list": lid if lid in ids else lists[0]["id"], "title": title,
-                      "done": bool(it.get("done")), "doneAt": done_at, "star": bool(it.get("star")),
+                      "done": bool(it.get("done")), "doneAt": done_at, "star": bool(it.get("star")), "pin": pin,
                       "start": start, "end": end, "cal": bool(it.get("cal")) and bool(start),
                       "color": color if color in _EVENT_COLORS else "",
                       "memo": str(it.get("memo") or "")[:1000], "subs": subs, "order": order})
