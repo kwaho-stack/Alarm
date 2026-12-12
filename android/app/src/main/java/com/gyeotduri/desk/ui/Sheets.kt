@@ -9,8 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,6 +65,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -173,7 +172,7 @@ private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (end != null) {
                     val tail = if (end.monthValue != d.monthValue) "${end.monthValue}월 ${end.dayOfMonth}일" else "${end.dayOfMonth}일"
-                    Text("~ $tail까지 · ${ChronoUnit.DAYS.between(d, end) + 1}일", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
+                    Text("~ ${tail}까지 · ${ChronoUnit.DAYS.between(d, end) + 1}일", style = ts(12.5.sp, W6, G.InkSoft, tnum = true))
                 } else {
                     Text(if (count == 0) "일정 없음" else "일정 ${count}개", style = ts(12.5.sp, W6, G.InkSoft))
                     val lun = remember(d, Store.table) { Store.table?.lunarOf(d) }
@@ -186,14 +185,14 @@ private fun DayHead(d: LocalDate, count: Int, end: LocalDate?, showAdd: Boolean,
                 }
             }
         }
-        Box(Modifier.size(38.dp)) {
-            AnimatedVisibility(showAdd, enter = fadeIn(tween(150)) + scaleIn(tween(180), 0.6f), exit = fadeOut(tween(100)) + scaleOut(tween(140), 0.6f)) {
-                Box(
-                    Modifier.size(38.dp).press(onClick = onAdd).shadow(6.dp, CircleShape, ambientColor = G.Accent, spotColor = G.Accent)
-                        .clip(CircleShape).background(G.Accent),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Ico.Plus, "새 일정", tint = Color.White, modifier = Modifier.size(19.dp)) }
-            }
+        // 입력 중엔 + 를 작아지며 숨김(자리는 그대로)
+        val a by animateFloatAsState(if (showAdd) 1f else 0f, tween(160), label = "add")
+        Box(Modifier.size(38.dp).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a }) {
+            Box(
+                Modifier.size(38.dp).press(enabled = showAdd, onClick = onAdd).shadow(6.dp, CircleShape, ambientColor = G.Accent, spotColor = G.Accent)
+                    .clip(CircleShape).background(G.Accent),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ico.Plus, "새 일정", tint = Color.White, modifier = Modifier.size(19.dp)) }
         }
     }
 }
