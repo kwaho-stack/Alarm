@@ -13,6 +13,8 @@
 
   let preview = false;
   let desktop = false;
+  let mac = false;        // 맥 시험판: 창 이동을 직접(drag_start/drag_move)
+  let macDrag = null;
   let minute = 5;
 
   // ---------- 미리보기용 간이 상태(브라우저) ----------
@@ -146,13 +148,24 @@
       tbDown = { x: e.screenX, y: e.screenY };
     });
     window.addEventListener("mousemove", (e) => {
+      if (macDrag) {
+        if (!(e.buttons & 1)) { macDrag = null; return; }
+        try { api().drag_move(e.screenX - macDrag.x, e.screenY - macDrag.y); } catch (x) { /* 무시 */ }
+        return;
+      }
       if (!tbDown) return;
       if (!(e.buttons & 1)) { tbDown = null; return; }
       if (Math.abs(e.screenX - tbDown.x) < 4 && Math.abs(e.screenY - tbDown.y) < 4) return;
+      const from = tbDown;
       tbDown = null;
+      if (mac) {
+        macDrag = from;
+        try { api().drag_start(); } catch (x) { /* 무시 */ }
+        return;
+      }
       try { api().drag(); } catch (x) { /* 무시 */ }
     });
-    window.addEventListener("mouseup", () => { tbDown = null; });
+    window.addEventListener("mouseup", () => { tbDown = null; macDrag = null; });
     $(".titlebar").addEventListener("dblclick", (e) => {
       if (!onTitlebar(e)) return;
       tbDown = null;
@@ -1451,6 +1464,8 @@
         }
         kl = st.keylock || {};
         desktop = !!st.desktop;
+        mac = !!st.mac;
+        document.documentElement.classList.toggle("is-mac", mac);
         render(st);
         wireSettings(st);
       } catch (e) { /* 무시 */ }

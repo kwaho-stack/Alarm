@@ -1,0 +1,101 @@
+name: Build macOS App
+
+# 윈도우 프로그램(app/)을 맥에서도 돌려 보기 위한 시험판.
+# 애플 실리콘(M1~)과 인텔 맥 두 가지로 OTAlarm.app 을 만들어 zip 으로 묶고,
+# 미리 보기 릴리스(mac-v1.0.<빌드번호>)에 올림. 윈도우 자동 업데이트(releases/latest)에는 영향 없음.
+# 서명·공증이 없는 앱이라 처음 열 때 '확인되지 않은 개발자' 경고가 뜸 → 릴리스 설명의 여는 법 참고.
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "app/**"
+      - "otalarm_mac.spec"
+      - ".github/workflows/build-mac.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: apple-silicon
+          - runner: macos-15-intel
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 파이썬 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 의존성 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install "pywebview[cocoa]" pyinstaller pillow holidays
+
+      - name: 공휴일 표 갱신
+        run: python tools/gen_holidays.py
+
+      - name: 스케줄러 테스트
+        run: python -m unittest discover -s tests -v
+
+      - name: 아이콘 · 버전
+        run: |
+          mkdir -p build
+          python -c "import sys; sys.path.insert(0,'app'); from icon import make_icon; make_icon(1024).save('build/otalarm.png')"
+          echo "{\"version\": \"1.0.${GITHUB_RUN_NUMBER}\"}" > app/version.json
+          echo "VERSION=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: 앱 빌드
+        run: pyinstaller --noconfirm otalarm_mac.spec
+
+      - name: 셀프 테스트(창 없이 기능 점검)
+        run: |
+          set +e
+          dist/OTAlarm.app/Contents/MacOS/OTAlarm --selftest "$PWD/selftest.txt"
+          code=$?
+          cat selftest.txt || echo "결과 파일 없음"
+          exit $code
+
+      - name: zip 으로 묶기
+        run: |
+          mkdir -p out
+          ditto -c -k --sequesterRsrc --keepParent dist/OTAlarm.app "out/OTAlarm-mac-${{ matrix.arch }}.zip"
+          ls -la out
+
+      - name: 아티팩트 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: OTAlarm-mac-${{ matrix.arch }}
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: 미리 보기 릴리스에 올리기
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mac-v${VERSION}"
+          notes=$(printf '%s\n' \
+            "맥 시험판 · 커밋 ${GITHUB_SHA::7} · 브랜치 ${GITHUB_REF_NAME}" \
+            "" \
+            "- 애플 실리콘(M1·M2·M3·M4): OTAlarm-mac-apple-silicon.zip" \
+            "- 인텔 맥: OTAlarm-mac-intel.zip" \
+            "" \
+            "여는 법: zip 을 풀고 OTAlarm 앱을 응용 프로그램 폴더로 옮긴 뒤, 처음 한 번은 앱을 Control+클릭(오른쪽 클릭) → 열기." \
+            "그래도 막히면 터미널에서: xattr -dr com.apple.quarantine /Applications/OTAlarm.app")
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "곁두리 데스크 맥 시험판 $tag" --notes "$notes" --prerelease --latest=false || true
+          fi
+          gh release upload "$tag" out/*.zip --repo "$GITHUB_REPOSITORY" --clobber

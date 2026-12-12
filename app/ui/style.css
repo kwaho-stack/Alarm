@@ -1079,3 +1079,6 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .cal__ev.is-done { opacity: 0.55; text-decoration: line-through; }
 .cal__ev.is-done .cal__ck { background: var(--cf); }
 .cal__ev.is-done .cal__ck::after { content: ""; position: absolute; left: 1.6px; top: 0.6px; width: 4px; height: 2.6px; border-left: 1.6px solid #fff; border-bottom: 1.6px solid #fff; transform: rotate(-45deg); }
+
+/* 맥 시험판: 윈도우 창 붙이기(≪ ≫) 버튼은 없음 */
+.is-mac #tb-snap-l, .is-mac #tb-snap-r { display: none !important; }

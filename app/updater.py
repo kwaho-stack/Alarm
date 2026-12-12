@@ -146,6 +146,9 @@ def check(timeout=10, use_cache=False):
             if r and time.monotonic() - _cache["at"] < CACHE_SEC:
                 return dict(r)
     cur = current_version()
+    if not sys.platform.startswith("win"):
+        # 올라오는 새 버전은 윈도우 exe 뿐 — 맥 시험판은 새 버전을 새로 받아 깔아야 함
+        return {"ok": True, "current": cur, "latest": cur, "newer": False}
     rel, err = None, None
     try:
         rel = pick_manifest(_read_json(MANIFEST_URL, timeout))
@@ -207,6 +210,8 @@ class Updater:
     def start(self):
         if not getattr(sys, "frozen", False):
             return {"ok": False, "error": "개발 실행에서는 업데이트할 수 없습니다"}
+        if not sys.platform.startswith("win"):
+            return {"ok": False, "error": "맥에서는 프로그램 안 업데이트를 지원하지 않습니다"}
         if self._thread and self._thread.is_alive():
             return {"ok": True}
         self._set(state="checking", pct=0, error="")

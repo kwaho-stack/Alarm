@@ -40,6 +40,7 @@ APP_TITLE = "곁두리 데스크"
 WIN_W, WIN_H = 1076, 720   # 제목줄 직접 그림(frameless). 세로: 위(창 윗선~첫 박스) = 아래(마지막 박스~창 아랫선) = 60px
 MIN_W, MIN_H = 640, 720     # 최소 가로 = 모니터 화면 절반(Win+← 붙이기 폭, 큰 모니터는 960, framehelper 가 계산), 단 640 아래로는 안 줄어듦 / 세로는 고정 높이까지
 SINGLE_PORT = 17656
+IS_MAC = sys.platform == "darwin"   # 맥(시험판): 트레이·창 도우미·키 잠금·자동 업데이트 없음, 창 이동은 _DRAG 로
 DAYS_KO = "월화수목금토일"
 
 
@@ -89,6 +90,7 @@ def _start_single_listener(show):
 # ---------------------------------------------------------------- 창 모양
 _HWND = 0       # 창 핸들(최소화에 사용)
 _FRAME = None   # 창 크기 조절 도우미(framehelper.dll) — 없으면 크기 고정 창으로 동작
+_DRAG = None    # 맥: 맨 윗줄을 끌기 시작할 때의 창 위치(x, y)
 
 
 def load_frame_helper():
@@ -514,6 +516,8 @@ class App:
             pass
 
     def start_tray(self):
+        if IS_MAC:   # 맥은 pystray 와 창(pywebview)이 둘 다 메인 스레드를 써야 해서 트레이 없이(Dock 아이콘)
+            return None
         try:
             import pystray
             img = make_icon(64)
@@ -536,6 +540,14 @@ class App:
                 return True
         except Exception:
             pass
+        if IS_MAC:   # 맥 알림 센터
+            try:
+                import subprocess
+                q = lambda t: '"' + str(t).replace("\\", "\\\\").replace('"', '\\"') + '"'
+                subprocess.Popen(["osascript", "-e", f"display notification {q(body)} with title {q(title)}"])
+                return True
+            except Exception:
+                pass
         return False
 
     def fire(self, at):
@@ -596,7 +608,7 @@ class JsApi:
         except Exception:
             kl = {}
         st = self._app.status()
-        st.update({"keylock": kl, "desktop": sys.platform.startswith("win"),
+        st.update({"keylock": kl, "desktop": sys.platform.startswith("win"), "mac": IS_MAC,
                    "version": updater.current_version(),
                    "update_auto": self._app.store.get_update_auto()})
         return st
@@ -748,6 +760,22 @@ class JsApi:
         _safe(begin_drag)
         return True
 
+    def drag_start(self):
+        """맥: 맨 윗줄 끌기 시작 — 지금 창 위치를 기억."""
+        global _DRAG
+        try:
+            w = self._app.window
+            _DRAG = (int(w.x), int(w.y))
+        except Exception:
+            _DRAG = None
+        return True
+
+    def drag_move(self, dx, dy):
+        """맥: 끌기 시작한 곳에서 (dx, dy)만큼 창 옮기기."""
+        if _DRAG is not None:
+            _safe(lambda: self._app.window.move(int(_DRAG[0] + float(dx)), int(_DRAG[1] + float(dy))))
+        return True
+
     def can_maximize(self):
         return _FRAME is not None
 
@@ -768,6 +796,10 @@ class JsApi:
         return True
 
     def close_window(self):
+        # 맥: 트레이가 없으니 X 는 Dock 으로 내리기(알람은 계속). 끝내기는 ⌘Q
+        if IS_MAC and self._app.activated:
+            _safe(self._app.window.minimize)
+            return True
         # X 와 같음: 인증 후에는 트레이로, 인증 전이면 종료
         if self._app.on_closing():
             self._app.quit()
@@ -802,9 +834,13 @@ def selftest(out_path):
         import webview  # noqa: F401
         if sys.platform.startswith("win"):
             from webview.platforms import winforms  # noqa: F401  (pythonnet·WinForms·WebView2 로딩)
+        if IS_MAC:
+            from webview.platforms import cocoa  # noqa: F401  (pyobjc·WebKit 로딩)
         return "imported"
 
     def _tray_icon():
+        if IS_MAC:
+            return "skip (mac: no tray) " + str(make_icon(64).size)
         import pystray
         img = make_icon(64)
         p = os.path.join(tempfile.gettempdir(), "otalarm_selftest.ico")
