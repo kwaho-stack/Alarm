@@ -13,7 +13,8 @@
 
   let preview = false;
   let desktop = false;
-  let mac = false;        // 맥 시험판: 창 이동을 직접(drag_start/drag_move)
+  let mac = /Mac/.test(navigator.platform || navigator.userAgent || "");   // 맥 시험판: 창 단추는 맥 기본, 창 이동은 drag_start/drag_move
+  if (mac) document.documentElement.classList.add("is-mac");
   let macDrag = null;
   let minute = 5;
 

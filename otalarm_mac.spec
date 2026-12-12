@@ -30,7 +30,7 @@ collected_imports += h
 
 hiddenimports = [
     "auth", "cloud", "keylock", "scheduler", "icon", "updater",
-    "webview.platforms.cocoa",
+    "webview.platforms.cocoa", "certifi",
     "PIL.PngImagePlugin",
 ] + collected_imports
 

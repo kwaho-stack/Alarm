@@ -22,6 +22,15 @@ import time
 import webbrowser
 from pathlib import Path
 
+if sys.platform == "darwin" and not os.environ.get("SSL_CERT_FILE"):
+    # 맥에서 묶은 앱은 파이썬이 인증서 목록을 못 찾아 https(구글 로그인 등)가 실패함 → certifi(없으면 맥 기본) 목록 사용
+    try:
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except Exception:
+        if os.path.exists("/etc/ssl/cert.pem"):
+            os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+
 if getattr(sys, "frozen", False):
     ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
 else:
@@ -127,6 +136,41 @@ def attach_frame(window):
         return True
     except Exception:
         return False
+
+
+def mac_titlebar(window):
+    """맥: 기본 창 틀(왼쪽 위 빨·노·초 단추)은 그대로 두고, 제목 글씨는 숨기고 내용을 틀 밑까지 깔아
+    화면의 맨 윗줄이 창 틀 자리에 오게 한다."""
+    if not IS_MAC:
+        return
+    try:
+        from PyObjCTools import AppHelper
+
+        def _do():
+            w = window.native
+            w.setTitlebarAppearsTransparent_(True)
+            w.setTitleVisibility_(1)                     # NSWindowTitleHidden
+            w.setStyleMask_(w.styleMask() | (1 << 15))   # NSWindowStyleMaskFullSizeContentView
+        AppHelper.callAfter(_do)
+    except Exception:
+        pass
+
+
+def mac_quit_hook(app):
+    """맥: ⌘Q(앱 끝내기)일 때만 진짜 종료되게 표시. 빨간 단추(창 닫기)는 Dock 으로 내림."""
+    if not IS_MAC:
+        return
+    try:
+        from webview.platforms import cocoa
+        orig = cocoa.BrowserView.should_close
+
+        def should_close(window):
+            if sys._getframe(1).f_code.co_name == "applicationShouldTerminate_":
+                app.quitting = True
+            return orig(window)
+        cocoa.BrowserView.should_close = staticmethod(should_close)
+    except Exception:
+        pass
 
 
 def begin_drag():
@@ -482,9 +526,15 @@ class App:
         # pywebview 의 restore() 는 최대화한 창도 '보통 크기'로 바꿔 버려서 쓰지 않는다
         # (사용 중에 일정 알림이 뜨면 창 크기가 바뀌던 원인). 최소화돼 있을 때만 이전 상태로 되돌린다.
         _safe(w.show)
+        if IS_MAC:
+            _safe(w.restore)   # Dock 에 내려가 있으면 다시 올림
         bring_to_front(w)
 
     def on_closing(self):
+        if IS_MAC and not self.quitting and self.activated:
+            # 맥 빨간 단추: 끄지 않고 Dock 으로 내림(알람은 계속). 끝내기는 ⌘Q
+            _safe(self.window.minimize)
+            return False
         if self.quitting or self.tray is None or not self.activated:
             return True
         try:
@@ -780,6 +830,14 @@ class JsApi:
         return _FRAME is not None
 
     def toggle_maximize(self):
+        if IS_MAC:   # 맨 윗줄 두 번 누르기 = 맥 '확대/축소'(초록 단추와 같음)
+            try:
+                from PyObjCTools import AppHelper
+                w = self._app.window.native
+                AppHelper.callAfter(lambda: w.zoom_(None))
+            except Exception:
+                pass
+            return True
         if _FRAME is not None:
             _safe(_FRAME.ToggleMaximize)
         return True
@@ -1154,6 +1212,21 @@ def selftest(out_path):
         assert "/done" in body
         return "protect " + cloud._protect(b"x").split(":")[0] + f", login server ok (port {srv.port})"
     check("cloud", _cloud)
+
+    def _https():
+        # 맥: 묶은 앱에서 인증서 목록을 찾아 https 가 되는지(구글 로그인 · 동기화)
+        import urllib.request as _u
+        with _u.urlopen("https://oauth2.googleapis.com/", timeout=20) as r:
+            return f"{r.status} via {os.environ.get('SSL_CERT_FILE') or 'system'}"
+    def _https_safe():
+        try:
+            return _https()
+        except Exception as e:  # noqa: BLE001
+            import urllib.error
+            if isinstance(e, urllib.error.HTTPError):   # 404 등 = 인증서 확인까지는 통과
+                return f"HTTP {e.code} via {os.environ.get('SSL_CERT_FILE') or 'system'}"
+            raise
+    check("https", _https_safe)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n" + ("PASS" if ok else "FAILED") + "\n")
     return 0 if ok else 1
@@ -1198,8 +1271,9 @@ def main():
         js_api=JsApi(app),
         width=WIN_W,
         height=WIN_H,
-        resizable=False,     # 크기 조절·최대화는 창 도우미(framehelper.dll)가 붙임. 없으면 크기 고정
-        frameless=True,      # 윈도우 제목줄 대신 화면 안에 맨 윗줄을 직접 그림
+        resizable=IS_MAC,    # 크기 조절·최대화는 창 도우미(framehelper.dll)가 붙임. 없으면 크기 고정(맥은 기본 창 틀로)
+        **({"min_size": (MIN_W, MIN_H)} if IS_MAC else {}),
+        frameless=not IS_MAC,  # 윈도우 제목줄 대신 화면 안에 맨 윗줄을 직접 그림(맥은 기본 틀 + 빨·노·초 단추)
         easy_drag=False,     # 창 이동은 맨 윗줄을 누르면 JsApi.drag → 윈도우 기본 창 끌기
         hidden=background,
         background_color="#ffffff",
@@ -1207,6 +1281,8 @@ def main():
     app.window = window
     window.events.closing += app.on_closing
     window.events.before_show += lambda: attach_frame(window) or fix_window_size(window)
+    window.events.before_show += lambda: mac_titlebar(window)
+    mac_quit_hook(app)
     window.events.loaded += lambda: style_window(window)
     window.events.loaded += lambda: drop_resource_hooks(window)
 
