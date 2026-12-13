@@ -57,7 +57,7 @@ LISTEN_RENEW = 50 * 60   # 초: 로그인 키(1시간)가 끝나기 전에 연�
 LISTEN_READ_TIMEOUT = 75 # 초: 서버가 30초마다 '살아 있음'을 보냄 → 이만큼 조용하면 끊긴 것
 LOGIN_TIMEOUT = 300      # 초: 브라우저 로그인 기다리는 최대 시간
 OVERLAP = 10             # 초: 받아 오기 구간을 조금 겹쳐 놓치는 문서가 없게
-EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid")   # gid: 구글 캘린더 일정 번호(있을 때만)
+EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid", "etime")   # gid: 구글 일정 번호 · etime: 끝 시간(둘 다 있을 때만)
 LUN_KEYS = ("title", "color", "lm", "ld", "yearly", "ly")
 
 

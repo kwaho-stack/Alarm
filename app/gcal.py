@@ -91,8 +91,20 @@ def _core(c):
     return {k: v for k, v in c.items() if k != "gid"}
 
 
+def _norm(c):
+    """비교용: 끝 시간이 없는 하루짜리 시간 일정은 구글처럼 '시작 + 1시간'에 끝나는 것으로 봄
+    (안 그러면 올린 일정이 끝 시간을 달고 돌아와 한 번 더 바뀐 것으로 잡힘)."""
+    c = _core(c)
+    if c.get("time") and not c.get("etime") and not c.get("end"):
+        h, m = map(int, c["time"].split(":"))
+        t = h * 60 + m + 60
+        if t < 24 * 60:
+            c = dict(c, etime="%02d:%02d" % divmod(t, 60))
+    return c
+
+
 def _key(c):
-    return cloud._js(_core(c))
+    return cloud._js(_norm(c))
 
 
 # ---------------------------------------------------------------- 구글 ↔ 곁두리 변환
@@ -131,6 +143,7 @@ def from_google(g):
     """구글 일정 → (곁두리 일정(canon, gid 없음), 걸리는 분 또는 None). 못 바꾸면 (None, None)."""
     s, e = g.get("start") or {}, g.get("end") or {}
     dur = None
+    etime = ""
     try:
         if s.get("date"):
             b = _dt.date.fromisoformat(s["date"])
@@ -142,6 +155,8 @@ def from_google(g):
             ee = _parse_dt(e["dateTime"]) if e.get("dateTime") else sd + _dt.timedelta(hours=1)
             dur = max(0, int((ee - sd).total_seconds() // 60))
             ed = (ee - _dt.timedelta(minutes=1)).date() if ee > sd else b   # 자정에 끝나면 그 전날까지
+            if ee > sd:
+                etime = "23:59" if ee.date() > ed else ee.strftime("%H:%M")
         else:
             return None, None
     except (ValueError, KeyError, TypeError):
@@ -155,7 +170,7 @@ def from_google(g):
     ev = {"title": (g.get("summary") or "").strip() or "(제목 없음)",
           "color": FROM_G_COLOR.get(str(g.get("colorId") or ""), ""),
           "time": tm, "repeat": rep, "days": days,
-          "end": ed.isoformat() if ed > b else "", "alarm": alarm, "before": before}
+          "end": ed.isoformat() if ed > b else "", "alarm": alarm, "before": before, "etime": etime}
     return cloud.canon_event(b.isoformat(), ev), dur
 
 
@@ -166,9 +181,16 @@ def to_google(c, tz, dur=None):
     if c.get("time"):
         h, m = map(int, c["time"].split(":"))
         st = _dt.datetime.combine(b, _dt.time(h, m))
-        et = st + _dt.timedelta(minutes=dur if dur is not None else 60)
-        if (et - _dt.timedelta(minutes=1)).date() != max(ed, b) and not (dur == 0 and ed == b):
-            et = _dt.datetime.combine(ed, _dt.time(h, m)) + _dt.timedelta(minutes=60)   # 끝날을 바꿨으면 새로
+        if c.get("etime"):                      # 끝 시간이 있으면 끝날 그 시각(23:59 = 다음 날 0시)
+            eh, em = map(int, c["etime"].split(":"))
+            et = (_dt.datetime.combine(ed + _dt.timedelta(days=1), _dt.time(0, 0)) if c["etime"] == "23:59"
+                  else _dt.datetime.combine(ed, _dt.time(eh, em)))
+            if et <= st:
+                et = st + _dt.timedelta(minutes=60)
+        else:
+            et = st + _dt.timedelta(minutes=dur if dur is not None else 60)
+            if (et - _dt.timedelta(minutes=1)).date() != max(ed, b) and not (dur == 0 and ed == b):
+                et = _dt.datetime.combine(ed, _dt.time(h, m)) + _dt.timedelta(minutes=60)   # 끝날을 바꿨으면 새로
         fmt = "%Y-%m-%dT%H:%M:00"
         start, end = {"dateTime": st.strftime(fmt), "timeZone": tz}, {"dateTime": et.strftime(fmt), "timeZone": tz}
     else:
@@ -189,7 +211,7 @@ def to_google(c, tz, dur=None):
 
 # 곁두리 칸 → 구글 칸(고친 칸만 올릴 때)
 _FIELDS = (({"title"}, ("summary",)),
-           ({"base", "time", "end"}, ("start", "end")),
+           ({"base", "time", "end", "etime"}, ("start", "end")),
            ({"repeat", "days"}, ("recurrence",)),
            ({"color"}, ("colorId",)),
            ({"alarm", "before", "time"}, ("reminders",)))
@@ -541,7 +563,7 @@ class GCal:
                 gid = (info or {}).get("gid") or c.get("gid") or gid_for(aid)
                 full = to_google(c, tz, (info or {}).get("dur"))
                 if info:
-                    body = patch_body(json.loads(info["c"]), _core(c), full)
+                    body = patch_body(json.loads(info["c"]), _norm(c), full)
                     ops.append(("patch", aid, gid, body, c))
                 else:
                     ops.append(("insert", aid, gid, full, c))

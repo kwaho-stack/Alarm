@@ -617,6 +617,11 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
   transition: box-shadow 0.15s var(--ease);
 }
 .tseg__in::placeholder { color: var(--ink-faint); font-weight: 500; }
+/* 시작 ~ 끝 시간 두 칸 */
+.tseg__pair { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.tseg__pair .tseg__in { flex: 1 1 0; width: 0; padding: 0 2px; letter-spacing: 0; }
+.tseg__pair > i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink-faint); }
+.tseg:not(.is-filled) #calpop-etime { opacity: 0.55; }
 .tseg__in:focus { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px rgba(139, 109, 255, 0.16); }
 .tseg__in.is-error { box-shadow: 0 0 0 1.5px #e0566e, 0 0 0 4px rgba(224, 86, 110, 0.14); }
 .calpop__colors { display: flex; justify-content: space-between; padding: 12px 2px 12px; }

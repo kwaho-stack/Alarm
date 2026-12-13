@@ -13,7 +13,7 @@
   const CLOUD = !!window.GFire && !params.has("demo") && !params.has("login");
   let UID = null;
   const synced = {};   // 마지막으로 서버와 맞춘 내용: "events|id" → JSON
-  const evKeys = ["title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid"];   // gid: 구글 캘린더 일정 번호
+  const evKeys = ["title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid", "etime"];   // gid: 구글 일정 번호 · etime: 끝 시간
   const lunKeys = ["title", "color", "lm", "ld", "yearly", "ly"];
   const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined && o[k] !== "" && o[k] !== null) r[k] = o[k]; }); return r; };
   // 지금 화면의 일정을 "col|id" → { col, id, data } 로 펼침
@@ -182,7 +182,7 @@
       if (ev.alarm) meta.push("🔔 " + beforeText(ev.before));
       li.innerHTML = '<span class="item__bar"></span><div class="item__body"><div class="item__title">' + esc(ev.title) + "</div>" +
         (meta.length ? '<div class="item__meta">' + meta.map((m) => "<span>" + esc(m) + "</span>").join("") + "</div>" : "") +
-        '</div><span class="item__time">' + (ev.time ? ev.time : "하루 종일") + "</span>";
+        '</div><span class="item__time">' + (ev.time ? ev.time + (ev.etime ? "~" + ev.etime : "") : "하루 종일") + "</span>";
       li.addEventListener("click", () => openSheet(o));
       ul.appendChild(li);
     });
@@ -197,11 +197,12 @@
     const ev = o ? o.ev : null, lunar = o && o.base === "lunar";
     cur = { kind: lunar ? "lunar" : "solar", base: o ? o.base : null, id: ev ? ev.id : null, color: ev ? ev.color || "" : "",
       rep: ev && !lunar ? ev.repeat || "" : "", days: ev && ev.days ? ev.days.slice() : [], timed: !!(ev && ev.time),
-      alarm: !!(ev && ev.alarm), yearly: lunar ? !!ev.yearly : true };
+      alarm: !!(ev && ev.alarm), yearly: lunar ? !!ev.yearly : true, gid: ev && !lunar ? ev.gid || "" : "" };
     $("#ev-title").value = ev ? ev.title : "";
     $("#ev-date").value = o && !lunar ? o.base : SEL;
     $("#ev-end").value = ev && ev.end ? ev.end : "";
     $("#ev-time").value = ev && ev.time ? ev.time : "09:00";
+    $("#ev-etime").value = ev && ev.etime ? ev.etime : "";
     $("#ev-before").value = String(ev && ev.before ? ev.before : 0);
     const L = C.lunarOf(SEL);
     $("#lun-m").value = lunar ? ev.lm : L ? L.m : "";
@@ -220,6 +221,7 @@
     const dd = cur.days.length ? cur.days : [C.k2d($("#ev-date").value || SEL).getDay()];
     $$("#ev-days button").forEach((b) => b.classList.toggle("is-on", dd.includes(+b.dataset.d)));
     setSw("#ev-timed", cur.timed); $("#ev-time").disabled = !cur.timed;
+    $("#ev-erow").hidden = !cur.timed;
     setSw("#ev-alarm", cur.alarm); $("#ev-before").disabled = !cur.alarm;
     setSw("#lun-yearly", cur.yearly);
     const longK = (k) => { const d = C.k2d(k); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + C.DAYS[d.getDay()] + ")"; };
@@ -252,6 +254,9 @@
       const item = { id: cur.id && cur.base !== "lunar" ? cur.id : C.newId(), title, color: cur.color, time: cur.timed ? $("#ev-time").value : "",
         repeat: cur.rep, alarm: cur.alarm && cur.timed, before: cur.alarm ? +$("#ev-before").value : 0 };
       if (end && end > date) item.end = end;
+      const et = $("#ev-etime").value;   // 끝 시간: 하루짜리면 시작보다 늦을 때만
+      if (item.time && et && ((end && end > date) || et > item.time)) item.etime = et;
+      if (cur.gid) item.gid = cur.gid;    // 구글 캘린더 일정 번호 그대로
       if (cur.rep === "weekly") item.days = cur.days.length ? cur.days : [C.k2d(date).getDay()];
       removeCur();
       (Store.events[date] = Store.events[date] || []).push(item);

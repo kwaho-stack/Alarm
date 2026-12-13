@@ -198,7 +198,8 @@ private fun DayRow(o: Occ, onClick: () -> Unit) {
         ColorDot(o.color)
         Spacer(Modifier.width(10.dp))
         Text(o.title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        val right = if (o.isLunar) "음력" else o.time
+        val et = o.ev?.etime ?: ""
+        val right = if (o.isLunar) "음력" else if (o.time.isNotEmpty() && et.isNotEmpty()) "${o.time}~$et" else o.time
         if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
     }
 }

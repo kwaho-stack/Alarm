@@ -122,7 +122,7 @@ class GCalTest(unittest.TestCase):
              "reminders": {"useDefault": False, "overrides": [{"method": "popup", "minutes": 12}]}}
         c, dur = gcal.from_google(g)
         self.assertEqual((c["base"], c["time"], c["repeat"], c["days"], c["color"]), ("2026-12-17", "07:00", "weekly", [2, 4], "blue"))
-        self.assertEqual((c["alarm"], c["before"], dur), (True, 10, 90))
+        self.assertEqual((c["alarm"], c["before"], dur, c["etime"]), (True, 10, 90, "08:30"))
         full = gcal.to_google(c, "Asia/Seoul", dur)
         self.assertEqual(full["end"]["dateTime"], "2026-12-17T08:30:00")
         self.assertEqual(full["recurrence"], ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"])
@@ -158,13 +158,18 @@ class GCalTest(unittest.TestCase):
         self.gc.sync()
         evs = scheduler.load_events()
         b, e = find(evs, gcal.app_id_for("goog1"))
+        self.assertEqual(e["etime"], "12:00")
         e["title"] = "회의(변경)"
         e["time"] = "11:00"
         scheduler.save_events(evs)
         self.gc.sync()
         g = self.g.ev["goog1"]
         self.assertEqual(g["summary"], "회의(변경)")
-        self.assertEqual((g["start"]["dateTime"], g["end"]["dateTime"]), ("2026-12-02T11:00:00", "2026-12-02T13:00:00"))  # 2시간 그대로
+        self.assertEqual((g["start"]["dateTime"], g["end"]["dateTime"]), ("2026-12-02T11:00:00", "2026-12-02T12:00:00"))  # 끝 시간 그대로
+        e["etime"] = "12:30"
+        scheduler.save_events(evs)
+        self.gc.sync()
+        self.assertEqual(self.g.ev["goog1"]["end"]["dateTime"], "2026-12-02T12:30:00")
         self.assertIn("UNTIL", g["recurrence"][0])     # 반복은 안 건드렸으니 구글 것(끝날) 그대로
 
     def test_deletes_both_ways(self):
@@ -210,6 +215,17 @@ class GCalTest(unittest.TestCase):
         self.assertTrue(all(e["status"] == "confirmed" for e in self.g.ev.values()))
         self.gc.sync()                            # 다음엔 구글에서 다시 받아 옴
         self.assertEqual(sum(len(v) for v in scheduler.load_events().values()), 8)
+
+    def test_etime_rules(self):
+        ok = scheduler.clean_events({"2026-12-01": [{"id": "a", "title": "가", "time": "09:00", "etime": "10:30"}]})
+        self.assertEqual(ok["2026-12-01"][0]["etime"], "10:30")
+        for bad in ({"time": "09:00", "etime": "08:00"}, {"time": "", "etime": "10:00"}, {"time": "09:00", "etime": "25:00"}):
+            c = scheduler.clean_events({"2026-12-01": [dict({"id": "a", "title": "가"}, **bad)]})
+            self.assertNotIn("etime", c["2026-12-01"][0])
+        # 여러 날이면 끝 시간이 시작보다 일러도 됨
+        c = scheduler.clean_events({"2026-12-01": [{"id": "a", "title": "가", "time": "22:00", "etime": "02:00", "end": "2026-12-02"}]})
+        self.assertEqual(c["2026-12-01"][0]["etime"], "02:00")
+        self.assertNotIn("etime", cloud.canon_event("2026-12-01", {"id": "x", "title": "가", "time": "09:00"}))
 
     def test_gid_kept_in_cloud_canon(self):
         c = cloud.canon_event("2026-12-01", {"id": "x", "title": "가", "gid": "abc_123"})

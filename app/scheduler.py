@@ -105,7 +105,7 @@ MAX_SPAN_DAYS = 366     # 기간 일정 최대 길이
 
 def clean_events(data):
     """캘린더 일정 검증: {"YYYY-MM-DD"(시작일): [{id, title(40자), color, time("HH:MM"|""), repeat, alarm, before,
-    end("YYYY-MM-DD"|"": 기간 일정의 끝날), days([0~6]: 매주 반복 요일, 0=일요일), gid(구글 일정 번호, 있을 때만)}]}"""
+    end("YYYY-MM-DD"|"": 기간 일정의 끝날), days([0~6]: 매주 반복 요일, 0=일요일), gid(구글 일정 번호, 있을 때만), etime("HH:MM" 끝 시간, 있을 때만)}]}"""
     import re
     out = {}
     if not isinstance(data, dict):
@@ -153,6 +153,9 @@ def clean_events(data):
             gid = str(ev.get("gid") or "")
             if re.fullmatch(r"[A-Za-z0-9_@.\-]{1,200}", gid):
                 keep[-1]["gid"] = gid      # 구글 캘린더에서 가져온 일정의 구글 번호(없으면 칸도 없음)
+            et = str(ev.get("etime") or "")
+            if tm and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", et) and (end or et > tm):
+                keep[-1]["etime"] = et     # 끝 시간(끝날 = end, 없으면 시작일 · 하루짜리면 시작보다 늦게)
         if keep:
             out[day] = keep
     return out

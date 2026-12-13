@@ -481,6 +481,7 @@ class App:
         for _b, ev in scheduler.occurrences(events, now.date()):
             tm = ev.get("time") or ""
             today.append({"id": ev.get("id"), "title": ev.get("title"), "color": ev.get("color") or "", "time": tm,
+                          "etime": ev.get("etime") or "",
                           "past": bool(tm) and tm < f"{now:%H:%M}"})
         payload = {"due": [{"id": ev.get("id"), "title": ev.get("title"), "color": ev.get("color") or "",
                             "time": f"{at:%H:%M}", "before": int(ev.get("before") or 0)} for ev, at in items],

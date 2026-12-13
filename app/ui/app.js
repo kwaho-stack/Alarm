@@ -816,7 +816,7 @@
           const hasIn = !inM && days.slice(r * 7 + s.c0, r * 7 + s.c1 + 1).some((d, i) => d.inMonth && s.lane < limit[s.c0 + i]);
           el.innerHTML = hasIn ? "&nbsp;" : chipHtml(ev);
           if (hasIn) el.classList.add("is-bare");   // 제목 없는 막대엔 시간 점·'음'도 없이
-          el.title = (ev.time ? ev.time + " " : "") + ev.title;
+          el.title = (ev.time ? ev.time + (ev.etime ? "~" + ev.etime : "") + " " : "") + ev.title;
           if (base !== "lunar" && base !== "todo") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
           else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정·할 일은 끌어서 옮기지 않음
           // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
@@ -1256,6 +1256,8 @@
     setPopColor(cur ? cur.color : "");
     $("#calpop-time").value = (cur && cur.time) || "";
     $("#calpop-time").classList.remove("is-error");
+    $("#calpop-etime").value = (cur && cur.etime) || "";
+    $("#calpop-etime").classList.remove("is-error");
     $("#calpop-alarm").checked = !!(cur && cur.alarm);
     $("#calpop-before").value = String((cur && cur.before) || 0);
     $("#calpop-del").hidden = !cur;
@@ -1318,6 +1320,10 @@
     const tv = $("#calpop-time").value.trim(), tm = normTime(tv);
     if (tv && !tm) { $("#calpop-time").classList.add("is-error"); $("#calpop-time").focus(); return; }
     const timed = !!tm;
+    // 끝 시간(선택): 하루짜리면 시작보다 늦어야
+    const ev2 = $("#calpop-etime").value.trim(), etm = timed ? normTime(ev2) : "";
+    const toKey = pop.to && pop.to > (pop.from || pop.key) ? pop.to : "";
+    if (timed && ev2 && (!etm || (!toKey && etm <= tm))) { $("#calpop-etime").classList.add("is-error"); $("#calpop-etime").focus(); return; }
     const alarm = timed && $("#calpop-alarm").checked;
     const from = pop.from || pop.key;
     const fields = {
@@ -1328,6 +1334,7 @@
       end: pop.to && pop.to > from ? pop.to : "",
       alarm,
       before: alarm ? parseInt($("#calpop-before").value, 10) || 0 : 0,
+      etime: etm || "",
     };
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     if (cur) {
@@ -1374,7 +1381,7 @@
       const li = document.createElement("li");
       if (dueIds.includes(ev.id)) li.className = "is-now";
       else if (ev.past) li.className = "is-past";
-      const tm = document.createElement("em"); tm.textContent = ev.time || "종일";
+      const tm = document.createElement("em"); tm.textContent = ev.time ? ev.time + (ev.etime ? "~" + ev.etime : "") : "종일";
       const dot = document.createElement("i"); dot.className = "cal-c" + (ev.color ? " cal-c--" + ev.color : "");
       const nm = document.createElement("span"); nm.textContent = ev.title;
       li.append(tm, dot, nm);
@@ -1437,16 +1444,18 @@
       syncMulti();
     }));
     // 24시간제 시간 입력: 숫자만 쳐도 '14:30' 모양으로, 칸을 벗어나면 맞는 시간으로 정리
-    const tIn = $("#calpop-time");
-    tIn.addEventListener("input", () => {
-      tIn.classList.remove("is-error");
-      const d = tIn.value.replace(/\D/g, "").slice(0, 4);
-      tIn.value = d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d;
-      syncWhen();
+    ["#calpop-time", "#calpop-etime"].forEach((sel) => {   // 시작 · 끝 시간 칸 모두
+      const tIn = $(sel);
+      tIn.addEventListener("input", () => {
+        tIn.classList.remove("is-error");
+        const d = tIn.value.replace(/\D/g, "").slice(0, 4);
+        tIn.value = d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d;
+        syncWhen();
+      });
+      tIn.addEventListener("focus", () => tIn.select());
+      tIn.addEventListener("blur", () => { const t = normTime(tIn.value); if (t) tIn.value = t; else if (tIn.value) tIn.classList.add("is-error"); });
+      tIn.addEventListener("keydown", (e) => { if (e.key === "Enter") savePop(); });
     });
-    tIn.addEventListener("focus", () => tIn.select());
-    tIn.addEventListener("blur", () => { const t = normTime(tIn.value); if (t) tIn.value = t; else if (tIn.value) tIn.classList.add("is-error"); });
-    tIn.addEventListener("keydown", (e) => { if (e.key === "Enter") savePop(); });
     $("#calpop-alarm").addEventListener("change", syncWhen);
     $("#evnow-ok").addEventListener("click", closeEvnow);
     $("#evnow-snooze").addEventListener("click", () => {

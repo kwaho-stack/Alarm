@@ -19,6 +19,7 @@ data class Ev(
     val alarm: Boolean = false,
     val before: Int = 0,          // 알림: 0·5·10·30·60분 전
     val gid: String = "",         // 구글 캘린더에서 가져온 일정의 구글 번호(그 밖엔 "")
+    val etime: String = "",       // 끝 시간 "HH:MM"(끝날 = end, 없으면 시작일) | ""
 )
 
 data class LunarEv(
@@ -56,8 +57,13 @@ fun cleanEvent(base: LocalDate, e: Ev): Ev? {
         id = id, title = title, color = e.color.takeIf { it in COLORS } ?: "", time = time, repeat = repeat,
         days = days, end = end, alarm = e.alarm && time.isNotEmpty(), before = if (e.before in BEFORES && time.isNotEmpty()) e.before else 0,
         gid = if (GID_RE.matches(e.gid)) e.gid else "",
+        etime = cleanEtime(time, end, e.etime),
     )
 }
+
+/** 끝 시간: 시간 있는 일정만, 하루짜리면 시작보다 늦어야(데스크톱 clean_events 와 같음). */
+fun cleanEtime(time: String, end: String, etime: String): String =
+    if (time.isNotEmpty() && TIME_RE.matches(etime) && (end.isNotEmpty() || etime > time)) etime else ""
 
 fun cleanLunar(e: LunarEv): LunarEv? {
     val title = e.title.trim().take(TITLE_MAX)
@@ -92,6 +98,7 @@ fun eventsFromJson(text: String?): Map<LocalDate, List<Ev>> {
                 id = j.optString("id"), title = j.optString("title"), color = j.optString("color"),
                 time = j.optString("time"), repeat = j.optString("repeat"), days = days, end = j.optString("end"),
                 alarm = j.optBoolean("alarm"), before = j.optInt("before"), gid = j.optString("gid"),
+                etime = j.optString("etime"),
             ))?.let(list::add)
         }
         if (list.isNotEmpty()) out[base] = list
@@ -110,6 +117,7 @@ fun eventsToJson(data: Map<LocalDate, List<Ev>>): String {
                 put("repeat", e.repeat); put("days", JSONArray(e.days)); put("end", e.end)
                 put("alarm", e.alarm); put("before", e.before)
                 if (e.gid.isNotEmpty()) put("gid", e.gid)
+                if (e.etime.isNotEmpty()) put("etime", e.etime)
             })
         }
         o.put(base.toString(), arr)
