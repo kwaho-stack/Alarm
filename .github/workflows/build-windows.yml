@@ -66,7 +66,7 @@ jobs:
           import os
           k = os.environ.get("GCAL_CLIENT_SECRET", "").strip()
           open("app/gsecret.py", "w", encoding="utf-8").write("CLIENT_SECRET = %r\n" % k)
-          print("구글 캘린더 키:", "있음" if k else "없음(연동 버튼이 '키 없음'으로 보임)")
+          print("GCAL client secret:", "present" if k else "MISSING (Google Calendar connect will be disabled)")
 
       - name: EXE 빌드
         run: pyinstaller --noconfirm otalarm.spec
