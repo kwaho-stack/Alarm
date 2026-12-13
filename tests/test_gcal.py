@@ -1,3 +1,4 @@
+import datetime
 import os
 import sys
 import tempfile
@@ -66,6 +67,11 @@ class FakeGoogle:
         raise AssertionError((method, url))
 
 
+def local(s):
+    """이 PC 시간대 기준 시각을 구글 모양(오프셋 붙은 문자열)으로 — 시간대를 못 바꾸는 Windows 에서도 같게."""
+    return datetime.datetime.fromisoformat(s).astimezone().isoformat()
+
+
 def find(evs, eid):
     for b, lst in evs.items():
         for e in lst:
@@ -111,7 +117,7 @@ class GCalTest(unittest.TestCase):
 
     def test_convert_roundtrip(self):
         g = {"id": "x1", "summary": "수영", "colorId": "9",
-             "start": {"dateTime": "2026-12-17T07:00:00+09:00"}, "end": {"dateTime": "2026-12-17T08:30:00+09:00"},
+             "start": {"dateTime": local("2026-12-17T07:00")}, "end": {"dateTime": local("2026-12-17T08:30")},
              "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"],
              "reminders": {"useDefault": False, "overrides": [{"method": "popup", "minutes": 12}]}}
         c, dur = gcal.from_google(g)
@@ -147,8 +153,8 @@ class GCalTest(unittest.TestCase):
         self.assertEqual(self.changes, 1)
 
     def test_local_edit_patches_only_changed_fields(self):
-        self.g.put("goog1", summary="회의", start={"dateTime": "2026-12-02T10:00:00+09:00"},
-                   end={"dateTime": "2026-12-02T12:00:00+09:00"}, recurrence=["RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20270101"])
+        self.g.put("goog1", summary="회의", start={"dateTime": local("2026-12-02T10:00")},
+                   end={"dateTime": local("2026-12-02T12:00")}, recurrence=["RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20270101"])
         self.gc.sync()
         evs = scheduler.load_events()
         b, e = find(evs, gcal.app_id_for("goog1"))
