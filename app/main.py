@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 import auth  # noqa: E402
 import cloud  # noqa: E402
+import gcal  # noqa: E402
 import keylock  # noqa: E402
 import scheduler  # noqa: E402
 import updater  # noqa: E402
@@ -398,6 +399,8 @@ class App:
         self._ev_lock = threading.Lock()
         # 곁두리 계정(구글 로그인) + 캘린더 동기화
         self.cloud = cloud.Cloud(on_change=self._cloud_changed, on_status=self._cloud_status)
+        # 구글 캘린더 양방향 연동(기본 캘린더)
+        self.gcal = gcal.GCal(self.cloud, on_status=self._gcal_status, on_change=self._gcal_changed)
 
     def start_services(self):
         """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
@@ -413,6 +416,7 @@ class App:
         self.scheduler.start()
         self.start_event_reminders()
         self.cloud.start()
+        self.gcal.start()
 
     # ------------------------------------------------ 곁두리 계정 → 화면 알림
     def _js(self, code):
@@ -423,8 +427,16 @@ class App:
             pass
 
     def _cloud_changed(self):
-        """다른 기기 일정이 이 PC 에 들어옴 → 화면이 다시 불러오게."""
+        """다른 기기 일정이 이 PC 에 들어옴 → 화면이 다시 불러오게 + 구글 캘린더에도."""
         self._js("window.onCloudChanged && window.onCloudChanged()")
+        self.gcal.request_sync()
+
+    def _gcal_changed(self):
+        """구글 캘린더 일정이 이 PC 에 들어옴 → 화면이 다시 불러오게."""
+        self._js("window.onCloudChanged && window.onCloudChanged()")
+
+    def _gcal_status(self, info):
+        self._js("window.onGcalStatus && window.onGcalStatus(" + json.dumps(info, ensure_ascii=False) + ")")
 
     def _cloud_status(self, info):
         self._js("window.onCloudStatus && window.onCloudStatus(" + json.dumps(info, ensure_ascii=False) + ")")
@@ -654,7 +666,9 @@ class JsApi:
     def events_save(self, events):
         if not self._app.activated:
             return False
-        return self._app.cloud.save_from_ui("events", events)
+        ok = self._app.cloud.save_from_ui("events", events)
+        self._app.gcal.request_sync()
+        return ok
 
     def lunar_load(self):
         """음력 일정 [{id, title, color, lm, ld, yearly, ly}] (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
@@ -702,7 +716,28 @@ class JsApi:
         if not self._app.activated:
             return {"account": None}
         threading.Thread(target=self._app.cloud.sync, daemon=True).start()
+        self._app.gcal.request_sync()
         return self._app.cloud.info()
+
+    # ---- 구글 캘린더 연동
+    def gcal_info(self):
+        if not self._app.activated:
+            return {"configured": False, "connected": False}
+        return self._app.gcal.info()
+
+    def gcal_connect(self):
+        if not self._app.activated:
+            return {"configured": False, "connected": False}
+        return self._app.gcal.connect()
+
+    def gcal_reopen(self):
+        return self._app.gcal.reopen()
+
+    def gcal_cancel(self):
+        return self._app.gcal.cancel()
+
+    def gcal_disconnect(self):
+        return self._app.gcal.disconnect()
 
     def event_snooze(self, event_id, minutes=10):
         if not self._app.activated:

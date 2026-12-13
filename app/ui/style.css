@@ -273,7 +273,7 @@ button { font-family: inherit; cursor: pointer; }
 .logindlg__who div span { display: block; font-size: 13px; color: var(--ink-soft); }
 .logindlg__done { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #e9f7f0; color: #17804f; font-size: 13px; font-weight: 600; }
 .logindlg__url { font-weight: 500; color: var(--accent); }
-#sync-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#sync-status, #gcal-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #sync-text { word-break: keep-all; }
 .logindlg__out { width: 100%; color: #e0566e; }
 .logindlg .settings__btn { cursor: pointer; }

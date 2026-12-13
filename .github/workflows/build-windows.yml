@@ -58,6 +58,16 @@ jobs:
           & $csc /nologo /target:library /optimize+ /out:app\framehelper.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll app\framehelper.cs
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path app/framehelper.dll)) { throw "framehelper.dll 컴파일 실패" }
 
+      - name: 구글 캘린더 연동 키(GitHub 비밀값 → 빌드에만)
+        shell: python
+        env:
+          GCAL_CLIENT_SECRET: ${{ secrets.GCAL_CLIENT_SECRET }}
+        run: |
+          import os
+          k = os.environ.get("GCAL_CLIENT_SECRET", "").strip()
+          open("app/gsecret.py", "w", encoding="utf-8").write("CLIENT_SECRET = %r\n" % k)
+          print("구글 캘린더 키:", "있음" if k else "없음(연동 버튼이 '키 없음'으로 보임)")
+
       - name: EXE 빌드
         run: pyinstaller --noconfirm otalarm.spec
 

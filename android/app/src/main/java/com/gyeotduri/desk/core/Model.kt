@@ -18,6 +18,7 @@ data class Ev(
     val end: String = "",         // 기간 일정의 끝날 "YYYY-MM-DD" | ""
     val alarm: Boolean = false,
     val before: Int = 0,          // 알림: 0·5·10·30·60분 전
+    val gid: String = "",         // 구글 캘린더에서 가져온 일정의 구글 번호(그 밖엔 "")
 )
 
 data class LunarEv(
@@ -38,6 +39,7 @@ const val TITLE_MAX = 40
 
 private val TIME_RE = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 private val DATE_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+private val GID_RE = Regex("^[A-Za-z0-9_@.\\-]{1,200}$")
 
 fun parseDate(s: String): LocalDate? = if (DATE_RE.matches(s)) runCatching { LocalDate.parse(s) }.getOrNull() else null
 
@@ -53,6 +55,7 @@ fun cleanEvent(base: LocalDate, e: Ev): Ev? {
     return Ev(
         id = id, title = title, color = e.color.takeIf { it in COLORS } ?: "", time = time, repeat = repeat,
         days = days, end = end, alarm = e.alarm && time.isNotEmpty(), before = if (e.before in BEFORES && time.isNotEmpty()) e.before else 0,
+        gid = if (GID_RE.matches(e.gid)) e.gid else "",
     )
 }
 
@@ -88,7 +91,7 @@ fun eventsFromJson(text: String?): Map<LocalDate, List<Ev>> {
             cleanEvent(base, Ev(
                 id = j.optString("id"), title = j.optString("title"), color = j.optString("color"),
                 time = j.optString("time"), repeat = j.optString("repeat"), days = days, end = j.optString("end"),
-                alarm = j.optBoolean("alarm"), before = j.optInt("before"),
+                alarm = j.optBoolean("alarm"), before = j.optInt("before"), gid = j.optString("gid"),
             ))?.let(list::add)
         }
         if (list.isNotEmpty()) out[base] = list
@@ -106,6 +109,7 @@ fun eventsToJson(data: Map<LocalDate, List<Ev>>): String {
                 put("id", e.id); put("title", e.title); put("color", e.color); put("time", e.time)
                 put("repeat", e.repeat); put("days", JSONArray(e.days)); put("end", e.end)
                 put("alarm", e.alarm); put("before", e.before)
+                if (e.gid.isNotEmpty()) put("gid", e.gid)
             })
         }
         o.put(base.toString(), arr)

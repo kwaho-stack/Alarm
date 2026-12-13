@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -87,7 +88,10 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.BEFORES
@@ -130,11 +134,19 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(36.dp, 5.dp).clip(CircleShape).background(G.Line)) },
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-            content(close)
+        // 창이 올라갈 수 있는 최대 높이를 알려 줌 → 입력 양식은 이 높이를 꽉 채워 맨 위까지 올라감
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            CompositionLocalProvider(LocalSheetH provides maxHeight) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                    content(close)
+                }
+            }
         }
     }
 }
+
+/** 아래 창 안쪽이 쓸 수 있는 최대 높이(손잡이 아래부터). 모르면 Dp.Infinity. */
+private val LocalSheetH = compositionLocalOf { Dp.Infinity }
 
 @Composable
 private fun SheetHead(title: String, onClose: () -> Unit) {
@@ -436,7 +448,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 2 기간 · 3 반복 · 4 알림
     var timeOpen by remember(editId, adding) { mutableStateOf(false) }   // 시간 돌림판 펼침
     var lastTime by remember(editId) { mutableStateOf(time.ifEmpty { "09:00" }) }   // 하루 종일을 껐을 때 돌아갈 시간
-    val fullH = (LocalConfiguration.current.screenHeightDp - 96).dp   // 입력 양식은 화면 끝까지 올라오게
+    val screenH = LocalConfiguration.current.screenHeightDp
     var fromCards by remember(req) { mutableStateOf(false) }   // 카드에서 들어왔으면 취소 = 카드로 돌아감
     val focus = remember { FocusRequester() }
 
@@ -444,6 +456,8 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     LaunchedEffect(adding) { if (adding) { delay(250); runCatching { focus.requestFocus() } } }
 
     Sheet(onDismiss = onClose) { close ->
+        val sheetH = LocalSheetH.current
+        val fullH = if (sheetH != Dp.Infinity) sheetH - 16.dp else (screenH - 40).dp   // 입력 양식은 창 맨 위까지 꽉 차게
         fun save() {
             val t = time
             if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
@@ -452,6 +466,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                 repeat = if (end != null) "" else repeat,
                 days = if (end == null && repeat == "weekly") days.ifEmpty { setOf(base.dow) }.sorted() else emptyList(),
                 end = end?.toString() ?: "", alarm = alarm && t.isNotEmpty(), before = before,
+                gid = found?.second?.gid ?: "",   // 구글 캘린더 일정이면 번호 그대로
             )
             if (Store.upsertEvent(base, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); close() }
         }

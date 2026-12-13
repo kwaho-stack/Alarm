@@ -56,6 +56,16 @@ jobs:
           echo "{\"version\": \"1.0.${GITHUB_RUN_NUMBER}\"}" > app/version.json
           echo "VERSION=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
+      - name: 구글 캘린더 연동 키(GitHub 비밀값 → 빌드에만)
+        shell: python
+        env:
+          GCAL_CLIENT_SECRET: ${{ secrets.GCAL_CLIENT_SECRET }}
+        run: |
+          import os
+          k = os.environ.get("GCAL_CLIENT_SECRET", "").strip()
+          open("app/gsecret.py", "w", encoding="utf-8").write("CLIENT_SECRET = %r\n" % k)
+          print("구글 캘린더 키:", "있음" if k else "없음(연동 버튼이 '키 없음'으로 보임)")
+
       - name: 앱 빌드
         run: pyinstaller --noconfirm otalarm_mac.spec
 

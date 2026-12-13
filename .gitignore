@@ -8,3 +8,4 @@ venv/
 app/framehelper.dll
 app/version.json
 node_modules/
+app/gsecret.py

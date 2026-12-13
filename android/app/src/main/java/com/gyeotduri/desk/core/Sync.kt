@@ -17,10 +17,12 @@ typealias Canon = Map<String, Any>
 
 fun canonEvent(base: LocalDate, e: Ev): Canon? {
     val c = cleanEvent(base, e) ?: return null
-    return sortedMapOf(
+    val m = sortedMapOf<String, Any>(
         "base" to base.toString(), "title" to c.title, "color" to c.color, "time" to c.time, "repeat" to c.repeat,
         "days" to c.days, "end" to c.end, "alarm" to c.alarm, "before" to c.before,
     )
+    if (c.gid.isNotEmpty()) m["gid"] = c.gid    // 구글 캘린더 일정 번호(있을 때만 → 예전 일정 모양은 그대로)
+    return m
 }
 
 fun canonLunar(e: LunarEv): Canon? {
@@ -70,7 +72,7 @@ private fun int(v: Any?): Int = when (v) { is Number -> v.toInt(); is String -> 
 private fun evFrom(id: String, f: Map<String, Any?>) = Ev(
     id = id, title = f["title"] as? String ?: "", color = f["color"] as? String ?: "", time = f["time"] as? String ?: "",
     repeat = f["repeat"] as? String ?: "", days = (f["days"] as? List<*>)?.map { int(it) } ?: emptyList(),
-    end = f["end"] as? String ?: "", alarm = f["alarm"] == true, before = int(f["before"]),
+    end = f["end"] as? String ?: "", alarm = f["alarm"] == true, before = int(f["before"]), gid = f["gid"] as? String ?: "",
 )
 
 private fun lunFrom(id: String, f: Map<String, Any?>) = LunarEv(

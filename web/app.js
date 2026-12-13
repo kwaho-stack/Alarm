@@ -13,7 +13,7 @@
   const CLOUD = !!window.GFire && !params.has("demo") && !params.has("login");
   let UID = null;
   const synced = {};   // 마지막으로 서버와 맞춘 내용: "events|id" → JSON
-  const evKeys = ["title", "color", "time", "repeat", "days", "end", "alarm", "before"];
+  const evKeys = ["title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid"];   // gid: 구글 캘린더 일정 번호
   const lunKeys = ["title", "color", "lm", "ld", "yearly", "ly"];
   const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined && o[k] !== "" && o[k] !== null) r[k] = o[k]; }); return r; };
   // 지금 화면의 일정을 "col|id" → { col, id, data } 로 펼침
