@@ -79,6 +79,8 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    // 구글 캘린더 일정 가져오기(캘린더 읽기 허락 받기)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 

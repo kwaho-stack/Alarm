@@ -345,6 +345,39 @@
     "auth/unauthorized-domain": "이 주소는 아직 로그인이 허용되지 않았어요(Firebase 승인된 도메인)",
     "auth/network-request-failed": "인터넷 연결을 확인해 주세요",
   };
+  // 구글 캘린더 일정 가져오기(누를 때 한 번 복사하고 끝 — 구글 연결은 남기지 않음)
+  const GIM_ERR = {
+    "auth/popup-closed-by-user": "구글 창이 닫혔어요. 다시 눌러 주세요",
+    "auth/cancelled-popup-request": "구글 창이 닫혔어요. 다시 눌러 주세요",
+    "auth/popup-blocked": "팝업이 막혔어요. 팝업을 허용하고 다시 눌러 주세요",
+    "auth/network-request-failed": "인터넷 연결을 확인해 주세요",
+  };
+  const gimNote = (t, err) => { const n = $("#gimp-note"); n.textContent = t; n.hidden = !t; n.classList.toggle("is-err", !!err); };
+  async function importGoogle() {
+    const b = $("#acct-gimp");
+    if (!UID || b.disabled) return;
+    b.disabled = true;
+    gimNote("구글 창에서 계정을 골라 주세요");
+    let token = null;
+    const dk = "gyeot.gimport." + UID;   // 이 기기에서 전에 가져온 구글 번호(가져온 뒤 지운 일정이 되살아나지 않게)
+    try {
+      token = await window.GFire.calendarToken(window.GImport.SCOPE);
+      gimNote("구글 일정 가져오는 중…");
+      const found = await window.GImport.collect(token);
+      let done;
+      try { done = new Set(JSON.parse(localStorage.getItem(dk) || "[]")); } catch (e) { done = new Set(); }
+      const n = await window.GImport.merge(Store.events, found, done);
+      try { localStorage.setItem(dk, JSON.stringify(Array.from(done))); } catch (e) { /* 무시 */ }
+      if (n) { await Store.save(); render(); }
+      gimNote(n ? "구글 일정 " + n + "개를 가져왔어요" : "새로 가져올 구글 일정이 없어요");
+    } catch (e) {
+      gimNote(GIM_ERR[e && e.code] || (e && e.message && !e.code ? e.message : "가져오지 못했어요 (" + ((e && (e.code || e.message)) || "") + ")"), true);
+    } finally {
+      if (token) window.GImport.revoke(token);
+      b.disabled = false;
+    }
+  }
+
   let unwatch = null;
   function startCloud() {
     $("#login-google").addEventListener("click", async () => {
@@ -355,6 +388,7 @@
     $("#me").addEventListener("click", (e) => { e.stopPropagation(); $("#acct").hidden = !$("#acct").hidden; });
     document.addEventListener("click", (e) => { if (!$("#acct").hidden && !$("#acct").contains(e.target)) $("#acct").hidden = true; });
     $("#acct-out").addEventListener("click", async () => { $("#acct").hidden = true; await window.GFire.logout(); });
+    $("#acct-gimp").addEventListener("click", importGoogle);
     window.addEventListener("online", () => setSync({}));
     window.addEventListener("offline", () => setSync({}));
     window.GFire.redirectResult().then((e) => { if (e) loginMsg(LOGIN_ERR[e.code] || "로그인하지 못했어요 (" + (e.code || e.message) + ")", true); });

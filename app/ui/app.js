@@ -408,28 +408,23 @@
     setSync(info.sync);
   }
   window.onCloudStatus = applyCloud;
-  // 구글 캘린더 연동 상태(파이썬 → 화면)
+  // 구글 캘린더 일정 가져오기 상태(파이썬 → 화면)
   let gcalInfo = null;
   function applyGcal(g) {
     if (!g) return;
     gcalInfo = g;
     const s = g.status || {};
-    let t = "구글 캘린더 · 연결 안 됨", cls = "is-off", btn = "연결";
+    let t = "구글 캘린더 일정 가져오기", cls = "is-off", btn = "가져오기", busy = false;
     if (!g.configured) t = "구글 캘린더 · 이 버전에선 쓸 수 없어요";
     else if (s.state === "waiting") { t = "브라우저에서 구글 허락을 마쳐 주세요"; cls = "is-pending"; btn = "취소"; }
-    else if (!g.connected) { if (s.state === "error") { t = "구글 캘린더 · " + (s.error || "연결하지 못했어요"); cls = "is-err"; } }
-    else {
-      btn = "연결 끊기";
-      if (s.state === "syncing") { t = "구글 캘린더 · 맞추는 중…"; cls = "is-pending"; }
-      else if (s.state === "error") { t = "구글 캘린더 오류: " + (s.error || "알 수 없음"); cls = "is-err"; }
-      else if (s.state === "offline") t = "구글 캘린더 · 오프라인";
-      else { t = "구글 캘린더 · " + (s.at ? s.at + " 맞춤" : "연결됨"); cls = ""; }
-    }
+    else if (s.state === "importing") { t = "구글 일정 가져오는 중…"; cls = "is-pending"; busy = true; }
+    else if (s.state === "done") { t = s.n ? "구글 일정 " + s.n + "개를 가져왔어요" : "새로 가져올 구글 일정이 없어요"; cls = ""; }
+    else if (s.state === "error") { t = "가져오지 못했어요 · " + (s.error || "알 수 없음"); cls = "is-err"; }
     $("#gcal-dot").className = "acct__dot " + cls;
     $("#gcal-text").textContent = t;
-    $("#gcal-status").title = g.connected && g.email ? "연결한 구글 계정: " + g.email : "";
+    $("#gcal-status").title = s.state === "error" ? t : "";
     $("#gcal-btn").textContent = btn;
-    $("#gcal-btn").disabled = !g.configured;
+    $("#gcal-btn").disabled = !g.configured || busy;
   }
   window.onGcalStatus = applyGcal;
   // 다른 기기에서 바뀐 일정이 이 PC 에 들어옴 → 다시 불러와 그림
@@ -463,7 +458,7 @@
     $("#gcal-btn").addEventListener("click", async () => {
       const g = gcalInfo || {};
       if ((g.status || {}).state === "waiting") return applyGcal(await call("gcal_cancel"));
-      applyGcal(await call(g.connected ? "gcal_disconnect" : "gcal_connect"));
+      applyGcal(await call("gcal_import"));
     });
     call("gcal_info").then(applyGcal);
     // 미리보기(브라우저)에서 화면 확인용: window.__loginDemo("start" | "wait" | "done" | "acct")

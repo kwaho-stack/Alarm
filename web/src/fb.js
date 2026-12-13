@@ -2,9 +2,11 @@
 import { initializeApp } from "firebase/app";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  initializeAuth, inMemoryPersistence, browserPopupRedirectResolver,
 } from "firebase/auth";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, serverTimestamp,
+  query, where,
 } from "firebase/firestore";
 
 // 웹 앱 설정값(공개용 식별자 — 비밀번호 아님. 보안은 Firestore 규칙이 지킴)
@@ -18,6 +20,9 @@ const config = {
 };
 
 const app = initializeApp(config);
+let gimAuth = null;   // 가져오기 전용(메모리에만 — 창을 닫으면 사라짐)
+const gimportAuth = () => (gimAuth = gimAuth || initializeAuth(initializeApp(config, "gimport"),
+  { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }));
 const auth = getAuth(app);
 let db;
 try {
@@ -44,6 +49,18 @@ window.GFire = {
     }
   },
   logout() { return signOut(auth); },
+  // 구글 캘린더 가져오기용: 구글 허락 창 → 잠깐 쓸 열쇠(access token). 지금 로그인과 따로(다른 구글 계정도 됨, 기기에 안 남김)
+  async calendarToken(scope) {
+    const a2 = gimportAuth();
+    const p = new GoogleAuthProvider();
+    p.addScope(scope);
+    p.setCustomParameters({ prompt: "select_account" });
+    const r = await signInWithPopup(a2, p);
+    const cred = GoogleAuthProvider.credentialFromResult(r);
+    signOut(a2).catch(() => {});
+    if (!cred || !cred.accessToken) throw new Error("no-token");
+    return cred.accessToken;
+  },
   // PC 곁두리 데스크 연결용(desktop-login.html): 지금 로그인한 계정과 갱신 토큰
   current() {
     const u = auth.currentUser;
@@ -56,7 +73,9 @@ window.GFire = {
       if (st.ev && st.lun) onData(st.ev, st.lun);
       onState({ pending: st.pend.ev || st.pend.lun, cache: st.cache, error: null });
     };
-    const sub = (name, key) => onSnapshot(collection(db, "users", uid, name), { includeMetadataChanges: true }, (s) => {
+    // 지운 일정(deleted 표시만 남은 문서)은 읽지 않음 → 열 때 읽는 양이 쌓이지 않게. 지우면 목록에서 빠지는 것으로 알게 됨
+    const live = (name) => query(collection(db, "users", uid, name), where("deleted", "==", false));
+    const sub = (name, key) => onSnapshot(live(name), { includeMetadataChanges: true }, (s) => {
       st[key] = s.docs.map((d) => d.data());
       st.pend[key] = s.metadata.hasPendingWrites;
       st.cache = s.metadata.fromCache;

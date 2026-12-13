@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.BEFORES
 import com.gyeotduri.desk.data.Cloud
+import com.gyeotduri.desk.data.GImporter
 import com.gyeotduri.desk.core.COLORS
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Ev
@@ -756,6 +757,33 @@ fun AccountSheet(onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("PC 프로그램 · 웹 캘린더와 같은 계정이면 일정이 자동으로 같아져요. 상태 칸을 누르면 바로 맞춰요.",
             style = ts(12.5.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 4.dp))
+        // 구글 캘린더 일정 가져오기(한 번 복사하고 끝)
+        val act = ctx as? android.app.Activity
+        val gst = GImporter.state
+        val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+        ) { r -> if (act != null) scope.launch { GImporter.onResult(act, r.resultCode == android.app.Activity.RESULT_OK, r.data) } }
+        Spacer(Modifier.height(14.dp))
+        Pill(
+            when (gst) {
+                GImporter.St.Wait -> "구글 허락 기다리는 중…"
+                GImporter.St.Busy -> "구글 일정 가져오는 중…"
+                else -> "구글 캘린더 일정 가져오기"
+            },
+            modifier = Modifier.fillMaxWidth(), height = 42.dp,
+            enabled = act != null && gst != GImporter.St.Busy,
+        ) {
+            if (act != null) scope.launch {
+                GImporter.start(act) { sender -> launcher.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build()) }
+            }
+        }
+        val (gmsg, gcol) = when (gst) {
+            is GImporter.St.Done -> (if (gst.n > 0) "구글 일정 ${gst.n}개를 가져왔어요" else "새로 가져올 구글 일정이 없어요") to G.Ink
+            is GImporter.St.Error -> gst.msg to G.Red
+            else -> "구글 기본 캘린더의 일정(1년 전부터)을 한 번 복사해 와요. 그 뒤로는 구글과 연결되지 않아요." to G.InkFaint
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(gmsg, style = ts(12.5.sp, W5, gcol), modifier = Modifier.padding(horizontal = 4.dp))
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Pill("로그아웃", danger = true, height = 42.dp) { scope.launch { Cloud.signOut(ctx); close() } }
             Spacer(Modifier.weight(1f))

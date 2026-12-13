@@ -50,7 +50,6 @@ FS_ROOT = f"projects/{PROJECT}/databases/(default)/documents"
 FS_URL = "https://firestore.googleapis.com/v1/" + FS_ROOT
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=" + API_KEY
 SYNC_EVERY = 60          # 초: 실시간 연결이 안 될 때 이만큼마다 받아 오기
-SYNC_EVERY_LIVE = 600    # 초: 실시간 연결 중에도 혹시 몰라 가끔 확인
 LISTEN_URL = "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel"
 LISTEN_DB = f"projects/{PROJECT}/databases/(default)"
 LISTEN_RENEW = 50 * 60   # 초: 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
@@ -613,8 +612,10 @@ class Cloud:
             return
         def loop():
             while True:
-                self._kick.wait(SYNC_EVERY_LIVE if self.live else SYNC_EVERY)
-                time.sleep(1.5 if self._kick.is_set() else 0)   # 연달아 저장하면 한 번에 올림
+                kicked = self._kick.wait(SYNC_EVERY)
+                if not kicked and self.live:
+                    continue        # 실시간 연결 중: 바뀌었다는 알림(또는 저장)이 올 때만 맞춤 — 따로 확인 안 함
+                time.sleep(1.5 if kicked else 0)   # 연달아 저장하면 한 번에 올림
                 self._kick.clear()
                 if self.account():
                     try:

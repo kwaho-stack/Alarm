@@ -156,6 +156,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .acct__who span { font-size: 13px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; }
 .acct__sync { margin: 10px 0 12px; font-size: 13px; color: var(--ink-soft); }
 .acct__out { width: 100%; height: 40px; border: 0; border-radius: 10px; background: var(--surface-2); font-size: 14px; font-weight: 600; }
+.acct__gimp { margin-bottom: 8px; background: var(--accent-soft); color: var(--accent-press); }
+.acct__gimp:disabled { opacity: 0.6; }
+.acct__gnote { margin: -2px 2px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+.acct__gnote.is-err { color: var(--sun); }
 
 /* ===== 입력 시트 ===== */
 .scrim { position: fixed; inset: 0; background: rgba(23, 23, 23, 0.32); z-index: 10; }

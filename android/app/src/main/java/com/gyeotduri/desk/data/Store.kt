@@ -19,6 +19,7 @@ import com.gyeotduri.desk.core.eventsFromJson
 import com.gyeotduri.desk.core.eventsToJson
 import com.gyeotduri.desk.core.lunarFromJson
 import com.gyeotduri.desk.core.lunarToJson
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
@@ -99,6 +100,28 @@ object Store {
         if (delta == 0L) return false
         val (nb, ne) = com.gyeotduri.desk.core.moveEvent(base, ev, delta)
         return upsertEvent(nb, ne)
+    }
+
+    /** 구글 캘린더에서 가져온 일정 넣기 → 새로 넣은 개수.
+     *  이미 있는 일정(같은 gid · id)과 이 기기에서 전에 가져온 gid(가져온 뒤 지운 것)는 건너뜀. */
+    fun addImported(items: List<Pair<LocalDate, Ev>>): Int {
+        val d = dir ?: return 0
+        val arr = runCatching { JSONObject(read(d, "gimport.json") ?: "{}").optJSONArray("done") }.getOrNull()
+        val done = (0 until (arr?.length() ?: 0)).map { arr!!.optString(it) }.toMutableSet()
+        val all = events.values.flatten()
+        val have = all.map { it.gid }.filter { it.isNotEmpty() }.toMutableSet()
+        val ids = all.map { it.id }.toMutableSet()
+        val m = events.mapValues { (_, l) -> l.toMutableList() }.toMutableMap()
+        var n = 0
+        for ((base, ev) in items) {
+            if (ev.gid in have || ev.gid in done || ev.id in ids) { done += ev.gid; continue }
+            val c = cleanEvent(base, ev) ?: continue
+            m.getOrPut(base) { mutableListOf() }.add(c)
+            have += ev.gid; ids += c.id; done += ev.gid; n++
+        }
+        write("gimport.json", JSONObject().put("done", JSONArray(done.sorted())).toString())
+        if (n > 0) putEvents(m)
+        return n
     }
 
     fun deleteEvent(id: String) = putEvents(events.mapValues { (_, l) -> l.filter { it.id != id } })

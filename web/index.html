@@ -59,6 +59,8 @@
   <div class="acct" id="acct" hidden>
     <div class="acct__who"><b id="acct-name"></b><span id="acct-mail"></span></div>
     <p class="acct__sync" id="acct-sync">동기화됨</p>
+    <button class="acct__out acct__gimp" id="acct-gimp" type="button">구글 캘린더 일정 가져오기</button>
+    <p class="acct__gnote" id="gimp-note" hidden></p>
     <button class="acct__out" id="acct-out" type="button">로그아웃</button>
   </div>
 
@@ -144,6 +146,7 @@
   </section>
 
   <script src="core.js"></script>
+  <script src="gimport.js"></script>
   <script src="fb.js"></script>
   <script src="app.js"></script>
 </body>

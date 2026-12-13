@@ -66,7 +66,6 @@ object Cloud {
     private const val TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=$API_KEY"
     private const val IDP_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=$API_KEY"
     private const val SYNC_EVERY = 60_000L          // 실시간 연결이 안 될 때
-    private const val SYNC_EVERY_LIVE = 600_000L    // 실시간 연결 중에도 혹시 몰라 가끔
     private const val LIVE_RENEW = 50 * 60_000L     // 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
     private const val OVERLAP_S = 10L
 
@@ -264,7 +263,8 @@ object Cloud {
         launch { listenLoop() }
         requestSync()
         while (true) {
-            val kicked = withTimeoutOrNull(if (live) SYNC_EVERY_LIVE else SYNC_EVERY) { kick.receive() } != null
+            val kicked = withTimeoutOrNull(SYNC_EVERY) { kick.receive() } != null
+            if (!kicked && live) continue     // 실시간 연결 중: 바뀌었다는 알림(또는 저장)이 올 때만 맞춤
             if (kicked) { delay(1500); kick.tryReceive() }
             if (account != null) syncNow()
         }
