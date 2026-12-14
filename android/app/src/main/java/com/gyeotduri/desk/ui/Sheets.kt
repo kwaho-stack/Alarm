@@ -671,7 +671,7 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
             }
         }
         // 날짜(작은 회색 글씨)
-        val tail = end?.let { if (it.year == startD.year && it.monthValue == startD.monthValue) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일" }
+        val tail = end?.let { (if (it.year == startD.year && it.monthValue == startD.monthValue) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일") + " (${DAYS_KO[it.dow]})" }
         Text(
             dateText(startD) + (tail?.let { " ~ $it" } ?: ""),
             style = ts(12.sp, W7, Color(0xFF8A8B91), tnum = true), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
