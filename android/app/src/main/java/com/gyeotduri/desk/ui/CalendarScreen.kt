@@ -82,10 +82,10 @@ private val BASE_YM: YearMonth = YearMonth.now()
 fun pageMonth(page: Int): YearMonth = BASE_YM.plusMonths((page - MONTH_PAGE0).toLong())
 fun monthPage(ym: YearMonth): Int = MONTH_PAGE0 + (ym.year - BASE_YM.year) * 12 + (ym.monthValue - BASE_YM.monthValue)
 
-// 칸 위 일정 줄: 줄 16 = 꼬리표 14 + 틈 2(데스크톱보다 촘촘), 첫 줄은 칸 윗선에서 27
-private val LANE = 16.dp
+// 칸 위 일정 줄: 줄 19 = 꼬리표 17 + 틈 2, 첫 줄은 칸 윗선에서 27
+private val LANE = 19.dp
 private val LANE_TOP = 27.dp
-private val CHIP_H = 14.dp
+private val CHIP_H = 17.dp
 private val GAP = 2.dp
 /** 화면 좌우 여백 = 칸 사이 간격(격자를 화면 끝까지 꽉 채움). 머리·요일은 원래 자리(12dp) 그대로. */
 private val SIDE = GAP
