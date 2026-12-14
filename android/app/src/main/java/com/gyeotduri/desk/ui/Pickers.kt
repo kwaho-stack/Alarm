@@ -336,7 +336,7 @@ fun SlideSeg(labels: List<String>, sel: Int, cols: Int, rowH: Dp, modifier: Modi
 fun AlarmInline(alarm: Boolean, before: Int, modifier: Modifier = Modifier, onChange: (Boolean, Int) -> Unit) {
     val vals = listOf(-1) + BEFORES
     val sel = if (alarm) vals.indexOf(before).coerceAtLeast(1) else 0
-    SlideSeg(vals.map { if (it < 0) "없음" else beforeText(it) }, sel, 3, 36.dp, modifier) { i ->
+    SlideSeg(vals.map { if (it < 0) "없음" else beforeText(it) }, sel, 3, 32.dp, modifier) { i ->
         val b = vals[i]
         onChange(b >= 0, if (b >= 0) b else before)
     }

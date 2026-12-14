@@ -81,7 +81,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴) — 오른쪽 버튼 없이
     val mx = S.PAD_X + 6f
     val cy = S.PAD_TOP + S.HEAD_H / 2f
-    p.text("${ym.year}년 ${ym.monthValue}월", mx, cy + 6.4f, 18f, WFont.P700, S.INK)
+    p.text("${ym.year}년 ${ym.monthValue}월", mx, cy + 7.9f, 18f, WFont.P700, S.INK)
 
     // 요일
     val gl = S.PAD_X
@@ -102,7 +102,6 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     val limits = lay.need.map { n -> IntArray(7) { c -> if (n[c] <= slots) n[c] else slots - 1 } }
     for (r in 0 until lay.rows) {
         val top = gt + rh * r
-        p.line(gl, top, gl + gw, top, S.LINE)
         for (c in 0 until 7) {
             val d = lay.days[r * 7 + c]
             val cx = gl + cw * c + cw / 2f
@@ -145,7 +144,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
             pc.occ.time.isNotEmpty() -> 5.5f
             else -> 0f
         }
-        val titleW = p.width(pc.occ.title, 9f, WFont.P600)
+        val titleW = p.width(pc.occ.title, 9f, WFont.P500)
         var tx = maxOf(x0 + 3f, (x0 + x1) / 2f - (lead + titleW) / 2f)   // 이름은 늘 가운데(넘치면 왼쪽부터)
         if (pc.occ.isLunar) {
             p.text("음", tx, y0 + 9.1f, 7.5f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
@@ -153,7 +152,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
             p.circle(tx + 2f, y0 + S.CHIP_H / 2f, 2f, fgA)
         }
         tx += lead
-        p.text(pc.occ.title, tx, y0 + 9.6f, 9f, WFont.P600, fgA, clipR = x1 - 1f)
+        p.text(pc.occ.title, tx, y0 + 9.6f, 9f, WFont.P500, fgA, clipR = x1 - 1f)
     }
     for (m in more) {
         val y0 = gt + rh * m.row + S.LANE_TOP + S.LANE * m.lane
