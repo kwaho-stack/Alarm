@@ -21,8 +21,15 @@
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
 
-        <!-- 머리(24dp): 달 이름(앱 열기) -->
-        <FrameLayout android:id="@+id/head" android:layout_width="match_parent" android:layout_height="24dp" />
+        <!-- 머리(27dp): 달 이름(앱 열기) · ‹ · › (WidgetSpec.HEAD_H · BTN_SLOT 과 같게) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="27dp"
+            android:orientation="horizontal">
+            <FrameLayout android:id="@+id/head" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <FrameLayout android:id="@+id/prev" android:layout_width="30dp" android:layout_height="match_parent" />
+            <FrameLayout android:id="@+id/next" android:layout_width="30dp" android:layout_height="match_parent" />
+        </LinearLayout>
 
         <!-- 틈 6 + 요일 19 -->
         <FrameLayout android:id="@+id/dow" android:layout_width="match_parent" android:layout_height="25dp" />

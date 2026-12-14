@@ -83,6 +83,9 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -434,8 +437,8 @@ private val FormBg = Color(0xFFF2F2F6)
 
 /** 흰 카드 하나(묶음). */
 @Composable
-private fun FCard(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), content = content)
+private fun FCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), content = content)
 
 /** 카드 안 줄 사이 선(왼쪽 들여서). */
 @Composable
@@ -603,6 +606,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
 }
 
 /** 일정 고치기·새 일정 화면(EditActivity 안). onDone(true) = 저장·삭제함, false = 그냥 닫음. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -656,9 +660,14 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    // 메모를 쓰는 동안 키보드가 올라오면 화면도 같이 올라가 메모 칸이 키보드 위에 보이게
+    val memoView = remember { BringIntoViewRequester() }
+    var memoFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(memoFocus, imeBottom) { if (memoFocus && imeBottom > 0.dp) memoView.bringIntoView() }
     Column(
-        Modifier.fillMaxSize().background(FormBg).verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + maxOf(imeBottom, navBottom)),
+        // 키보드 높이만큼 보이는 칸 자체를 줄임(내용만 늘리면 키보드에 가려짐)
+        Modifier.fillMaxSize().background(FormBg).padding(bottom = imeBottom).verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + (navBottom - imeBottom).coerceAtLeast(0.dp)),
     ) {
                 // 맨 위: ✕(카드 목록으로) · 저장
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -735,7 +744,7 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
         }
 
         // ④ 메모(여러 줄)
-        FCard {
+        FCard(Modifier.bringIntoViewRequester(memoView)) {
             Text("메모", style = ts(15.sp, W6), modifier = Modifier.padding(start = 16.dp, top = 13.dp))
             BasicTextField(
                 value = memo,
@@ -743,7 +752,7 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
                 textStyle = ts(15.sp, W5, lineHeight = 22.sp),
                 cursorBrush = SolidColor(G.Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { memoFocus = it.isFocused },
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)) {
                         if (memo.isEmpty()) Text("메모 추가", style = ts(15.sp, W5, Color(0xFFC3C3C9), lineHeight = 22.sp))

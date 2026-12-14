@@ -31,7 +31,8 @@ import java.util.concurrent.Executors
 
 /**
  * 홈 화면 캘린더 위젯(A안). 한 달을 그림 한 장으로 그리고(core/WidgetDraw.kt), 그 위에 누르는 자리를 겹침.
- * 어디를 눌러도 → 앱을 열고 위젯에 보이던 달 캘린더로 · + → 오늘 새 일정 · ‹ › → 위젯 안에서 달 넘기기.
+ * 어디를 눌러도 → 앱을 열고 위젯에 보이던 달 캘린더로 · ‹ › → 위젯 안에서 달 넘기기.
+ * 넘겨 둔 달은 그날 하루만 유지(날짜가 바뀌면 이번 달로 돌아옴).
  * 일정이 바뀌면(앱에서 고침 · 동기화) Store.onChange 로 곧바로 다시 그림. 날짜 바뀜은 30분마다 확인.
  */
 class CalWidget : AppWidgetProvider() {
@@ -48,16 +49,23 @@ class CalWidget : AppWidgetProvider() {
 
     override fun onDeleted(ctx: Context, ids: IntArray) {
         val e = prefs(ctx).edit()
-        ids.forEach { e.remove("off_$it") }
+        ids.forEach { e.remove("ym_$it"); e.remove("day_$it"); e.remove("off_$it") }
         e.apply()
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        // 예전 ‹ › 버튼에서 온 신호(이미 깔린 위젯)는 그냥 다시 그림
+        // ‹ › : 보이는 달을 한 달 앞뒤로(오늘 날짜와 함께 적어 둠 → 날짜가 바뀌면 이번 달로)
         if ((intent.action == ACT_PREV || intent.action == ACT_NEXT) && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             val r = goAsync()
-            worker.execute { try { draw(ctx, AppWidgetManager.getInstance(ctx), id) } finally { r.finish() } }
+            worker.execute {
+                try {
+                    val step = if (intent.action == ACT_PREV) -1L else 1L
+                    val ym = shownMonth(ctx, id, LocalDate.now()).plusMonths(step)
+                    prefs(ctx).edit().putString("ym_$id", ym.toString()).putString("day_$id", LocalDate.now().toString()).apply()
+                    draw(ctx, AppWidgetManager.getInstance(ctx), id)
+                } finally { r.finish() }
+            }
             return
         }
         super.onReceive(ctx, intent)
@@ -79,6 +87,13 @@ class CalWidget : AppWidgetProvider() {
         private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5)
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("cal_widget", Context.MODE_PRIVATE)
+
+        /** 위젯에 보일 달: ‹ › 로 넘겨 둔 달(오늘 넘긴 것만) · 아니면 이번 달. */
+        private fun shownMonth(ctx: Context, id: Int, today: LocalDate): YearMonth {
+            val p = prefs(ctx)
+            if (p.getString("day_$id", null) != today.toString()) return YearMonth.from(today)
+            return p.getString("ym_$id", null)?.let { runCatching { YearMonth.parse(it) }.getOrNull() } ?: YearMonth.from(today)
+        }
 
         /** 일정이 바뀌었을 때 모든 캘린더 위젯 다시 그리기(잠깐 모아서 한 번). */
         @Volatile private var pending = false
@@ -102,7 +117,7 @@ class CalWidget : AppWidgetProvider() {
         private fun drawUnsafe(ctx: Context, mgr: AppWidgetManager, id: Int) {
             Store.init(ctx)
             val today = LocalDate.now()
-            val ym = YearMonth.from(today)   // 달 넘기기 버튼이 없으므로 늘 이번 달
+            val ym = shownMonth(ctx, id, today)
             // 위젯 크기(dp): 세로 화면 기준 = 가장 좁은 폭 × 가장 긴 높이
             val o = mgr.getAppWidgetOptions(id)
             val wDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 360
@@ -124,7 +139,16 @@ class CalWidget : AppWidgetProvider() {
             for (i in 0 until rows * 7) rv.setOnClickPendingIntent(CELL_IDS[i], month)
             rv.setOnClickPendingIntent(R.id.head, month)
             rv.setOnClickPendingIntent(R.id.dow, month)
+            rv.setOnClickPendingIntent(R.id.prev, step(ctx, id, ACT_PREV))
+            rv.setOnClickPendingIntent(R.id.next, step(ctx, id, ACT_NEXT))
             mgr.updateAppWidget(id, rv)
+        }
+
+        private fun step(ctx: Context, id: Int, action: String): PendingIntent {
+            val i = Intent(ctx, CalWidget::class.java).setAction(action)
+                .setData(Uri.parse("gyeot://widget/$action/$id"))   // 위젯·방향마다 다른 PendingIntent 가 되게
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            return PendingIntent.getBroadcast(ctx, id * 10 + (if (action == ACT_PREV) 1 else 2), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
         private fun open(ctx: Context, req: Int, key: String, value: String): PendingIntent {

@@ -23,7 +23,8 @@ enum class WFont { P500, P600, P700, P800, TITLE }
 object WidgetSpec {
     const val PAD_X = 10f        // 좌우 여백
     const val PAD_TOP = 8f
-    const val HEAD_H = 24f       // 2026년 12월(버튼 없음 — 누르면 앱)
+    const val HEAD_H = 27f       // 2026년 12월 · 오른쪽 ‹ ›(꺾쇠만)
+    const val BTN_SLOT = 30f     // ‹ › 하나가 차지하는 폭(누르는 자리)
     const val DOW_GAP = 6f
     const val DOW_H = 19f
     const val PAD_BOTTOM = 8f
@@ -43,7 +44,7 @@ object WidgetSpec {
     const val ACCENT = 0xFF8B6DFF.toInt()
     const val SUN = 0xFFE5647A.toInt()
     const val SAT = 0xFF5B7FF0.toInt()
-    const val LINE = 0x0F000000
+    const val CHEV = 0xFF55555C.toInt()   // ‹ › 꺾쇠
 
     /** 일정 색(앱 Theme.evColor 와 같음): 바탕들, 글씨. */
     fun colors(name: String): Pair<IntArray, Int> = when (name) {
@@ -78,10 +79,16 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     val S = WidgetSpec
     p.rect(0f, 0f, w, h, S.RADIUS, S.RADIUS, intArrayOf(S.BG))
 
-    // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴) — 오른쪽 버튼 없이
+    // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴) · 오른쪽 ‹ ›(바탕 없이 꺾쇠만)
     val mx = S.PAD_X + 6f
-    val cy = S.PAD_TOP + S.HEAD_H / 2f
-    p.text("${ym.year}년 ${ym.monthValue}월", mx, cy + 7.9f, 18f, WFont.P700, S.INK)
+    p.text("${ym.year}년 ${ym.monthValue}월", mx, S.PAD_TOP + 20.4f, 19.5f, WFont.P700, S.INK)
+    val by = S.PAD_TOP + 13.4f
+    val r0 = w - S.PAD_X
+    listOf(-1f, 1f).forEachIndexed { i, d ->   // -1 = ‹, 1 = ›
+        val bx = r0 - S.BTN_SLOT * (1 - i) - S.BTN_SLOT / 2f
+        p.line(bx - 2.25f * d, by - 4.5f, bx + 2.25f * d, by, S.CHEV)
+        p.line(bx + 2.25f * d, by, bx - 2.25f * d, by + 4.5f, S.CHEV)
+    }
 
     // 요일
     val gl = S.PAD_X
