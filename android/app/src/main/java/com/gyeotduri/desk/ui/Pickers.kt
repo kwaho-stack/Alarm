@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.TextUnit
@@ -176,15 +177,15 @@ fun InlineTime(time: String, onChange: (String) -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         WheelCell(Modifier.weight(1f)) {
-            Wheel3(hS, 12, true, rowPx, { if (it == 0) "12" else "$it" }, 22.sp, { buf = ""; edit = 1 }) {
+            Wheel3(hS, 12, true, rowPx, { if (it == 0) "12" else "$it" }, 22.sp, { buf = ""; edit = 1 }, midWeight = W5) {
                 if (edit == 1) NumField(buf, ::type, ImeAction.Next, ::commit) { if (edit == 1) finish() }
             }
         }
         Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-            Text(":", style = ts(20.sp, W7), modifier = Modifier.padding(bottom = 2.dp))
+            Text(":", style = ts(20.sp, W5), modifier = Modifier.padding(bottom = 2.dp))   // 시·분 숫자와 같은 굵기
         }
         WheelCell(Modifier.weight(1f)) {
-            Wheel3(mS, 60, true, rowPx, { "%02d".format(it) }, 22.sp, { buf = ""; edit = 2 }) {
+            Wheel3(mS, 60, true, rowPx, { "%02d".format(it) }, 22.sp, { buf = ""; edit = 2 }, midWeight = W5) {
                 if (edit == 2) NumField(buf, ::type, ImeAction.Done, ::commit) { if (edit == 2) finish() }
             }
         }
@@ -209,7 +210,7 @@ private fun WheelCell(modifier: Modifier, content: @Composable () -> Unit) {
 @Composable
 private fun Wheel3(
     state: LazyListState, count: Int, cyclic: Boolean, rowPx: Float, label: (Int) -> String, size: TextUnit,
-    onTapCenter: (() -> Unit)?, modifier: Modifier = Modifier, overlay: @Composable () -> Unit = {},
+    onTapCenter: (() -> Unit)?, modifier: Modifier = Modifier, midWeight: FontWeight = W7, overlay: @Composable () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -233,7 +234,7 @@ private fun Wheel3(
                 ) {
                     if (!blank) Text(
                         label(v), textAlign = TextAlign.Center,
-                        style = ts(if (mid) size else 16.sp, if (mid) W7 else W5, if (mid) G.Ink else G.Ink.copy(alpha = 0.4f), tnum = true),
+                        style = ts(if (mid) size else 16.sp, if (mid) midWeight else W5, if (mid) G.Ink else G.Ink.copy(alpha = 0.4f), tnum = true),
                     )
                 }
             }
@@ -252,7 +253,7 @@ private fun NumField(value: String, onType: (String) -> Unit, ime: ImeAction, on
         value = value,
         onValueChange = { onType(it.filter(Char::isDigit).take(2)) },
         singleLine = true,
-        textStyle = ts(22.sp, W7, G.Accent, tnum = true).copy(textAlign = TextAlign.Center),
+        textStyle = ts(22.sp, W5, G.Accent, tnum = true).copy(textAlign = TextAlign.Center),   // 돌림판 시·분과 같은 굵기
         cursorBrush = SolidColor(G.Accent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ime),
         keyboardActions = KeyboardActions(onNext = { onIme() }, onDone = { onIme() }),
