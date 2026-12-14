@@ -810,7 +810,7 @@
           const hasIn = !inM && days.slice(r * 7 + s.c0, r * 7 + s.c1 + 1).some((d, i) => d.inMonth && s.lane < limit[s.c0 + i]);
           el.innerHTML = hasIn ? "&nbsp;" : chipHtml(ev);
           if (hasIn) el.classList.add("is-bare");   // 제목 없는 막대엔 시간 점·'음'도 없이
-          el.title = (ev.time ? ev.time + (ev.etime ? "~" + ev.etime : "") + " " : "") + ev.title;
+          el.title = (ev.time ? ev.time + (ev.etime ? "~" + ev.etime : "") + " " : "") + ev.title + (ev.memo ? "\n" + ev.memo : "");   // 마우스를 올리면 메모도
           if (base !== "lunar" && base !== "todo") el.addEventListener("mousedown", (x) => startDrag(x, el, base, ev, s.o.start));
           else el.addEventListener("mousedown", (x) => x.stopPropagation());   // 음력 일정·할 일은 끌어서 옮기지 않음
           // 일정을 누르면 그 일정 수정(전월·다음월 칸은 칸 클릭처럼 달만 이동). 같은 일정을 다시 누르면 닫힘
@@ -1254,6 +1254,7 @@
     $("#calpop-etime").classList.remove("is-error");
     $("#calpop-alarm").checked = !!(cur && cur.alarm);
     $("#calpop-before").value = String((cur && cur.before) || 0);
+    $("#calpop-memo").value = (cur && cur.memo) || "";
     $("#calpop-del").hidden = !cur;
     $("#calpop-save").textContent = cur ? "수정" : "저장";
     const pe = $("#calpop");
@@ -1329,6 +1330,7 @@
       alarm,
       before: alarm ? parseInt($("#calpop-before").value, 10) || 0 : 0,
       etime: etm || "",
+      memo: (() => { const m = $("#calpop-memo").value; return m.trim() ? m.slice(0, 1000) : ""; })(),
     };
     const cur = (calEvents[pop.base] || []).find((e) => e.id === pop.id);
     if (cur) {

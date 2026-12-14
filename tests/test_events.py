@@ -50,6 +50,16 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(out["2026-12-11"][1]["color"], "")
         self.assertEqual(scheduler.clean_events(None), {})
 
+    def test_clean_memo(self):
+        out = scheduler.clean_events({"2026-12-01": [
+            {"id": "a", "title": "수영", "memo": "수경\n3번 레인"},
+            {"id": "b", "title": "빈 메모", "memo": "  \n "},
+            {"id": "c", "title": "긴 메모", "memo": "가" * 1200},
+        ]})["2026-12-01"]
+        self.assertEqual(out[0]["memo"], "수경\n3번 레인")
+        self.assertNotIn("memo", out[1])          # 비어 있으면 칸 없음
+        self.assertEqual(len(out[2]["memo"]), 1000)
+
     def test_clean_time_alarm(self):
         out = scheduler.clean_events({"2026-12-11": [
             {"id": "a", "title": "보고", "time": "14:00", "alarm": True, "before": 10, "repeat": "weekly", "color": "red"},

@@ -23,6 +23,7 @@ fun canonEvent(base: LocalDate, e: Ev): Canon? {
     )
     if (c.gid.isNotEmpty()) m["gid"] = c.gid    // 구글 캘린더 일정 번호(있을 때만 → 예전 일정 모양은 그대로)
     if (c.etime.isNotEmpty()) m["etime"] = c.etime   // 끝 시간(있을 때만)
+    if (c.memo.isNotEmpty()) m["memo"] = c.memo      // 메모(있을 때만)
     return m
 }
 
@@ -74,7 +75,7 @@ private fun evFrom(id: String, f: Map<String, Any?>) = Ev(
     id = id, title = f["title"] as? String ?: "", color = f["color"] as? String ?: "", time = f["time"] as? String ?: "",
     repeat = f["repeat"] as? String ?: "", days = (f["days"] as? List<*>)?.map { int(it) } ?: emptyList(),
     end = f["end"] as? String ?: "", alarm = f["alarm"] == true, before = int(f["before"]), gid = f["gid"] as? String ?: "",
-    etime = f["etime"] as? String ?: "",
+    etime = f["etime"] as? String ?: "", memo = f["memo"] as? String ?: "",
 )
 
 private fun lunFrom(id: String, f: Map<String, Any?>) = LunarEv(

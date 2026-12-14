@@ -1,5 +1,10 @@
 package com.gyeotduri.desk.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -285,6 +290,58 @@ fun AlarmPopup(alarm: Boolean, before: Int, onDone: (Boolean, Int) -> Unit, onDi
     }
 }
 
+// ---------- 회색 바 + 흰 선택칸(알림 · 반복) ----------
+
+/** 회색 바 안에 칸들, 고른 칸은 흰 바탕 · 보라 글씨. 다른 칸을 누르면 흰 칸이 그리로 빠르게 미끄러짐. cols 칸씩 줄을 나눔. */
+@Composable
+fun SlideSeg(labels: List<String>, sel: Int, cols: Int, rowH: Dp, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val rows = (labels.size + cols - 1) / cols
+    val gap = 3.dp
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(G.Surface2).padding(3.dp)) {
+        val cw = maxWidth / cols
+        val i0 = sel.coerceIn(0, labels.size - 1)
+        val ease = tween<Dp>(180, easing = FastOutSlowInEasing)
+        val tx by animateDpAsState(cw * (i0 % cols), ease, label = "sx")
+        val ty by animateDpAsState((rowH + gap) * (i0 / cols), ease, label = "sy")
+        Box(
+            Modifier.offset(x = tx, y = ty).size(cw, rowH)
+                .shadow(1.dp, RoundedCornerShape(8.dp), ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.1f))
+                .background(Color.White, RoundedCornerShape(8.dp)),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (r in 0 until rows) Row(Modifier.fillMaxWidth().height(rowH)) {
+                for (c in 0 until cols) {
+                    val i = r * cols + c
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, enabled = i < labels.size) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPick(i)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (i < labels.size) {
+                            val on = i == i0
+                            val col by animateColorAsState(if (on) G.Accent else G.InkSoft, tween(150), label = "sc")
+                            Text(labels[i], maxLines = 1, style = ts(14.sp, if (on) W7 else W5, col))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 알림: 없음 · 정시 · 5분 전 / 10분 전 · 30분 전 · 1시간 전(입력 양식 안에서 아래로 펼침). */
+@Composable
+fun AlarmInline(alarm: Boolean, before: Int, modifier: Modifier = Modifier, onChange: (Boolean, Int) -> Unit) {
+    val vals = listOf(-1) + BEFORES
+    val sel = if (alarm) vals.indexOf(before).coerceAtLeast(1) else 0
+    SlideSeg(vals.map { if (it < 0) "없음" else beforeText(it) }, sel, 3, 36.dp, modifier) { i ->
+        val b = vals[i]
+        onChange(b >= 0, if (b >= 0) b else before)
+    }
+}
+
 // ---------- 반복(입력 양식 안에서 아래로 펼침) ----------
 
 /** 안 함 · 매주 · 매월 · 매년 버튼 + 매주면 일~토 동그라미. 바뀔 때마다 onChange(규칙, 요일). */
@@ -293,16 +350,8 @@ fun RepeatInline(base: LocalDate, repeat: String, days: Set<Int>, start: Dp = 41
     val haptic = LocalHapticFeedback.current
     val ds = days.ifEmpty { setOf(base.dow) }
     Column(Modifier.fillMaxWidth().padding(start = start, end = end, bottom = 10.dp)) {
-        Row(Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(11.dp)).background(G.Surface2).padding(3.dp)) {
-            listOf("" to "안 함", "weekly" to "매주", "monthly" to "매월", "yearly" to "매년").forEach { (v, t) ->
-                val on = repeat == v
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(v, ds) },
-                    contentAlignment = Alignment.Center,
-                ) { Text(t, style = ts(14.sp, if (on) W7 else W5, if (on) G.Accent else G.InkSoft)) }
-            }
-        }
+        val reps = listOf("", "weekly", "monthly", "yearly")
+        SlideSeg(listOf("안 함", "매주", "매월", "매년"), reps.indexOf(repeat).coerceAtLeast(0), 4, 32.dp) { onChange(reps[it], ds) }
         // 매주를 누르면 요일 줄이 위에서 아래로 스르르 펼쳐짐
         AnimatedVisibility(
             repeat == "weekly",

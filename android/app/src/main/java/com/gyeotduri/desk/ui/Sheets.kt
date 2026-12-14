@@ -129,6 +129,7 @@ import com.gyeotduri.desk.core.LunarEv
 import com.gyeotduri.desk.core.MAX_SPAN_DAYS
 import com.gyeotduri.desk.core.Occ
 import com.gyeotduri.desk.core.TITLE_MAX
+import com.gyeotduri.desk.core.MEMO_MAX
 import com.gyeotduri.desk.core.beforeText
 import com.gyeotduri.desk.core.dayOrder
 import com.gyeotduri.desk.core.dow
@@ -467,15 +468,17 @@ private fun FRow(
 
 /** 시간 칩(누르면 돌림판). 고른 칩은 연보라, 하루 종일이면 흐리게. 너비는 가장 긴 "오후 12:00"에 맞춰 늘 같음. */
 @Composable
-private fun TimeChip(time: String, on: Boolean, bad: Boolean, dim: Boolean = false, onClick: () -> Unit) {
+private fun TimeChip(time: String, on: Boolean, bad: Boolean, dim: Boolean = false, width: Dp = Dp.Unspecified, onClick: () -> Unit) {
     val bg by animateColorAsState(if (on) G.AccentSoft else G.Surface2, tween(150), label = "tc")
     val a by animateFloatAsState(if (dim) 0.4f else 1f, tween(150), label = "tca")
     Box(
-        Modifier.padding(start = 8.dp).height(30.dp).alpha(a).clip(RoundedCornerShape(8.dp)).background(bg)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.padding(start = 8.dp)
+            .then(if (width != Dp.Unspecified) Modifier.offset(x = 2.dp).width(width) else Modifier)   // 돌림판 분 칸과 같은 너비 · 같은 오른쪽 끝
+            .height(30.dp).alpha(a).clip(RoundedCornerShape(8.dp)).background(bg)
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("오후 00:00", maxLines = 1, style = ts(14.sp, W7, Color.Transparent, tnum = true))   // 너비 맞춤용(안 보임)
+        if (width == Dp.Unspecified) Text("오후 00:00", maxLines = 1, style = ts(14.sp, W7, Color.Transparent, tnum = true))   // 너비 맞춤용(안 보임)
         Text(ampm(time), maxLines = 1, style = ts(14.sp, if (on) W7 else W6, when { dim -> G.InkSoft; bad -> G.Red; on -> G.Accent; else -> G.Ink }, tnum = true))
     }
 }
@@ -616,7 +619,9 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
     var alarm by remember { mutableStateOf(found?.second?.alarm ?: false) }
     var before by remember { mutableStateOf(found?.second?.before ?: 0) }
     var titleErr by remember { mutableStateOf(false) }
-    var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 2 기간(날짜) · 4 알림
+    var memo by remember { mutableStateOf(found?.second?.memo ?: "") }
+    var alOpen by remember { mutableStateOf(false) }   // 알림 고르기 펼침
+    var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 2 기간(날짜)
     var popEnd by remember { mutableStateOf(false) }   // 기간 창을 끝 날짜부터 고르기로 열었는지
     var lastTime by remember { mutableStateOf(time.ifEmpty { "09:00" }) }   // 시작 시간(하루 종일을 꺼도 이 시간으로)
     var etime by remember { mutableStateOf(found?.second?.etime?.takeIf { it.isNotEmpty() } ?: addMin(time.ifEmpty { "09:00" }, 60)) }   // 끝 시간
@@ -641,6 +646,7 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
             end = end?.toString() ?: "", alarm = alarm && t.isNotEmpty(), before = before,
             gid = found?.second?.gid ?: "",   // 구글 캘린더 일정이면 번호 그대로
             etime = if (t.isEmpty()) "" else etime,   // 맞지 않으면(하루짜리인데 시작보다 이름) 저장 때 빠짐
+            memo = memo,
         )
         if (Store.upsertEvent(startD, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); finish(true) }
     }
@@ -686,34 +692,41 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
             if (time.isNotEmpty()) time = t
         }
         val badEnd = !allDay && end == null && etime <= lastTime
-        FCard {
-            FRow("하루 종일", onClick = { time = if (allDay) lastTime else ""; which = 0 }) {
-                Switch(allDay, { on -> time = if (on) "" else lastTime; which = 0 }, small = true)
-            }
-            FLine()
-            FRow("시작", value = dateText(startD), onClick = { popEnd = false; pop = 2 }) {
-                // 하루 종일이어도 칩은 흐리게 남겨 둠 · 누르면 하루 종일을 끄고 돌림판
-                TimeChip(lastTime, !allDay && which == 1, false, dim = allDay) { if (allDay) { time = lastTime; which = 1 } else which = if (which == 1) 0 else 1 }
-            }
-            AnimatedVisibility(!allDay && which == 1, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(lastTime) { setStart(it) } }
-            }
-            FLine()
-            FRow("끝", value = dateText(end ?: startD), onClick = { popEnd = true; pop = 2 }) {
-                TimeChip(etime, !allDay && which == 2, badEnd, dim = allDay) { if (allDay) { time = lastTime; which = 2 } else which = if (which == 2) 0 else 2 }
-            }
-            AnimatedVisibility(!allDay && which == 2, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(etime) { etime = it } }
+        // 시간 칩 너비 = 아래 돌림판의 분 칸 너비(카드 안 여백 12·12, 칸 사이 8 · ':' 16)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val chipW = (maxWidth - 24.dp - 8.dp - 16.dp) / 3
+            FCard {
+                FRow("하루 종일", onClick = { time = if (allDay) lastTime else ""; which = 0; alOpen = false }) {
+                    Switch(allDay, { on -> time = if (on) "" else lastTime; which = 0; if (on) alOpen = false }, small = true)
+                }
+                FLine()
+                FRow("일정 시작", value = dateText(startD), onClick = { popEnd = false; pop = 2 }) {
+                    // 하루 종일이어도 칩은 흐리게 남겨 둠 · 누르면 하루 종일을 끄고 돌림판
+                    TimeChip(lastTime, !allDay && which == 1, false, dim = allDay, width = chipW) { if (allDay) { time = lastTime; which = 1 } else which = if (which == 1) 0 else 1 }
+                }
+                AnimatedVisibility(!allDay && which == 1, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(lastTime) { setStart(it) } }
+                }
+                FLine()
+                FRow("일정 끝", value = dateText(end ?: startD), onClick = { popEnd = true; pop = 2 }) {
+                    TimeChip(etime, !allDay && which == 2, badEnd, dim = allDay, width = chipW) { if (allDay) { time = lastTime; which = 2 } else which = if (which == 2) 0 else 2 }
+                }
+                AnimatedVisibility(!allDay && which == 2, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(etime) { etime = it } }
+                }
             }
         }
         if (badEnd) Text("끝 시간이 시작보다 빨라요 · 이대로 저장하면 끝 시간은 빠져요", style = ts(12.sp, W5, G.Red), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
 
         // ③ 알림 · 반복
         FCard {
-            FRow("알림", value = if (!allDay && alarm) beforeText(before) else "없음", chevron = true, enabled = !allDay, onClick = { pop = 4 })
+            FRow("알림", value = if (!allDay && alarm) beforeText(before) else "없음", chevron = true, open = alOpen && !allDay, enabled = !allDay, onClick = { alOpen = !alOpen })
+            AnimatedVisibility(alOpen && !allDay, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                AlarmInline(alarm, before, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { a, b -> alarm = a; before = b }
+            }
             FLine()
             FRow(
-                "반복", value = if (end != null) "기간 일정은 반복 안 함" else repeatLabel(repeat, days.ifEmpty { setOf(startD.dow) }),
+                "일정 반복", value = if (end != null) "기간 일정은 반복 안 함" else repeatLabel(repeat, days.ifEmpty { setOf(startD.dow) }),
                 chevron = true, open = repOpen, enabled = end == null, onClick = { repOpen = !repOpen },
             )
             AnimatedVisibility(repOpen && end == null, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
@@ -721,7 +734,26 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
             }
         }
 
-        // ④ 고칠 때만: 일정 삭제
+        // ④ 메모(여러 줄)
+        FCard {
+            Text("메모", style = ts(15.sp, W6), modifier = Modifier.padding(start = 16.dp, top = 13.dp))
+            BasicTextField(
+                value = memo,
+                onValueChange = { memo = it.take(MEMO_MAX) },
+                textStyle = ts(15.sp, W5, lineHeight = 22.sp),
+                cursorBrush = SolidColor(G.Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)) {
+                        if (memo.isEmpty()) Text("메모 추가", style = ts(15.sp, W5, Color(0xFFC3C3C9), lineHeight = 22.sp))
+                        inner()
+                    }
+                },
+            )
+        }
+
+        // ⑤ 고칠 때만: 일정 삭제
         if (editId != null) {
             FCard {
                 FRow("일정 삭제", tint = G.Red, center = true, onClick = {
@@ -733,7 +765,6 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
     }
 
     when (pop) {
-        4 -> AlarmPopup(alarm, before, onDone = { a, b -> alarm = a; before = b; pop = 0 }, onDismiss = { pop = 0 })
         2 -> if (popEnd) DatePop("끝 날짜", end ?: startD, startD, startD.plusDays(MAX_SPAN_DAYS - 1L), onDismiss = { pop = 0 }) { d ->
             end = if (d > startD) d else null   // 시작과 같은 날이면 하루짜리
             if (end != null) repeat = ""

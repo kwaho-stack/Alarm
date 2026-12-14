@@ -20,6 +20,7 @@ data class Ev(
     val before: Int = 0,          // 알림: 0·5·10·30·60분 전
     val gid: String = "",         // 구글 캘린더에서 가져온 일정의 구글 번호(그 밖엔 "")
     val etime: String = "",       // 끝 시간 "HH:MM"(끝날 = end, 없으면 시작일) | ""
+    val memo: String = "",        // 메모(여러 줄, 1000자) | ""
 )
 
 data class LunarEv(
@@ -37,6 +38,7 @@ val REPEATS = listOf("", "weekly", "monthly", "yearly")
 val BEFORES = listOf(0, 5, 10, 30, 60)
 const val MAX_SPAN_DAYS = 366
 const val TITLE_MAX = 40
+const val MEMO_MAX = 1000
 
 private val TIME_RE = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 private val DATE_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
@@ -58,6 +60,7 @@ fun cleanEvent(base: LocalDate, e: Ev): Ev? {
         days = days, end = end, alarm = e.alarm && time.isNotEmpty(), before = if (e.before in BEFORES && time.isNotEmpty()) e.before else 0,
         gid = if (GID_RE.matches(e.gid)) e.gid else "",
         etime = cleanEtime(time, end, e.etime),
+        memo = e.memo.take(MEMO_MAX).takeIf { it.isNotBlank() } ?: "",   // 데스크톱처럼: 비어 있으면 없음
     )
 }
 
@@ -98,7 +101,7 @@ fun eventsFromJson(text: String?): Map<LocalDate, List<Ev>> {
                 id = j.optString("id"), title = j.optString("title"), color = j.optString("color"),
                 time = j.optString("time"), repeat = j.optString("repeat"), days = days, end = j.optString("end"),
                 alarm = j.optBoolean("alarm"), before = j.optInt("before"), gid = j.optString("gid"),
-                etime = j.optString("etime"),
+                etime = j.optString("etime"), memo = j.optString("memo"),
             ))?.let(list::add)
         }
         if (list.isNotEmpty()) out[base] = list
@@ -118,6 +121,7 @@ fun eventsToJson(data: Map<LocalDate, List<Ev>>): String {
                 put("alarm", e.alarm); put("before", e.before)
                 if (e.gid.isNotEmpty()) put("gid", e.gid)
                 if (e.etime.isNotEmpty()) put("etime", e.etime)
+                if (e.memo.isNotEmpty()) put("memo", e.memo)
             })
         }
         o.put(base.toString(), arr)
