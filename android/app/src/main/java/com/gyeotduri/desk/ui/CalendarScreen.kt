@@ -45,9 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
 import kotlin.math.abs as absF
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -274,7 +272,10 @@ private fun MonthGrid(
         val haptic = LocalHapticFeedback.current
         val density = LocalDensity.current
         var drag by remember(ym) { mutableStateOf<GridDrag?>(null) }
-        var pressedCell by remember(ym) { mutableIntStateOf(-1) }   // 누르자마자 살짝 들어가 보이는 칸
+        var pressedCell by remember(ym) { mutableIntStateOf(-1) }   // 누르자마자 살짝 작아지는 칸
+        var lastPressed by remember(ym) { mutableIntStateOf(-1) }   // 손을 뗀 뒤 원래 크기로 돌아오는 동안의 칸
+        val sink by animateFloatAsState(if (pressedCell >= 0) 1f else 0f, tween(if (pressedCell >= 0) 70 else 160), label = "cellSink")
+        fun sinkOf(cell: Int) = if (cell == lastPressed) sink else 0f
         val gridMod = Modifier.fillMaxSize().pointerInput(lay, cw, ch, res) {
             val cwp = cw.toPx(); val chp = ch.toPx(); val gp = GAP.toPx()
             fun cellAt(o: Offset): Int {
@@ -335,6 +336,7 @@ private fun MonthGrid(
                 val from = cellAt(o)
                 if (onChip(o) || !lay.days[from].inMonth) return@awaitEachGesture   // 일정 위는 누르기 · 꾹 눌러 옮기기 그대로
                 pressedCell = from
+                lastPressed = from
                 var started = false
                 var last = o
                 try {
@@ -389,7 +391,7 @@ private fun MonthGrid(
         Box(gridMod) {
             // 1) 날짜 칸
             lay.days.forEachIndexed { i, d ->
-                DayBox(d, d.date == today, lit(i), pressedCell == i, Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
+                DayBox(d, d.date == today, lit(i), pressedCell == i, sinkOf(i), Modifier.offset(x = (cw + GAP) * (i % 7), y = (ch + GAP) * (i / 7)).size(cw, ch)) {
                     onDay(d.date, d.inMonth)
                 }
             }
@@ -400,17 +402,22 @@ private fun MonthGrid(
                 if (d.holName != null && limits[r][c] >= 1) {
                     Text(
                         d.holName, style = ts(9.5.sp, W6, G.Sun), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
-                        modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp),
+                        modifier = Modifier.offset(x = (cw + GAP) * c + 2.dp, y = (ch + GAP) * r + LANE_TOP + 1.dp).width(cw - 4.dp)
+                            .shrinkWith(sinkOf(i), (ch + GAP) * r + ch / 2, (ch + GAP) * r + LANE_TOP + 7.dp, 0.dp),
                     )
                 }
             }
             // 3) 일정·기간 막대
-            res.first.forEach { p -> Chip(p, cw, ch, dimmed = dg?.piece?.occ?.id == p.occ.id) { onPiece(p, lay.days[p.row * 7 + p.c0].date) } }
+            res.first.forEach { p ->
+                // 하루짜리 토막은 누른 칸과 함께 작아짐(여러 칸에 걸친 막대는 그대로)
+                val sk = if (p.c0 == p.c1) sinkOf(p.row * 7 + p.c0) else 0f
+                Chip(p, cw, ch, dimmed = dg?.piece?.occ?.id == p.occ.id, sink = sk) { onPiece(p, lay.days[p.row * 7 + p.c0].date) } }
             // 4) '+N'
             res.second.forEach { m ->
                 Text(
                     "+${m.count}", style = ts(9.5.sp, W7, G.InkSoft), textAlign = TextAlign.Center,
                     modifier = Modifier.offset(x = (cw + GAP) * m.col, y = (ch + GAP) * m.row + LANE_TOP + LANE * m.lane).width(cw)
+                        .shrinkWith(sinkOf(m.row * 7 + m.col), (ch + GAP) * m.row + ch / 2, (ch + GAP) * m.row + LANE_TOP + LANE * m.lane + 7.dp, 0.dp)
                         .alpha(if (m.inMonth) 1f else 0.45f),
                 )
             }
@@ -432,6 +439,21 @@ private fun MonthGrid(
     }
 }
 
+/** 누른 칸이 작아지는 정도(94%). */
+private const val SHRINK = 0.06f
+
+/**
+ * 칸 위에 따로 그린 것(일정 토막·휴일·+N)을 누른 칸의 가운데를 기준으로 함께 작게.
+ * cy = 칸 가운데 y, ey = 이 요소 가운데 y, dx = 칸 가운데 x − 이 요소 가운데 x.
+ */
+private fun Modifier.shrinkWith(sink: Float, cy: Dp, ey: Dp, dx: Dp): Modifier =
+    if (sink <= 0f) this else graphicsLayer {
+        val k = 1f - SHRINK * sink
+        scaleX = k; scaleY = k
+        translationX = (1f - k) * dx.toPx()
+        translationY = (1f - k) * (cy - ey).toPx()
+    }
+
 /** 꾹 눌러 끌기 상태: piece 가 있으면 일정 옮기기, 없으면 기간 고르기. from·over = 칸 번호, pos = 손가락 위치(px). */
 private data class GridDrag(val piece: Piece?, val from: Int, val over: Int, val pos: Offset)
 
@@ -446,25 +468,20 @@ private fun chipGeom(p: Piece, cw: Dp, ch: Dp): Triple<Dp, Dp, Dp> {
 }
 
 @Composable
-private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, ext: Float, modifier: Modifier, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val down = held || pressed
     val shape = RoundedCornerShape(10.dp)
     val bg = when { down || lit -> Color(0xFFF0EDFF); d.inMonth -> G.Cell; else -> G.CellOut }   // lit = 끌어서 놓을 칸 · 고른 기간
-    // 누르자마자 살짝 오목하게: 조금 작아지고 안쪽 위에 옅은 그림자
-    val sink by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 70 else 160), label = "sink")
+    // 누르면 칸과 그 안의 날짜가 함께 살짝 작아짐(그림자 없이). ext = 틀에서 받은 누름(일정 토막도 같은 값으로 작아짐)
+    val own by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 70 else 160), label = "sink")
+    val sink = maxOf(own, ext)
     Box(
         modifier
-            .graphicsLayer { val k = 1f - 0.04f * sink; scaleX = k; scaleY = k }
+            .graphicsLayer { val k = 1f - SHRINK * sink; scaleX = k; scaleY = k }
             .clip(shape)
             .background(bg)   // 눌러도 테두리 없이(누르는 동안만 연보라)
-            .drawWithContent {
-                drawContent()
-                if (sink > 0f) drawRect(
-                    Brush.verticalGradient(listOf(Color(0x1F2A1A6E).copy(alpha = 0.12f * sink), Color.Transparent), endY = 10.dp.toPx()),
-                )
-            }
             .clickable(src, indication = null, onClick = onClick),
     ) {
         val dow = d.date.dow
@@ -490,7 +507,7 @@ private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, mo
 
 /** 일정 꼬리표·기간 막대 한 토막(연한 바탕 + 진한 글씨, 이어지는 쪽은 각지게). */
 @Composable
-private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, onClick: () -> Unit) {
+private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float = 0f, onClick: () -> Unit) {
     val c = evColor(p.occ.color)
     val (x, y, w) = chipGeom(p, cw, ch)
     val r = 5.dp
@@ -502,6 +519,7 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, onClick: () 
         Modifier
             .offset(x = x, y = y)
             .size(w, CHIP_H)
+            .shrinkWith(sink, (ch + GAP) * p.row + ch / 2, y + CHIP_H / 2, (cw + GAP) * p.c0 + cw / 2 - (x + w / 2))
             .alpha(if (dimmed) 0.3f else if (p.inMonth) 1f else 0.45f)   // 옮기는 중이면 원래 자리는 흐리게
             .clip(shape)
             .then(if (c.brush != null) Modifier.background(c.brush) else Modifier.background(c.cb))
