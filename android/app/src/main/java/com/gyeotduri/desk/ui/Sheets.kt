@@ -431,13 +431,25 @@ private fun FullPage(leaving: Boolean, onGone: () -> Unit, onBack: () -> Unit, c
         val view = LocalView.current
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { w ->
-                // 뒤를 어둡게 하지 않고, 창을 맨 위 시계·배터리 줄 뒤까지 넓혀 같은 회색으로 칠함
+                // 뒤를 어둡게 하지 않고(깜빡임 원인), 창 기본 등장 효과도 끔 — 올라오는 건 안쪽 내용이 직접
                 w.setDimAmount(0f)
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                w.setWindowAnimations(0)
+                // 창을 맨 위 시계·배터리 줄 뒤까지 넓혀 같은 회색으로 칠함(시스템 줄 자리를 비우지 않게)
+                @Suppress("DEPRECATION")
+                w.addFlags(
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                )
+                @Suppress("DEPRECATION")
+                w.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                w.navigationBarColor = android.graphics.Color.TRANSPARENT
+                WindowCompat.setDecorFitsSystemWindows(w, false)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                if (Build.VERSION.SDK_INT >= 28) w.attributes = w.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                w.attributes = w.attributes.apply {
+                    if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    if (Build.VERSION.SDK_INT >= 30) { setFitInsetsTypes(0); setFitInsetsSides(0) }
                 }
                 WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = true   // 시계·배터리 글씨는 어둡게
                 WindowCompat.getInsetsController(w, view).isAppearanceLightNavigationBars = true
