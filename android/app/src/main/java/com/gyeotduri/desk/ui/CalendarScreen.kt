@@ -360,6 +360,9 @@ private fun MonthGrid(
                         }
                         last = c.position
                         if (!started && (c.position - o).getDistance() > viewConfiguration.touchSlop) {
+                            // 누르자마자 옆으로 쭉 밀면 = 달 넘기기: 칸 끌기는 시작하지 않고 넘김 화면(페이저)에 맡김
+                            val sx = c.position.x - o.x; val sy = c.position.y - o.y
+                            if (c.uptimeMillis - down.uptimeMillis < SWIPE_MS && absF(sx) > absF(sy)) break
                             started = true
                             drag = GridDrag(null, from, from, c.position)
                         }
@@ -438,6 +441,9 @@ private fun MonthGrid(
         }
     }
 }
+
+/** 누르고 이 시간(ms) 안에 옆으로 밀기 시작하면 달 넘기기, 더 머물렀다 끌면 기간 고르기. */
+private const val SWIPE_MS = 180L
 
 /** 누른 칸이 작아지는 정도(94%). */
 private const val SHRINK = 0.06f

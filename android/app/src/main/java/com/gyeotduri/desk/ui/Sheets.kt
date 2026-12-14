@@ -3,6 +3,16 @@
 package com.gyeotduri.desk.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -12,7 +22,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -406,6 +415,33 @@ private fun Foot(canDelete: Boolean, onDelete: () -> Unit, onCancel: () -> Unit,
     }
 }
 
+/**
+ * 편집 전체창: 화면 전체를 덮음(손잡이 없음 · 끌어내려도 안 닫힘). 열 때 아래에서 위로, 닫을 때 아래로.
+ * leaving 이 true 가 되면 내려가는 움직임을 마친 뒤 onGone. 뒤로 가기 = onBack.
+ */
+@Composable
+private fun FullPage(leaving: Boolean, onGone: () -> Unit, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val vis = remember { MutableTransitionState(false) }
+    vis.targetState = !leaving
+    LaunchedEffect(leaving, vis.isIdle, vis.currentState) { if (leaving && vis.isIdle && !vis.currentState) onGone() }
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = LocalView.current
+        SideEffect {   // 맨 위 시계·배터리 글씨는 어둡게(밝은 바탕 위)
+            (view.parent as? DialogWindowProvider)?.window?.let { w -> WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = true }
+        }
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        AnimatedVisibility(vis, enter = slideInVertically(tween(250)) { it }, exit = slideOutVertically(tween(220)) { it }) {
+            Column(
+                Modifier.fillMaxSize().background(FormBg).verticalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + maxOf(imeBottom, navBottom)),
+                content = content,
+            )
+        }
+    }
+}
+
 // ---------- 입력 양식(A안: 회색 바탕 + 흰 카드 묶음) ----------
 
 private val FormBg = Color(0xFFF2F2F6)
@@ -571,51 +607,56 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
     var which by remember(editId, adding) { mutableStateOf(0) }   // 돌림판: 0 닫힘 · 1 시작 시간 · 2 끝 시간
     var repOpen by remember(editId, adding) { mutableStateOf(false) }   // 반복 고르기 펼침
     val fm = LocalFocusManager.current
-    val screenH = LocalConfiguration.current.screenHeightDp
     var fromCards by remember(req) { mutableStateOf(false) }   // 카드에서 들어왔으면 취소 = 카드로 돌아감
     val focus = remember { FocusRequester() }
 
     // 새 일정 추가를 누르면 바로 제목 입력
     LaunchedEffect(adding) { if (adding) { delay(250); runCatching { focus.requestFocus() } } }
 
-    Sheet(onDismiss = onClose, bg = if (formOpen) FormBg else Color.White, hPad = if (formOpen) 12.dp else 20.dp) { close ->
-        val sheetH = LocalSheetH.current
-        val fullH = if (sheetH != Dp.Infinity) sheetH - 16.dp else (screenH - 40).dp   // 입력 양식은 창 맨 위까지 꽉 차게
-        fun save() {
-            val t = time
-            if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
-            val ev = Ev(
-                id = editId ?: newId(), title = title, color = color, time = t,
-                repeat = if (end != null) "" else repeat,
-                days = if (end == null && repeat == "weekly") days.ifEmpty { setOf(startD.dow) }.sorted() else emptyList(),
-                end = end?.toString() ?: "", alarm = alarm && t.isNotEmpty(), before = before,
-                gid = found?.second?.gid ?: "",   // 구글 캘린더 일정이면 번호 그대로
-                etime = if (t.isEmpty()) "" else etime,   // 맞지 않으면(하루짜리인데 시작보다 이름) 저장 때 빠짐
-            )
-            if (Store.upsertEvent(startD, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); close() }
+    val list = remember(Store.events, Store.lunar, req.date) { dayOrder(req.date, Store.cal, Store.holidays) }   // 캘린더 칸과 같은 순서
+    // 그날 일정 목록(아래에서 올라오는 창)은 카드에서 들어왔을 때만 편집 화면 밑에 남겨 둠
+    val showList = !formOpen || fromCards
+    val sheetCloser = remember { arrayOfNulls<() -> Unit>(1) }
+    fun closeAll() { sheetCloser[0]?.takeIf { showList }?.invoke() ?: onClose() }
+    // 편집 전체창: 닫히는 중이면 다 내려간 뒤 할 일
+    var pageAfter by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun leave(after: () -> Unit) { if (pageAfter == null) pageAfter = after }
+    fun save() {
+        val t = time
+        if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
+        val ev = Ev(
+            id = editId ?: newId(), title = title, color = color, time = t,
+            repeat = if (end != null) "" else repeat,
+            days = if (end == null && repeat == "weekly") days.ifEmpty { setOf(startD.dow) }.sorted() else emptyList(),
+            end = end?.toString() ?: "", alarm = alarm && t.isNotEmpty(), before = before,
+            gid = found?.second?.gid ?: "",   // 구글 캘린더 일정이면 번호 그대로
+            etime = if (t.isEmpty()) "" else etime,   // 맞지 않으면(하루짜리인데 시작보다 이름) 저장 때 빠짐
+        )
+        if (Store.upsertEvent(startD, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fm.clearFocus(); leave { closeAll() } }
+    }
+    // ✕ · 뒤로 가기: 카드에서 들어왔으면 카드 목록으로, 아니면 닫기
+    fun cancel() {
+        fm.clearFocus()
+        if (fromCards && list.isNotEmpty()) leave { editId = null; adding = false; titleErr = false } else leave { closeAll() }
+    }
+
+    if (showList) Sheet(onDismiss = onClose) { close ->
+        sheetCloser[0] = close
+        // 머리: 큰 날짜 + 요일 · 일정 수 · 음력, 오른쪽 +
+        DayHead(req.date, list.size, null, showAdd = true) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true; fromCards = true
         }
-
-        val list = remember(Store.events, Store.lunar, req.date) { dayOrder(req.date, Store.cal, Store.holidays) }   // 캘린더 칸과 같은 순서
-        fun cancel() { if (fromCards && list.isNotEmpty()) { editId = null; adding = false; titleErr = false } else close() }
-
-        // 머리: 큰 날짜 + 요일 · 일정 수 · 음력, 오른쪽 + (입력 중엔 숨김)
-        AnimatedVisibility(!formOpen, enter = fadeIn(tween(180)), exit = fadeOut(tween(120)) + shrinkVertically(tween(180))) {
-            DayHead(req.date, list.size, null, showAdd = !formOpen) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true; fromCards = true
-            }
+        // 그날 일정 2열 카드 — 누르면 편집 전체창(음력은 음력 창)
+        DayCards(list, req.date) { o ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = o.id; fromCards = true }
         }
+    }
 
-        // 그날 일정 2열 카드 — 누르면 아래 입력칸으로 바뀜(음력은 음력 창)
-        AnimatedVisibility(!formOpen, enter = fadeIn(tween(180)) + expandVertically(tween(220)), exit = fadeOut(tween(120)) + shrinkVertically(tween(180))) {
-            DayCards(list, req.date) { o ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = o.id; fromCards = true }
-            }
-        }
-
-        // 입력칸: 일정을 누르거나 새 일정 추가를 누르면 아래에서 더 올라옴(A안: 회색 바탕 + 흰 카드 묶음)
-        AnimatedVisibility(formOpen, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
-            Column(Modifier.fillMaxWidth().heightIn(min = fullH)) {
+    // 편집 전체창: 일정을 누르거나 새 일정을 누르면 아래에서 위로 올라와 화면 전체를 덮음(끌어내려도 안 닫힘)
+    if (formOpen) FullPage(leaving = pageAfter != null, onGone = { val a = pageAfter; pageAfter = null; a?.invoke() }, onBack = ::cancel) {
+            run {
+                val pfm = LocalFocusManager.current   // 전체창 안의 포커스(키보드 내리기)
                 // 맨 위: ✕(카드 목록으로) · 저장
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press(onClick = ::cancel), contentAlignment = Alignment.Center) {
@@ -634,7 +675,7 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                 )
                 // ① 제목 · 색
                 FCard {
-                    CardTitle(title, { title = it; titleErr = false }, if (titleErr) "제목을 입력해 주세요" else "제목 추가", titleErr, focus) { fm.clearFocus() }
+                    CardTitle(title, { title = it; titleErr = false }, if (titleErr) "제목을 입력해 주세요" else "제목 추가", titleErr, focus) { pfm.clearFocus() }
                     FLine()
                     ColorRow(color, dot = 26.dp, pad = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) { color = it }
                 }
@@ -687,12 +728,11 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                 if (editId != null) {
                     FCard {
                         FRow("일정 삭제", tint = G.Red, center = true, onClick = {
-                            editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; close()
+                            editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; leave { closeAll() }
                         })
                     }
                 }
             }
-        }
     }
 
     when (pop) {
