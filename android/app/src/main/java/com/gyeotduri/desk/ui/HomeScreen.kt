@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** 홈에서 일정을 누르면 캘린더에서 그 날 · 그 일정을 엶. */
+/** 홈에서 일정을 누르면 캘린더에서 그 날을 엶(그 날 일정 목록). 위젯에서 온 요청도 같이 씀. */
 data class OpenReq(
     val date: LocalDate, val id: String?, val lunar: Boolean,
     val add: Boolean = false,          // 새 일정 입력으로 바로(위젯 +)
@@ -178,7 +178,7 @@ private fun DayBox(title: String, day: LocalDate, empty: String, onOpen: (OpenRe
             if (list.isEmpty()) {
                 Text(empty, style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
             } else {
-                DayCards(list, day) { o -> onOpen(OpenReq(day, o.id, o.isLunar)) }
+                DayCards(list, day) { onOpen(OpenReq(day, null, false)) }   // 캘린더에서 그 날을 누른 것과 같게(그 날 일정 목록)
             }
         }
     }
