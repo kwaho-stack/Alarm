@@ -58,16 +58,18 @@ button { font-family: inherit; cursor: pointer; }
 /* 사이드바 폭: 펼침 176px / 접음 72px. 접고 펼 때 폭이 부드럽게 바뀌고, 오른쪽 내용은 창을 그만큼 늘린 것과 똑같이 */
 @property --sbw { syntax: "<length>"; inherits: true; initial-value: 176px; }
 @property --sbx { syntax: "<length>"; inherits: true; initial-value: 0px; }
-:root { --sbw: 176px; --sbx: 0px; transition: --sbw 0.28s var(--ease), --sbx 0.28s var(--ease); }
+/* 세로줄을 왼쪽으로 당긴 만큼(펼쳤을 때 20px) — 캘린더는 양쪽 여백도 그만큼 줄여 넓게. 접으면 0(전과 같음) */
+@property --pull { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root { --sbw: 176px; --sbx: 0px; --pull: 20px; transition: --sbw 0.28s var(--ease), --sbx 0.28s var(--ease), --pull 0.28s var(--ease); }
 /* 접힘: 보이는 사이드바 = 2×14 + 32 = 60px. 세로줄은 없애고 내용(박스 왼쪽 끝)이 60px부터 시작.
    내용 시작 = --sbw + 29 + 여백(38) 이므로 배치용 폭 --sbw = 60 - 67 = -7px, 사이드바 칸은 --sbx(67px)만큼 내용 쪽으로 겹쳐 그림 */
-:root.is-side-min { --bm: 14px; --sbx: 67px; --sbw: calc(var(--bm) * 2 + 32px - var(--sbx)); }
+:root.is-side-min { --bm: 14px; --sbx: 67px; --sbw: calc(var(--bm) * 2 + 32px - var(--sbx)); --pull: 0px; }
 :root.no-anim, :root.no-anim * { transition: none !important; }
 .app { display: flex; height: 100vh; overflow: hidden; padding-top: 40px; }   /* 맨 윗줄 높이 */
 
-/* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)에서 38px, 첫 박스~마지막 박스 높이, 양끝은 흐리게 ----- */
+/* ----- 왼쪽 탭과 내용 사이 세로줄: 탭 끝(166)에서 18px(38 - 당김 20), 첫 박스~마지막 박스 높이, 양끝은 흐리게 ----- */
 .app::before {
-  content: ""; position: fixed; left: calc(var(--sbw) + 28px); top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
+  content: ""; position: fixed; left: calc(var(--sbw) + 28px - var(--pull)); top: 60px; bottom: 60px; width: 1px; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(23, 23, 23, 0) 0%, rgba(23, 23, 23, 0.10) 18%, rgba(23, 23, 23, 0.10) 82%, rgba(23, 23, 23, 0) 100%);
   transition: opacity 0.2s var(--ease);
 }
@@ -79,8 +81,9 @@ button { font-family: inherit; cursor: pointer; }
 :root { --side: max(38px, calc((100vw - var(--sbw) - 639px) / 2)); }
 /* 초과근무 기록 알람·키 비활성화 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
 .app[data-tab="alarm"], .app[data-tab="keylock"], .app[data-tab="todo"] { --side: max(38px, calc((100vw - var(--sbw) - 29px - 960px) / 2)); }
-/* 캘린더 탭: 좌우 여백 38px 그대로, 캘린더가 창 폭만큼 계속 늘어남 */
-.app[data-tab="calendar"] { --side: 38px; }
+/* 캘린더 탭: 좌우 여백 18px(세로줄 당긴 20만큼 양쪽 다 줄임), 캘린더가 창 폭만큼 계속 늘어남 */
+.app[data-tab="calendar"] { --side: calc(38px - var(--pull)); }
+.app[data-tab="calendar"] .titlebar__name { flex-basis: calc(var(--sbw) + 29px - var(--pull) + var(--side)); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
@@ -441,7 +444,7 @@ button { font-family: inherit; cursor: pointer; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
 /* ===== 일정관리 · 캘린더 ===== */
 /* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
-.cal-panel { padding: 17px var(--side) 0 calc(29px + var(--side)); }   /* '12월' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선 */
+.cal-panel { padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* '12월' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선 */
 /* 세로: 캘린더 아랫선 ~ 창 아랫선(22px) = 제목줄 ~ '12월' 글씨 사이 → 창 높이 따라 늘고 줄어듦 */
 .cal { position: relative; height: calc(100vh - 79px); min-height: 420px; display: flex; flex-direction: column; }   /* 감싸는 흰 박스 없이 박스 자리까지 꽉 */
 /* 12월 2026 줄: 아래 선 없이 살짝 띄움. 글씨 왼쪽 끝 = 위 제목 '캘린더' 왼쪽 끝 */
@@ -504,7 +507,7 @@ button { font-family: inherit; cursor: pointer; }
 .calpop__list li.cal-c--prism i:not(.calpop__tag), .evnow__list li.cal-c--prism i { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
 .cal__ev {
   width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 17px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;   /* 점·제목 모두 막대 가운데 */
   background: var(--cb); color: var(--cf);
 }
 .cal__ev.is-timed::before, .cal__ghost.is-timed::before {
