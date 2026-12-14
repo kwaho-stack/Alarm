@@ -391,7 +391,6 @@
   function applyCloud(info) {
     if (!info) return;
     setAccount(info.account);
-    if (info.web) $("#web-url").textContent = info.web;
     const lg = info.login || {};
     const err = $("#login-err");
     if (lg.state === "done" && info.account && !$("#login-step-wait").hidden) {

@@ -53,6 +53,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -108,6 +109,7 @@ import com.gyeotduri.desk.core.COLORS
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.Ev
 import com.gyeotduri.desk.core.LunarEv
+import com.gyeotduri.desk.core.MAX_SPAN_DAYS
 import com.gyeotduri.desk.core.Occ
 import com.gyeotduri.desk.core.TITLE_MAX
 import com.gyeotduri.desk.core.beforeText
@@ -442,24 +444,25 @@ private fun FRow(
     }
 }
 
-/** 시간 칩(누르면 돌림판). 고른 칩은 연보라. */
+/** 시간 칩(누르면 돌림판). 고른 칩은 연보라, 하루 종일이면 흐리게. 너비는 가장 긴 "오후 12:00"에 맞춰 늘 같음. */
 @Composable
-private fun TimeChip(time: String, on: Boolean, bad: Boolean, onClick: () -> Unit) {
+private fun TimeChip(time: String, on: Boolean, bad: Boolean, dim: Boolean = false, onClick: () -> Unit) {
     val bg by animateColorAsState(if (on) G.AccentSoft else G.Surface2, tween(150), label = "tc")
+    val a by animateFloatAsState(if (dim) 0.4f else 1f, tween(150), label = "tca")
     Box(
-        Modifier.padding(start = 8.dp).height(30.dp).clip(RoundedCornerShape(8.dp)).background(bg)
+        Modifier.padding(start = 8.dp).height(30.dp).alpha(a).clip(RoundedCornerShape(8.dp)).background(bg)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(ampm(time), maxLines = 1, style = ts(14.sp, if (on) W7 else W6, when { bad -> G.Red; on -> G.Accent; else -> G.Ink }, tnum = true))
+        Text("오후 00:00", maxLines = 1, style = ts(14.sp, W7, Color.Transparent, tnum = true))   // 너비 맞춤용(안 보임)
+        Text(ampm(time), maxLines = 1, style = ts(14.sp, if (on) W7 else W6, when { dim -> G.InkSoft; bad -> G.Red; on -> G.Accent; else -> G.Ink }, tnum = true))
     }
 }
 
-/** 카드 맨 위 제목 칸(테두리 없이 크게, 고르면 보라 테두리). */
+/** 카드 맨 위 제목 칸(테두리 없이 크게, 빈 채로 저장하려 할 때만 빨간 테두리). */
 @Composable
 private fun CardTitle(value: String, onChange: (String) -> Unit, placeholder: String, error: Boolean, focus: FocusRequester, onDone: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val border by animateColorAsState(if (error) G.Red else if (focused) G.Accent else Color.Transparent, tween(150), label = "ct")
+    val border by animateColorAsState(if (error) G.Red else Color.Transparent, tween(150), label = "ct")
     val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     BasicTextField(
         value = value,
@@ -469,7 +472,7 @@ private fun CardTitle(value: String, onChange: (String) -> Unit, placeholder: St
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth().height(50.dp).border(1.5.dp, border, shape).padding(horizontal = 16.dp),
@@ -489,6 +492,53 @@ private fun mins(t: String): Int = (t.substringBefore(':').toIntOrNull() ?: 0) *
 
 /** "HH:mm" + n분(그날 23:59 까지) */
 private fun addMin(t: String, n: Int): String { val v = (mins(t) + n).coerceIn(0, 23 * 60 + 59); return "%02d:%02d".format(v / 60, v % 60) }
+
+/** 날짜 고르기: 안드로이드 기본 달력(흰 바탕 · 우리 보라색). min~max 밖은 못 고름. */
+@Composable
+private fun DatePop(label: String, init: LocalDate, min: LocalDate? = null, max: LocalDate? = null, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val st = rememberDatePickerState(
+        initialSelectedDateMillis = init.utcMillis(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                val d = utcDate(utcTimeMillis)
+                return (min == null || d >= min) && (max == null || d <= max)
+            }
+        },
+    )
+    val colors = DatePickerDefaults.colors(
+        containerColor = Color.White,
+        titleContentColor = G.InkSoft,
+        headlineContentColor = G.Ink,
+        selectedDayContainerColor = G.Accent,
+        selectedDayContentColor = Color.White,
+        todayDateBorderColor = G.Accent,
+        todayContentColor = G.Accent,
+        selectedYearContainerColor = G.Accent,
+        selectedYearContentColor = Color.White,
+        currentYearContentColor = G.Accent,
+        dividerColor = G.LineSoft,
+    )
+    val sel = st.selectedDateMillis?.let { utcDate(it) }
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { sel?.let(onPick) ?: onDismiss() }) { Text("확인", style = ts(15.sp, W7, G.Accent)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", style = ts(15.sp, W6, G.InkSoft)) } },
+        colors = colors,
+        tonalElevation = 0.dp,
+    ) {
+        DatePicker(
+            state = st,
+            colors = colors,
+            title = { Text(label, style = ts(14.sp, W6, G.InkSoft), modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            headline = {
+                Text(sel?.let { dateText(it) } ?: "날짜를 골라 주세요", style = ts(26.sp, W6, G.Ink), maxLines = 1,
+                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp))
+            },
+        )
+    }
+}
 
 // =====================================================================
 // 일정 입력창
@@ -566,12 +616,12 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
         // 입력칸: 일정을 누르거나 새 일정 추가를 누르면 아래에서 더 올라옴(A안: 회색 바탕 + 흰 카드 묶음)
         AnimatedVisibility(formOpen, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
             Column(Modifier.fillMaxWidth().heightIn(min = fullH)) {
-                // 맨 위: ✕(카드 목록으로) · 가운데 제목 · 저장
+                // 맨 위: ✕(카드 목록으로) · 저장
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press(onClick = ::cancel), contentAlignment = Alignment.Center) {
                         Icon(Ico.Close, "닫기", tint = G.Ink, modifier = Modifier.size(19.dp))
                     }
-                    Text(if (editId != null) "일정 고치기" else "새 일정", style = ts(14.5.sp, W7), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.weight(1f))
                     Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(G.Accent).press(onClick = ::save).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
                         Text("저장", style = ts(14.sp, W7, Color.White))
                     }
@@ -604,14 +654,15 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
                     }
                     FLine()
                     FRow("시작", value = dateText(startD), onClick = { popEnd = false; pop = 2 }) {
-                        if (!allDay) TimeChip(lastTime, which == 1, false) { which = if (which == 1) 0 else 1 }
+                        // 하루 종일이어도 칩은 흐리게 남겨 둠 · 누르면 하루 종일을 끄고 돌림판
+                        TimeChip(lastTime, !allDay && which == 1, false, dim = allDay) { if (allDay) { time = lastTime; which = 1 } else which = if (which == 1) 0 else 1 }
                     }
                     AnimatedVisibility(!allDay && which == 1, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
                         Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(lastTime) { setStart(it) } }
                     }
                     FLine()
                     FRow("끝", value = dateText(end ?: startD), onClick = { popEnd = true; pop = 2 }) {
-                        if (!allDay) TimeChip(etime, which == 2, badEnd) { which = if (which == 2) 0 else 2 }
+                        TimeChip(etime, !allDay && which == 2, badEnd, dim = allDay) { if (allDay) { time = lastTime; which = 2 } else which = if (which == 2) 0 else 2 }
                     }
                     AnimatedVisibility(!allDay && which == 2, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
                         Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(etime) { etime = it } }
@@ -646,7 +697,15 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
 
     when (pop) {
         4 -> AlarmPopup(alarm, before, onDone = { a, b -> alarm = a; before = b; pop = 0 }, onDismiss = { pop = 0 })
-        2 -> RangePopup(startD, end, popEnd, onDone = { s0, e -> startD = s0; end = e; if (e != null) repeat = ""; pop = 0 }, onDismiss = { pop = 0 })
+        2 -> if (popEnd) DatePop("끝 날짜", end ?: startD, startD, startD.plusDays(MAX_SPAN_DAYS - 1L), onDismiss = { pop = 0 }) { d ->
+            end = if (d > startD) d else null   // 시작과 같은 날이면 하루짜리
+            if (end != null) repeat = ""
+            pop = 0
+        } else DatePop("시작 날짜", startD, onDismiss = { pop = 0 }) { d ->
+            val span = end?.let { ChronoUnit.DAYS.between(startD, it) }   // 기간이면 길이를 그대로 두고 함께 옮김
+            startD = d; end = span?.let { d.plusDays(it) }
+            pop = 0
+        }
     }
 }
 

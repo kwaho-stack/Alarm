@@ -1,5 +1,12 @@
 package com.gyeotduri.desk.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,12 +71,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gyeotduri.desk.core.BEFORES
-import com.gyeotduri.desk.core.MAX_SPAN_DAYS
 import com.gyeotduri.desk.core.DAYS_KO
 import com.gyeotduri.desk.core.beforeText
 import com.gyeotduri.desk.core.dow
 import java.time.LocalDate
-import java.time.YearMonth
 
 // 일정 입력창의 시간(칸 안 돌림판) · 알림 · 기간 · 반복 창
 
@@ -265,109 +269,6 @@ fun AlarmPopup(alarm: Boolean, before: Int, onDone: (Boolean, Int) -> Unit, onDi
     }
 }
 
-// ---------- 기간(시작 ~ 끝 날짜) ----------
-
-/**
- * 기간 창(큰 달력): 위에 '시작 ~ 끝' 두 칸(고르는 쪽이 보라 밑줄) · 며칠 동안 · 달력(시작~끝 이어서 칠함).
- * 시작을 고르면 바로 끝 고르기로 넘어감. 끝을 시작보다 앞에 누르면 그 날이 새 시작.
- * 확인 → (시작, 끝 또는 null=하루), 하루만 → 끝 지움.
- */
-@Composable
-fun RangePopup(start: LocalDate, end: LocalDate?, editEnd: Boolean, onDone: (LocalDate, LocalDate?) -> Unit, onDismiss: () -> Unit) {
-    var s by remember { mutableStateOf(start) }
-    var e by remember { mutableStateOf(end) }
-    var active by remember { mutableStateOf(if (editEnd) 2 else 1) }
-    var ym by remember { mutableStateOf(YearMonth.from(if (editEnd) end ?: start else start)) }
-    val first = YearMonth.from(start).minusMonths(24)
-    val last = YearMonth.from(start).plusMonths(24)
-    fun pick(d: LocalDate) {
-        if (active == 1) {
-            s = d
-            if (e != null && (e!! <= d || e!! > d.plusDays(MAX_SPAN_DAYS - 1L))) e = null
-            active = 2
-        } else when {
-            d <= s -> { s = d; e = null }
-            d > s.plusDays(MAX_SPAN_DAYS - 1L) -> {}
-            else -> e = d
-        }
-    }
-    PopFrame(
-        "기간", onDismiss, onOk = { onDone(s, e) }, bodyH = 392.dp,
-        left = if (e != null) { { Text("하루만", style = ts(15.sp, W6, G.Red), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { e = null; active = 2 }.padding(horizontal = 4.dp, vertical = 8.dp)) } } else null,
-    ) {
-        // 시작 ~ 끝
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            RangeHead("시작", "${s.monthValue}월 ${s.dayOfMonth}일 (${DAYS_KO[s.dow]})", active == 1, Modifier.weight(1f)) { active = 1; ym = YearMonth.from(s) }
-            Text("~", style = ts(18.sp, W6, G.InkFaint), modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
-            RangeHead("끝", e?.let { "${it.monthValue}월 ${it.dayOfMonth}일 (${DAYS_KO[it.dow]})" } ?: "하루", active == 2, Modifier.weight(1f)) { active = 2; ym = YearMonth.from(e ?: s) }
-        }
-        Text(
-            e?.let { "${java.time.temporal.ChronoUnit.DAYS.between(s, it) + 1}일 동안" } ?: if (active == 2) "끝나는 날을 누르면 여러 날이 돼요" else "시작하는 날을 눌러 주세요",
-            style = ts(13.sp, W6, if (e != null) G.Accent else G.InkSoft), modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 6.dp),
-        )
-        Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${ym.year}년 ${ym.monthValue}월", style = ts(15.sp, W7, tnum = true), modifier = Modifier.weight(1f).padding(start = 4.dp))
-            Box(Modifier.size(32.dp).alpha(if (ym > first) 1f else 0.25f).clip(RoundedCornerShape(8.dp)).clickable(enabled = ym > first) { ym = ym.minusMonths(1) }, contentAlignment = Alignment.Center) {
-                Icon(Ico.Prev, "이전 달", tint = G.Ink, modifier = Modifier.size(18.dp))
-            }
-            Box(Modifier.size(32.dp).alpha(if (ym < last) 1f else 0.25f).clip(RoundedCornerShape(8.dp)).clickable(enabled = ym < last) { ym = ym.plusMonths(1) }, contentAlignment = Alignment.Center) {
-                Icon(Ico.Next, "다음 달", tint = G.Ink, modifier = Modifier.size(18.dp))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
-            for (i in 0 until 7) Text(DAYS_KO[i], style = ts(12.sp, W6, when (i) { 0 -> G.Sun; 6 -> G.Sat; else -> G.InkFaint }), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        }
-        val lead = ym.atDay(1).dow
-        val cells = List(lead) { null } + (1..ym.lengthOfMonth()).map { ym.atDay(it) }
-        cells.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth().height(40.dp)) {
-                for (c in 0 until 7) {
-                    val d = week.getOrNull(c)
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        if (d != null) RangeDay(d, c, s, e) { pick(d) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RangeHead(label: String, value: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(10.dp)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)) {
-        Text(label, style = ts(12.5.sp, W6, if (on) G.Accent else G.InkSoft))
-        Text(value, maxLines = 1, style = ts(17.sp, W7, if (on) G.Accent else G.Ink, tnum = true), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
-        Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (on) G.Accent else G.LineSoft))
-    }
-}
-
-@Composable
-private fun RangeDay(d: LocalDate, col: Int, s: LocalDate, e: LocalDate?, onPick: () -> Unit) {
-    val inRange = e != null && d >= s && d <= e
-    val edge = d == s || d == e
-    Box(Modifier.fillMaxWidth().fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, onClick = onPick), contentAlignment = Alignment.Center) {
-        if (inRange) {
-            val l = d == s || col == 0
-            val r = d == e || col == 6
-            Box(
-                Modifier.fillMaxWidth().height(34.dp).padding(start = if (d == s) 3.dp else 0.dp, end = if (d == e) 3.dp else 0.dp)
-                    .clip(RoundedCornerShape(topStart = if (l) 17.dp else 0.dp, bottomStart = if (l) 17.dp else 0.dp, topEnd = if (r) 17.dp else 0.dp, bottomEnd = if (r) 17.dp else 0.dp))
-                    .background(G.AccentSoft),
-            )
-        }
-        if (edge) Box(Modifier.size(34.dp).clip(CircleShape).background(G.Accent))
-        Text(
-            "${d.dayOfMonth}", style = ts(15.sp, if (edge) W7 else W6, tnum = true, color = when {
-                edge -> Color.White
-                inRange -> G.Accent
-                col == 0 -> G.Sun
-                col == 6 -> G.Sat
-                else -> G.Ink
-            }),
-        )
-    }
-}
-
 // ---------- 반복(입력 양식 안에서 아래로 펼침) ----------
 
 /** 안 함 · 매주 · 매월 · 매년 버튼 + 매주면 일~토 동그라미. 바뀔 때마다 onChange(규칙, 요일). */
@@ -386,7 +287,12 @@ fun RepeatInline(base: LocalDate, repeat: String, days: Set<Int>, start: Dp = 41
                 ) { Text(t, style = ts(14.sp, if (on) W7 else W5, if (on) G.Accent else G.InkSoft)) }
             }
         }
-        if (repeat == "weekly") {
+        // 매주를 누르면 요일 줄이 위에서 아래로 스르르 펼쳐짐
+        AnimatedVisibility(
+            repeat == "weekly",
+            enter = expandVertically(tween(220), expandFrom = Alignment.Top) + fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 3 },
+            exit = shrinkVertically(tween(180), shrinkTowards = Alignment.Top) + fadeOut(tween(120)),
+        ) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 for (dd in 0..6) {
                     val sel = dd in ds
