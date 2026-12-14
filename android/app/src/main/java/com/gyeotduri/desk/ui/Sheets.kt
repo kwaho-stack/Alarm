@@ -766,8 +766,16 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
 // 아래는 일정 편집 화면과 같은 회색 바탕 + 흰 카드(제목·색 / 음력 날짜·다음 양력·일정 반복 / 일정 삭제)
 // =====================================================================
 
+/** 음력 일정 창 열기: 일정 편집처럼 따로 뜨는 새 화면(EditActivity)으로 — 아래 창처럼 끌려 내려가지 않게. */
 @Composable
 fun LunarSheet(openId: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    LaunchedEffect(openId) { ctx.startActivity(EditActivity.lunarIntent(ctx, openId)); onClose() }
+}
+
+/** 음력 일정 화면(EditActivity 안). onDone(true) = 저장·삭제함, false = 그냥 닫음. */
+@Composable
+fun LunarEditor(openId: String, onDone: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val fm = LocalFocusManager.current
     var editId by remember { mutableStateOf(openId.ifEmpty { null }) }
@@ -786,7 +794,19 @@ fun LunarSheet(openId: String, onClose: () -> Unit) {
     val today = LocalDate.now()
     val next = remember(m, d) { if (m != null && d != null) Store.table?.next(m, d, today) else null }
 
-    Sheet(onDismiss = onClose, bg = FormBg, hPad = 12.dp) { close ->
+    var done by remember { mutableStateOf(false) }
+    fun finish(changed: Boolean) { if (!done) { done = true; fm.clearFocus(); onDone(changed) } }
+    fun close() = finish(true)
+    BackHandler { finish(false) }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+
+    Column(
+        // 일정 편집 화면과 같게: 키보드 높이만큼 보이는 칸을 줄이고 안에서 스크롤
+        Modifier.fillMaxSize().background(FormBg).padding(bottom = imeBottom).verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + (navBottom - imeBottom).coerceAtLeast(0.dp)),
+    ) {
         fun save() {
             fm.clearFocus()
             if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
@@ -804,7 +824,7 @@ fun LunarSheet(openId: String, onClose: () -> Unit) {
 
         // 맨 위: ✕ · 저장(일정 편집 화면과 같게)
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press { fm.clearFocus(); close() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press { finish(false) }, contentAlignment = Alignment.Center) {
                 Icon(Ico.Close, "닫기", tint = G.Ink, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.weight(1f))
