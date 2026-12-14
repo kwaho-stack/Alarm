@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -514,7 +515,10 @@ private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, ex
 /** 일정 꼬리표·기간 막대 한 토막(연한 바탕 + 진한 글씨, 이어지는 쪽은 각지게). */
 @Composable
 private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float = 0f, onClick: () -> Unit) {
-    val c = evColor(p.occ.color)
+    val c0 = evColor(p.occ.color)
+    // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게 · 이름은 가운데(하루짜리 칩은 그대로)
+    val long = p.c1 > p.c0 || p.contL || p.contR
+    val c = if (long) barColor(c0) else c0
     val (x, y, w) = chipGeom(p, cw, ch)
     val r = 5.dp
     val shape = RoundedCornerShape(
@@ -532,6 +536,7 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float 
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (long) Arrangement.Center else Arrangement.Start,
     ) {
         // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 막대만(제목·점 없이)
         if (!p.bare) {

@@ -54,10 +54,8 @@ class CalWidget : AppWidgetProvider() {
 
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val step = when (intent.action) { ACT_PREV -> -1; ACT_NEXT -> 1; else -> 0 }
-        if (step != 0 && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val p = prefs(ctx)
-            p.edit().putInt("off_$id", p.getInt("off_$id", 0) + step).apply()
+        // 예전 ‹ › 버튼에서 온 신호(이미 깔린 위젯)는 그냥 다시 그림
+        if ((intent.action == ACT_PREV || intent.action == ACT_NEXT) && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             val r = goAsync()
             worker.execute { try { draw(ctx, AppWidgetManager.getInstance(ctx), id) } finally { r.finish() } }
             return
@@ -104,7 +102,7 @@ class CalWidget : AppWidgetProvider() {
         private fun drawUnsafe(ctx: Context, mgr: AppWidgetManager, id: Int) {
             Store.init(ctx)
             val today = LocalDate.now()
-            val ym = YearMonth.from(today).plusMonths(prefs(ctx).getInt("off_$id", 0).toLong())
+            val ym = YearMonth.from(today)   // 달 넘기기 버튼이 없으므로 늘 이번 달
             // 위젯 크기(dp): 세로 화면 기준 = 가장 좁은 폭 × 가장 긴 높이
             val o = mgr.getAppWidgetOptions(id)
             val wDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 360
@@ -126,9 +124,6 @@ class CalWidget : AppWidgetProvider() {
             for (i in 0 until rows * 7) rv.setOnClickPendingIntent(CELL_IDS[i], month)
             rv.setOnClickPendingIntent(R.id.head, month)
             rv.setOnClickPendingIntent(R.id.dow, month)
-            rv.setOnClickPendingIntent(R.id.add, open(ctx, id * 100 + 92, EXTRA_ADD, today.toString()))
-            rv.setOnClickPendingIntent(R.id.prev, step(ctx, id, ACT_PREV))
-            rv.setOnClickPendingIntent(R.id.next, step(ctx, id, ACT_NEXT))
             mgr.updateAppWidget(id, rv)
         }
 
@@ -139,13 +134,6 @@ class CalWidget : AppWidgetProvider() {
                 .putExtra(key, value)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(ctx, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
-
-        private fun step(ctx: Context, id: Int, action: String): PendingIntent {
-            val i = Intent(ctx, CalWidget::class.java).setAction(action)
-                .setData(Uri.parse("gyeot://widget/$action/$id"))
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            return PendingIntent.getBroadcast(ctx, id * 10 + (if (action == ACT_PREV) 1 else 2), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }
 }

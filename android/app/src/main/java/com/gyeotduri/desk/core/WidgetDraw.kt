@@ -22,10 +22,8 @@ enum class WFont { P500, P600, P700, P800, TITLE }
 
 object WidgetSpec {
     const val PAD_X = 10f        // 좌우 여백
-    const val PAD_TOP = 10f
-    const val HEAD_H = 32f       // 2026년 12월 · ‹ › +
-    const val BTN_SLOT = 33f     // 버튼 하나가 차지하는 폭(누르는 자리)
-    const val BTN_D = 27f        // 버튼 동그라미 지름
+    const val PAD_TOP = 8f
+    const val HEAD_H = 24f       // 2026년 12월(버튼 없음 — 누르면 앱)
     const val DOW_GAP = 6f
     const val DOW_H = 19f
     const val PAD_BOTTOM = 8f
@@ -63,6 +61,16 @@ object WidgetSpec {
     fun rows(ym: YearMonth) = if (ym.atDay(1).dow + ym.lengthOfMonth() > 35) 6 else 5
 }
 
+/** c 를 to 쪽으로 t 만큼 섞기(불투명 색). */
+private fun mixRgb(c: Int, to: Int, t: Float): Int {
+    fun ch(x: Int, sh: Int) = (x shr sh) and 0xFF
+    fun m(sh: Int) = (ch(c, sh) + (ch(to, sh) - ch(c, sh)) * t).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
+}
+/** 여러 날 막대 바탕(흰색 쪽으로 35%) · 글씨(검정 쪽으로 18%) — 앱 캘린더와 같음. */
+fun barBg(c: Int): Int = mixRgb(c, 0xFFFFFFFF.toInt(), 0.35f)
+fun barFg(c: Int): Int = mixRgb(c, 0xFF000000.toInt(), 0.18f)
+
 private fun alpha(c: Int, a: Float): Int = (((c ushr 24) * a).toInt().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
 
 /** w × h(dp) 크기 위젯 한 장 그리기. */
@@ -70,25 +78,10 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     val S = WidgetSpec
     p.rect(0f, 0f, w, h, S.RADIUS, S.RADIUS, intArrayOf(S.BG))
 
-    // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴)            ‹ › +
+    // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴) — 오른쪽 버튼 없이
     val mx = S.PAD_X + 6f
     val cy = S.PAD_TOP + S.HEAD_H / 2f
     p.text("${ym.year}년 ${ym.monthValue}월", mx, cy + 6.4f, 18f, WFont.P700, S.INK)
-    val r0 = w - S.PAD_X
-    listOf("‹", "›", "+").forEachIndexed { i, g ->
-        val cx = r0 - S.BTN_SLOT * (2 - i) - S.BTN_SLOT / 2f
-        val add = g == "+"
-        p.circle(cx, cy, S.BTN_D / 2f, if (add) S.ACCENT else S.SURFACE2)
-        if (add) {
-            p.rect(cx - 6f, cy - 1f, cx + 6f, cy + 1f, 1f, 1f, intArrayOf(S.BG))
-            p.rect(cx - 1f, cy - 6f, cx + 1f, cy + 6f, 1f, 1f, intArrayOf(S.BG))
-        } else {
-            // 꺾쇠 ‹ ›(선 두 개)
-            val d = if (g == "‹") -1f else 1f
-            p.line(cx - 2.25f * d, cy - 4.5f, cx + 2.25f * d, cy, 0xFF55555C.toInt())
-            p.line(cx + 2.25f * d, cy, cx - 2.25f * d, cy + 4.5f, 0xFF55555C.toInt())
-        }
-    }
 
     // 요일
     val gl = S.PAD_X
@@ -138,19 +131,28 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         val x0 = gl + cw * pc.c0 + padL
         val x1 = gl + cw * (pc.c1 + 1) - padR
         val y0 = gt + rh * pc.row + S.LANE_TOP + S.LANE * pc.lane
-        val (bgs, fg) = S.colors(pc.occ.color)
+        val (bgs0, fg0) = S.colors(pc.occ.color)
+        // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게 · 이름은 가운데(하루짜리 칩은 그대로)
+        val long = pc.c1 > pc.c0 || pc.contL || pc.contR
+        val bgs = if (long) IntArray(bgs0.size) { barBg(bgs0[it]) } else bgs0
+        val fg = if (long) barFg(fg0) else fg0
         val a = if (pc.inMonth) 1f else 0.45f
         p.rect(x0, y0, x1, y0 + S.CHIP_H, if (pc.contL) 0f else 4f, if (pc.contR) 0f else 4f, IntArray(bgs.size) { alpha(bgs[it], a) })
         if (pc.bare) continue
-        var tx = x0 + 3f
         val fgA = alpha(fg, a)
+        val lead = when {
+            pc.occ.isLunar -> p.width("음", 7.5f, WFont.P800) + 1.5f
+            pc.occ.time.isNotEmpty() -> 5.5f
+            else -> 0f
+        }
+        val titleW = p.width(pc.occ.title, 9f, WFont.P600)
+        var tx = if (long) maxOf(x0 + 3f, (x0 + x1) / 2f - (lead + titleW) / 2f) else x0 + 3f
         if (pc.occ.isLunar) {
             p.text("음", tx, y0 + 9.1f, 7.5f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
-            tx += p.width("음", 7.5f, WFont.P800) + 1.5f
         } else if (pc.occ.time.isNotEmpty()) {
             p.circle(tx + 2f, y0 + S.CHIP_H / 2f, 2f, fgA)
-            tx += 5.5f
         }
+        tx += lead
         p.text(pc.occ.title, tx, y0 + 9.6f, 9f, WFont.P600, fgA, clipR = x1 - 1f)
     }
     for (m in more) {

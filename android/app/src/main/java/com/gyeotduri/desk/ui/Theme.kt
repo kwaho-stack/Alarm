@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -41,9 +42,8 @@ object G {
 /** 일정 색: 연한 바탕(cb) + 진한 글씨(cf). 프리즘은 바탕이 무지개. */
 class EvColor(val cb: Color, val cf: Color, val brush: Brush? = null)
 
-private val PRISM = Brush.horizontalGradient(
-    listOf(Color(0xFFFDD9DC), Color(0xFFFCE8C8), Color(0xFFD3EFDD), Color(0xFFD6E2FD), Color(0xFFE6DBFE))
-)
+private val PRISM_STOPS = listOf(Color(0xFFFDD9DC), Color(0xFFFCE8C8), Color(0xFFD3EFDD), Color(0xFFD6E2FD), Color(0xFFE6DBFE))
+private val PRISM = Brush.horizontalGradient(PRISM_STOPS)
 val PRISM_DOT = Brush.sweepGradient(
     listOf(Color(0xFFFFB3BD), Color(0xFFFFD59E), Color(0xFFB9ECC6), Color(0xFFB5CFFF), Color(0xFFD8C2FF), Color(0xFFFFB3BD))
 )
@@ -57,6 +57,13 @@ fun evColor(name: String): EvColor = when (name) {
     "teal" -> EvColor(Color(0xFFD1ECEB), Color(0xFF138A84))
     "prism" -> EvColor(Color(0xFFE6DBFE), Color(0xFF6650D8), PRISM)
     else -> EvColor(Color(0xFFE6DFFE), Color(0xFF7857F5))
+}
+
+/** 여러 날 막대 색: 바탕은 흰색 쪽으로 35% · 글씨는 검정 쪽으로 18%(위젯 barBg·barFg 와 같음). */
+fun barColor(c: EvColor): EvColor {
+    fun bg(x: Color) = lerp(x, Color.White, 0.35f)
+    val brush = if (c.brush != null) Brush.horizontalGradient(PRISM_STOPS.map(::bg)) else null
+    return EvColor(bg(c.cb), lerp(c.cf, Color.Black, 0.18f), brush)
 }
 
 val COLOR_NAMES = mapOf(
