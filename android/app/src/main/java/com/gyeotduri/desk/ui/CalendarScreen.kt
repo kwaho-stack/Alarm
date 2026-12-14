@@ -89,7 +89,7 @@ private val CHIP_H = 17.dp
 private val GAP = 2.dp
 /** 화면 좌우 여백 = 칸 사이 간격(격자를 화면 끝까지 꽉 채움). 머리·요일은 원래 자리(12dp) 그대로. */
 private val SIDE = GAP
-private val PAD = 4.dp
+private val PAD = 1.dp   // 일정바와 칸 테두리 사이(양쪽)
 
 /** 캘린더 — 데스크톱 캘린더 그대로(제목줄 · 요일 · 네모 칸 · 일정 막대). 좌우로 밀면 달이 넘어감. */
 @Composable
