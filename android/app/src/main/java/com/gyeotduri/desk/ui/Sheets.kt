@@ -264,7 +264,7 @@ private fun ampm(t: String): String {
 
 /** 그날 일정 2열 카드: 캘린더 칸 위에서부터의 순서대로 왼→오, 다음 줄 왼→오. 홀수면 마지막 줄 왼쪽 칸만. */
 @Composable
-private fun DayCards(list: List<Occ>, day: LocalDate, onOpen: (Occ) -> Unit) {
+fun DayCards(list: List<Occ>, day: LocalDate, onOpen: (Occ) -> Unit) {
     if (list.isEmpty()) {
         Text("이 날은 일정이 없어요", style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
         return

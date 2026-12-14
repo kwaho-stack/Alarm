@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gyeotduri.desk.core.DAYS_KO
+import com.gyeotduri.desk.core.dayOrder
 import com.gyeotduri.desk.core.Occ
 import com.gyeotduri.desk.core.dow
 import com.gyeotduri.desk.data.Cloud
@@ -164,43 +165,22 @@ private fun LoginCard(signedIn: Boolean, today: LocalDate, onClick: () -> Unit) 
     }
 }
 
-/** 그날 일정 상자: 캘린더에서 날짜를 눌렀을 때와 같은 목록(색 동그라미 · 제목 · 시간). 누르면 캘린더로. */
+/** 그날 일정 상자: 캘린더에서 날짜를 눌렀을 때와 같은 카드 2열(같은 순서). 누르면 캘린더에서 그 일정 열기. */
 @Composable
 private fun DayBox(title: String, day: LocalDate, empty: String, onOpen: (OpenReq) -> Unit) {
-    val list = remember(Store.events, Store.lunar, day) { Store.cal.occ(day) }
+    val list = remember(Store.events, Store.lunar, day) { dayOrder(day, Store.cal, Store.holidays) }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = ts(16.sp, W7, spacing = (-0.02).em), modifier = Modifier.weight(1f))
                 Text("${day.monthValue}월 ${day.dayOfMonth}일 (${DAYS_KO[day.dow]})", style = ts(14.sp, W7, G.Accent))
             }
             if (list.isEmpty()) {
-                Text(empty, style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
+                Text(empty, style = ts(14.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
             } else {
-                list.forEach { o -> DayRow(o) { onOpen(OpenReq(day, o.id, o.isLunar)) } }
+                DayCards(list, day) { o -> onOpen(OpenReq(day, o.id, o.isLunar)) }
             }
         }
-    }
-}
-
-@Composable
-private fun DayRow(o: Occ, onClick: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (pressed) G.Surface2 else Color.Transparent)
-            .clickable(src, indication = null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ColorDot(o.color)
-        Spacer(Modifier.width(10.dp))
-        Text(o.title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        val et = o.ev?.etime ?: ""
-        val right = if (o.isLunar) "음력" else if (o.time.isNotEmpty() && et.isNotEmpty()) "${o.time}~$et" else o.time
-        if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
     }
 }
 

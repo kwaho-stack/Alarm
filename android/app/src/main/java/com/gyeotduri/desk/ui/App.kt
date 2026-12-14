@@ -1,5 +1,14 @@
 package com.gyeotduri.desk.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,9 +67,22 @@ fun GyeotApp(startTab: Int = 0) {
         val ext = Nav.pending
         LaunchedEffect(ext) { if (ext != null) { openReq = ext; tab = 1; Nav.pending = null } }
         Box(Modifier.fillMaxSize().background(G.Bg)) {
-            when (tab) {
-                0 -> HomeScreen(onOpen = { openReq = it; tab = 1 })
-                else -> CalendarScreen(pager, openReq, onOpened = { openReq = null })
+            // 홈 ↔ 캘린더: 나가는 화면은 조금 밀리며 흐려지고, 들어오는 화면은 반대쪽에서 조금 들어오며 또렷해짐(0.25초)
+            val shift = with(LocalDensity.current) { 16.dp.roundToPx() }
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1   // 캘린더로 = 오른쪽에서, 홈으로 = 왼쪽에서
+                    (slideInHorizontally(tween(250, delayMillis = 60, easing = FastOutSlowInEasing)) { dir * shift } +
+                        fadeIn(tween(190, delayMillis = 60))) togetherWith
+                        (slideOutHorizontally(tween(120)) { -dir * shift } + fadeOut(tween(110)))
+                },
+                label = "tab",
+            ) { t ->
+                when (t) {
+                    0 -> HomeScreen(onOpen = { openReq = it; tab = 1 })
+                    else -> CalendarScreen(pager, openReq, onOpened = { openReq = null })
+                }
             }
             TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         }
