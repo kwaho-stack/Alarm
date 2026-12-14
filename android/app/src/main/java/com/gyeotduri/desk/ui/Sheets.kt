@@ -83,6 +83,12 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -196,26 +202,6 @@ private fun SheetHead(title: String, onClose: () -> Unit) {
         Text(title, style = ts(15.sp, W7, G.Accent), modifier = Modifier.weight(1f))
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onClose), contentAlignment = Alignment.Center) {
             Icon(Ico.Close, "닫기", tint = G.InkSoft, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-/** 음력 일정 목록 한 줄(누르면 고치기, 오른쪽 휴지통 = 바로 삭제). */
-@Composable
-private fun ListRow(color: String, title: String, right: String, editing: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (editing) G.Surface2 else Color.Transparent)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(start = 10.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ColorDot(color)
-        Spacer(Modifier.width(10.dp))
-        Text(title, style = ts(15.sp, W6), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (right.isNotEmpty()) Text(right, style = ts(13.sp, W6, G.InkSoft, tnum = true), modifier = Modifier.padding(start = 6.dp))
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).press(onClick = onDelete), contentAlignment = Alignment.Center) {
-            Icon(Ico.Trash, "삭제", tint = G.Red, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -415,17 +401,6 @@ private fun Seg(label: String, filled: Boolean, right: @Composable RowScope.() -
 private fun Modifier.whiteBox(error: Boolean = false) =
     this.shadow(1.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(Color.White)
         .then(if (error) Modifier.border(1.5.dp, G.Red, RoundedCornerShape(8.dp)) else Modifier)
-
-@Composable
-private fun Foot(canDelete: Boolean, onDelete: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (canDelete) Pill("삭제", danger = true, height = 42.dp, onClick = onDelete)
-        Spacer(Modifier.weight(1f))
-        Pill("취소", height = 42.dp, onClick = onCancel)
-        Spacer(Modifier.width(8.dp))
-        Pill("저장", primary = true, height = 42.dp, onClick = onSave)
-    }
-}
 
 /**
  * 편집 전체창: 화면 전체를 덮음(손잡이 없음 · 끌어내려도 안 닫힘). 열 때 아래에서 위로, 닫을 때 아래로.
@@ -787,12 +762,14 @@ fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
 }
 
 // =====================================================================
-// 음력 일정 창: 위는 목록(누르면 고치기), 아래는 입력(음력 월·일 + 반복 안 함/매년)
+// 음력 일정 창: 위는 내 음력 일정 카드(누르면 아래에서 고치기 · + 새 음력 일정),
+// 아래는 일정 편집 화면과 같은 회색 바탕 + 흰 카드(제목·색 / 음력 날짜·다음 양력·일정 반복 / 일정 삭제)
 // =====================================================================
 
 @Composable
 fun LunarSheet(openId: String, onClose: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val fm = LocalFocusManager.current
     var editId by remember { mutableStateOf(openId.ifEmpty { null }) }
     val found = remember(editId, Store.lunar) { Store.lunar.firstOrNull { it.id == editId } }
     var title by remember(editId) { mutableStateOf(found?.title ?: "") }
@@ -802,14 +779,16 @@ fun LunarSheet(openId: String, onClose: () -> Unit) {
     var yearly by remember(editId) { mutableStateOf(found?.yearly ?: true) }
     var titleErr by remember(editId) { mutableStateOf(false) }
     var dateErr by remember(editId) { mutableStateOf(false) }
+    var repOpen by remember { mutableStateOf(true) }
     val focus = remember { FocusRequester() }
     val m = lm.toIntOrNull()?.takeIf { it in 1..12 }
     val d = ld.toIntOrNull()?.takeIf { it in 1..30 }
     val today = LocalDate.now()
     val next = remember(m, d) { if (m != null && d != null) Store.table?.next(m, d, today) else null }
 
-    Sheet(onDismiss = onClose) { close ->
+    Sheet(onDismiss = onClose, bg = FormBg, hPad = 12.dp) { close ->
         fun save() {
+            fm.clearFocus()
             if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
             if (m == null || d == null) { dateErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
             val keepLy = found != null && !found.yearly && found.lm == m && found.ld == d
@@ -823,66 +802,150 @@ fun LunarSheet(openId: String, onClose: () -> Unit) {
             }
         }
 
-        SheetHead("음력 일정", close)
-        if (Store.lunar.isNotEmpty()) {
-            Column(Modifier.padding(bottom = 10.dp)) {
-                Store.lunar.forEach { e ->
-                    ListRow(
-                        e.color, e.title, "${e.lm}.${e.ld}" + if (e.yearly) " 매년" else "", editing = e.id == editId,
-                        onClick = { editId = if (editId == e.id) null else e.id },
-                        onDelete = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteLunar(e.id); if (e.id == editId) editId = null },
-                    )
+        // 맨 위: ✕ · 저장(일정 편집 화면과 같게)
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press { fm.clearFocus(); close() }, contentAlignment = Alignment.Center) {
+                Icon(Ico.Close, "닫기", tint = G.Ink, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(G.Accent).press { save() }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
+                Text("저장", style = ts(14.sp, W7, Color.White))
+            }
+        }
+        Text("음력 일정", style = ts(12.sp, W7, Color(0xFF8A8B91)), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
+
+        // ① 내 음력 일정 카드(2열) + 새 음력 일정
+        val cards: List<LunarEv?> = Store.lunar + listOf(null)
+        Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            cards.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { e ->
+                        val mod = Modifier.weight(1f).fillMaxHeight()
+                        if (e == null) LunarAddCard(mod) { fm.clearFocus(); editId = null }
+                        else LunarCard(e, e.id == editId, today, mod) { fm.clearFocus(); editId = if (editId == e.id) null else e.id }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
-        TitleField(title, { title = it; titleErr = false }, "음력 일정 제목 (예: 할머니 생신)", titleErr, focus, ::save)
-        ColorRow(color) { color = it }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(G.LineSoft))
-        Spacer(Modifier.height(12.dp))
-        // 음력 날짜: 월 · 일 흰 칸 두 개
-        Seg("음력 날짜", true) {
-            NumBox(lm, { lm = it; dateErr = false }, "월", dateErr && m == null, Modifier.weight(1f))
-            Spacer(Modifier.width(4.dp))
-            NumBox(ld, { ld = it; dateErr = false }, "일", dateErr && d == null, Modifier.weight(1f))
+
+        // ② 제목 · 색
+        FCard {
+            CardTitle(title, { title = it; titleErr = false }, if (titleErr) "제목을 입력해 주세요" else "음력 일정 제목 (예: 할머니 생신)", titleErr, focus) { fm.clearFocus() }
+            FLine()
+            ColorRow(color, dot = 26.dp, pad = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) { color = it }
         }
-        Spacer(Modifier.height(8.dp))
-        // 반복: 누를 때마다 매년 ↔ 반복 안 함
-        Seg("반복", true) {
-            Box(
-                Modifier.weight(1f).height(36.dp).whiteBox().background(if (yearly) Color(0xFFF3F0FF) else Color.White)
-                    .clickable { yearly = !yearly },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (yearly) "매년" else "반복 안 함", style = ts(14.sp, W6, if (yearly) G.Accent else G.InkSoft)) }
+
+        // ③ 음력 날짜 · 다음 양력 · 일정 반복
+        FCard {
+            FRow("음력 날짜") {
+                LunarNum(lm, { lm = it; dateErr = false }, "월", dateErr && m == null)
+                LunarNum(ld, { ld = it; dateErr = false }, "일", dateErr && d == null)
+            }
+            FLine()
+            FRow("다음 양력", value = next?.first?.let { k -> "${k.year}년 ${k.monthValue}월 ${k.dayOfMonth}일 (${DAYS_KO[k.dow]})" } ?: "—")
+            FLine()
+            FRow("일정 반복", value = if (yearly) "매년" else "안 함", chevron = true, open = repOpen, onClick = { repOpen = !repOpen })
+            AnimatedVisibility(repOpen, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                SlideSeg(listOf("안 함", "매년"), if (yearly) 1 else 0, 2, 32.dp, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { yearly = it == 1 }
+            }
         }
-        if (next != null) {
-            val (k, _) = next
-            Text(
-                "다음: ${k.year}년 ${k.monthValue}월 ${k.dayOfMonth}일 (${DAYS_KO[k.dow]}) 양력",
-                style = ts(13.sp, W5, G.InkSoft), modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-            )
+
+        // ④ 고칠 때만: 일정 삭제
+        if (editId != null) {
+            FCard {
+                FRow("일정 삭제", tint = G.Red, center = true, onClick = {
+                    fm.clearFocus()
+                    editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteLunar(it) }
+                    close()
+                })
+            }
         }
-        Foot(
-            canDelete = editId != null,
-            onDelete = { editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteLunar(it) }; close() },
-            onCancel = close,
-            onSave = ::save,
-        )
     }
 }
 
+/** 음력 일정 카드(그날 일정 카드와 같은 모양): 위 달+음력 날짜, 가운데 제목, 아래 매년·다음 양력. 고치는 중이면 보라 테두리. */
 @Composable
-private fun NumBox(value: String, onChange: (String) -> Unit, unit: String, error: Boolean, modifier: Modifier) {
-    Row(modifier.height(36.dp).whiteBox(error), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+private fun LunarCard(e: LunarEv, editing: Boolean, today: LocalDate, modifier: Modifier, onClick: () -> Unit) {
+    val c = evColor(e.color)
+    val shape = RoundedCornerShape(16.dp)
+    val sub = if (e.yearly) {
+        val k = remember(e.lm, e.ld, today) { Store.table?.next(e.lm, e.ld, today)?.first }
+        "매년" + (k?.let { " · 다음 ${it.monthValue}.${it.dayOfMonth}" } ?: "")
+    } else "한 번"
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxSize().heightIn(min = 104.dp).press(onClick = onClick).clip(shape)
+                .then(
+                    if (c.brush != null) Modifier.background(Color.White).background(c.brush, alpha = 0.3f)
+                    else Modifier.background(lerp(Color.White, c.cb, 0.3f)),
+                )
+                .then(if (editing) Modifier.border(2.dp, G.Accent, shape) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ico.Moon, null, tint = c.cf, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("음력 ${e.lm}.${e.ld}", style = ts(12.sp, W7, c.cf, tnum = true), maxLines = 1)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(e.title, style = ts(15.5.sp, W7, Color(0xFF1D1D22), spacing = (-0.02).em, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(6.dp))
+            Text(sub, style = ts(12.sp, W6, c.cf, tnum = true), maxLines = 1, modifier = Modifier.alpha(0.75f))
+        }
+        if (editing) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).clip(RoundedCornerShape(6.dp)).background(G.Accent)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) { Text("고치는 중", style = ts(10.5.sp, W7, Color.White)) }
+        }
+    }
+}
+
+/** 점선 카드: + 새 음력 일정. */
+@Composable
+private fun LunarAddCard(modifier: Modifier, onClick: () -> Unit) {
+    val line = Color(0xFFCFCFD6)
+    Column(
+        modifier.heightIn(min = 104.dp).press(onClick = onClick).clip(RoundedCornerShape(16.dp)).background(Color.White)
+            .drawBehind {
+                val w = 1.5.dp.toPx()
+                drawRoundRect(
+                    line, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w),
+                    cornerRadius = CornerRadius(16.dp.toPx() - w / 2),
+                    style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Ico.Plus, null, tint = G.InkSoft, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.height(4.dp))
+        Text("새 음력 일정", style = ts(14.sp, W7, G.InkSoft))
+    }
+}
+
+/** 음력 월·일 회색 칸(시간 칸과 같은 모양): 숫자 입력 + 단위. */
+@Composable
+private fun LunarNum(value: String, onChange: (String) -> Unit, unit: String, error: Boolean) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        Modifier.padding(start = 8.dp).height(30.dp).clip(shape).background(G.Surface2)
+            .then(if (error) Modifier.border(1.5.dp, G.Red, shape) else Modifier)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         BasicTextField(
             value = value,
             onValueChange = { onChange(it.filter(Char::isDigit).take(2)) },
             singleLine = true,
-            textStyle = ts(15.sp, W6, tnum = true).copy(textAlign = TextAlign.End),
+            textStyle = ts(14.sp, W6, tnum = true).copy(textAlign = TextAlign.End),
             cursorBrush = SolidColor(G.Accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            modifier = Modifier.width(26.dp),
+            modifier = Modifier.width(20.dp),
         )
-        Text(unit, style = ts(14.sp, W6, G.InkSoft), modifier = Modifier.padding(start = 2.dp))
+        Text(unit, style = ts(14.sp, W6, G.InkSoft), modifier = Modifier.padding(start = 1.dp))
     }
 }
 
