@@ -34,7 +34,7 @@ object WidgetSpec {
     const val LANE_TOP = 22f     // 줄 위에서 첫 막대까지
     const val LANE = 14.5f       // 막대 13 + 틈 1.5
     const val CHIP_H = 13f
-    const val CHIP_PAD = 2f
+    const val CHIP_PAD = 1f
 
     const val BG = 0xFFFFFFFF.toInt()
     const val INK = 0xFF171717.toInt()
