@@ -60,6 +60,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -163,23 +164,38 @@ fun InlineTime(time: String, onChange: (String) -> Unit) {
         if (auto) commit()
     }
 
-    // 회색 상자 안 흰 가운데 줄 · 오전/오후 · 시 · 분이 1/3씩
-    Box(Modifier.fillMaxWidth().height(ROW3 * 3).clip(RoundedCornerShape(14.dp)).background(G.Surface2), contentAlignment = Alignment.Center) {
-        Box(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(ROW3).clip(RoundedCornerShape(10.dp)).background(Color.White))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Wheel3(apS, 2, false, rowPx, { if (it == 0) "오전" else "오후" }, 17.sp, null, Modifier.weight(1f))
-            Wheel3(hS, 12, true, rowPx, { if (it == 0) "12" else "$it" }, 22.sp, { buf = ""; edit = 1 }, Modifier.weight(1f)) {
+    // 오전/오후 · 시 · 분을 각각 회색 칸으로 · 가운데 값은 흰 카드 · ':'는 시·분 칸 사이 흰 틈에
+    Row(Modifier.fillMaxWidth().height(ROW3 * 3), verticalAlignment = Alignment.CenterVertically) {
+        WheelCell(Modifier.weight(1f)) {
+            Wheel3(apS, 2, false, rowPx, { if (it == 0) "오전" else "오후" }, 17.sp, null)
+        }
+        Spacer(Modifier.width(8.dp))
+        WheelCell(Modifier.weight(1f)) {
+            Wheel3(hS, 12, true, rowPx, { if (it == 0) "12" else "$it" }, 22.sp, { buf = ""; edit = 1 }) {
                 if (edit == 1) NumField(buf, ::type, ImeAction.Next, ::commit) { if (edit == 1) finish() }
             }
-            Wheel3(mS, 60, true, rowPx, { "%02d".format(it) }, 22.sp, { buf = ""; edit = 2 }, Modifier.weight(1f)) {
+        }
+        Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+            Text(":", style = ts(20.sp, W7), modifier = Modifier.padding(bottom = 2.dp))
+        }
+        WheelCell(Modifier.weight(1f)) {
+            Wheel3(mS, 60, true, rowPx, { "%02d".format(it) }, 22.sp, { buf = ""; edit = 2 }) {
                 if (edit == 2) NumField(buf, ::type, ImeAction.Done, ::commit) { if (edit == 2) finish() }
             }
         }
-        // 시 · 분 사이 ':'(두 칸 경계 가운데)
-        Row(Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { Text(":", style = ts(20.sp, W7)) }
-        }
+    }
+}
+
+/** 돌림판 한 칸의 회색 상자 + 가운데 흰 카드. */
+@Composable
+private fun WheelCell(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.height(ROW3 * 3).clip(RoundedCornerShape(12.dp)).background(G.Surface2), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.padding(horizontal = 5.dp).fillMaxWidth().height(ROW3)
+                .shadow(1.dp, RoundedCornerShape(8.dp), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+                .background(Color.White, RoundedCornerShape(8.dp)),
+        )
+        content()
     }
 }
 
