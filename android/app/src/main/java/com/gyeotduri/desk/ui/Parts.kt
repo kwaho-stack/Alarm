@@ -96,14 +96,17 @@ fun Pill(
     ) { Text(text, style = ts(if (height > 34.dp) 15.sp else 13.sp, W6, if (enabled) fg else fg.copy(alpha = 0.4f))) }
 }
 
-/** iOS 같은 켜기/끄기 스위치(51×31). */
+/** iOS 같은 켜기/끄기 스위치(51×31, small 이면 40×24). */
 @Composable
-fun Switch(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val x by animateDpAsState(if (on) 22.dp else 2.dp, tween(200), label = "sw")
+fun Switch(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+    val w = if (small) 40.dp else 51.dp
+    val h = if (small) 24.dp else 31.dp
+    val k = h - 4.dp
+    val x by animateDpAsState(if (on) w - k - 2.dp else 2.dp, tween(200), label = "sw")
     val c by animateColorAsState(if (on) G.Accent else Color(0xFFE3E3E8), tween(200), label = "swc")
     Box(
         modifier
-            .size(51.dp, 31.dp)
+            .size(w, h)
             .clip(CircleShape)
             .background(c)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onChange(!on) },
@@ -111,8 +114,8 @@ fun Switch(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifi
         Box(
             Modifier
                 .offset(x = x, y = 2.dp)
-                .size(27.dp)
-                .shadow(3.dp, CircleShape)
+                .size(k)
+                .shadow(if (small) 2.dp else 3.dp, CircleShape)
                 .background(Color.White, CircleShape),
         )
     }

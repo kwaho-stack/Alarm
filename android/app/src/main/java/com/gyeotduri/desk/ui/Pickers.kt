@@ -372,10 +372,10 @@ private fun RangeDay(d: LocalDate, col: Int, s: LocalDate, e: LocalDate?, onPick
 
 /** 안 함 · 매주 · 매월 · 매년 버튼 + 매주면 일~토 동그라미. 바뀔 때마다 onChange(규칙, 요일). */
 @Composable
-fun RepeatInline(base: LocalDate, repeat: String, days: Set<Int>, onChange: (String, Set<Int>) -> Unit) {
+fun RepeatInline(base: LocalDate, repeat: String, days: Set<Int>, start: Dp = 41.dp, end: Dp = 2.dp, onChange: (String, Set<Int>) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val ds = days.ifEmpty { setOf(base.dow) }
-    Column(Modifier.fillMaxWidth().padding(start = 41.dp, end = 2.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = start, end = end, bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(11.dp)).background(G.Surface2).padding(3.dp)) {
             listOf("" to "안 함", "weekly" to "매주", "monthly" to "매월", "yearly" to "매년").forEach { (v, t) ->
                 val on = repeat == v

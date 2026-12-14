@@ -1521,9 +1521,15 @@
     setInterval(refresh, 30000);
   }
 
+  // 앱 창(Windows WebView2 · 맥 WKWebView) 안이면 연결(pywebview)이 늦게 붙어도 끝까지 기다림.
+  // pywebview 는 글꼴·그림까지 다 읽은 뒤에 연결을 붙여서, 컴퓨터가 바쁘면 1초를 넘기기도 함
+  // (예전엔 0.9초 안에 안 붙으면 '웹 미리보기'로 굳어 버려 동기화·키 잠금·닫기가 모두 안 됐음).
+  // 미리보기는 일반 브라우저에서 열었을 때만.
+  const inAppWindow = !!(window.chrome && window.chrome.webview) || !!(window.webkit && window.webkit.messageHandlers);
   if (api()) boot(false);
   else {
     window.addEventListener("pywebviewready", () => boot(false));
-    setTimeout(() => { if (!window.pywebview) boot(true); }, 900);
+    const poll = setInterval(() => { if (api()) { clearInterval(poll); boot(false); } }, 200);   // 알림을 놓쳐도
+    if (!inAppWindow) setTimeout(() => { if (!api()) { clearInterval(poll); boot(true); } }, 900);
   }
 })();
