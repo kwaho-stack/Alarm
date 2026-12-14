@@ -188,9 +188,9 @@ private class CanvasPainter(ctx: Context, private val cv: Canvas, private val s:
         cv.drawCircle(cx * s, cy * s, radius * s, fill)
     }
 
-    override fun line(x0: Float, y0: Float, x1: Float, y1: Float, color: Int) {
+    override fun line(x0: Float, y0: Float, x1: Float, y1: Float, color: Int, width: Float) {
         stroke.color = color
-        stroke.strokeWidth = maxOf(1f, s * 0.9f)
+        stroke.strokeWidth = maxOf(1f, s * width)
         cv.drawLine(x0 * s, y0 * s, x1 * s, y1 * s, stroke)
     }
 

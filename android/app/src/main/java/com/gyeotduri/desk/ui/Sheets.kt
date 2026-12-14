@@ -300,7 +300,7 @@ private fun DayCard(o: Occ, day: LocalDate, modifier: Modifier, onClick: () -> U
     val ev = o.ev
     val lun = o.lun
     val (icon, tag) = when {
-        lun != null -> Ico.Moon to "음 ${lun.lm}.${lun.ld}"
+        lun != null -> Ico.Moon to "음력 ${lun.lm}.${lun.ld}"
         o.time.isEmpty() -> Ico.Cal to "하루 종일"
         else -> Ico.Clock to ampmRange(o.time, o.ev?.etime ?: "")
     }

@@ -540,7 +540,7 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float 
     ) {
         // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 막대만(제목·점 없이)
         if (!p.bare) {
-            if (p.occ.isLunar) Text("음", style = ts(8.sp, W8, c.cf.copy(alpha = 0.6f)), modifier = Modifier.padding(end = 2.dp))
+            if (p.occ.isLunar) Icon(Ico.Moon, "음력", tint = c.cf.copy(alpha = 0.75f), modifier = Modifier.padding(end = 2.dp).size(8.5.dp))
             else if (p.occ.time.isNotEmpty()) {
                 Box(Modifier.size(5.dp).background(c.cf, CircleShape))
                 Spacer(Modifier.width(2.dp))

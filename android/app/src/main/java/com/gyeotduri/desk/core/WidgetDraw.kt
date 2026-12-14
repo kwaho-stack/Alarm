@@ -12,7 +12,8 @@ interface Painter {
     /** 둥근 사각형. rl = 왼쪽 두 모서리, rr = 오른쪽 두 모서리 반지름. colors 가 2개 이상이면 가로 그라데이션. */
     fun rect(l: Float, t: Float, r: Float, b: Float, rl: Float, rr: Float, colors: IntArray)
     fun circle(cx: Float, cy: Float, radius: Float, color: Int)
-    fun line(x0: Float, y0: Float, x1: Float, y1: Float, color: Int)
+    /** width = 선 굵기(dp). */
+    fun line(x0: Float, y0: Float, x1: Float, y1: Float, color: Int, width: Float = 0.9f)
     /** baseline 기준 글자. align 0 = 왼쪽, 1 = 가운데. clipR > 0 이면 그 x 를 넘는 부분은 잘림. */
     fun text(s: String, x: Float, baseline: Float, size: Float, font: WFont, color: Int, align: Int = 0, clipR: Float = 0f)
     fun width(s: String, size: Float, font: WFont): Float
@@ -147,14 +148,14 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         if (pc.bare) continue
         val fgA = alpha(fg, a)
         val lead = when {
-            pc.occ.isLunar -> p.width("음", 7.5f, WFont.P800) + 1.5f
+            pc.occ.isLunar -> MOON_SIZE + 1.5f
             pc.occ.time.isNotEmpty() -> 5.5f
             else -> 0f
         }
         val titleW = p.width(pc.occ.title, 9f, WFont.P500)
         var tx = maxOf(x0 + 3f, (x0 + x1) / 2f - (lead + titleW) / 2f)   // 이름은 늘 가운데(넘치면 왼쪽부터)
         if (pc.occ.isLunar) {
-            p.text("음", tx, y0 + 9.1f, 7.5f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
+            drawMoon(p, tx, y0 + (S.CHIP_H - MOON_SIZE) / 2f, MOON_SIZE, alpha(fg, a * 0.75f))
         } else if (pc.occ.time.isNotEmpty()) {
             p.circle(tx + 2f, y0 + S.CHIP_H / 2f, 2f, fgA)
         }
@@ -164,5 +165,40 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     for (m in more) {
         val y0 = gt + rh * m.row + S.LANE_TOP + S.LANE * m.lane
         p.text("+${m.count}", gl + cw * m.col + cw / 2f, y0 + 9.2f, 8.5f, WFont.P600, alpha(S.SOFT, if (m.inMonth) 1f else 0.45f), align = 1)
+    }
+}
+
+// ---------- 음력 표시: 달 그림(선) — 앱 아이콘 Ico.Moon 과 같은 모양 ----------
+
+private const val MOON_SIZE = 8f
+
+/** 24 칸 기준 달 윤곽(바깥 큰 호 + 안쪽 작은 호). SVG "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" 와 같음. */
+private val MOON_PTS: List<Pair<Float, Float>> = run {
+    val r = 7.5
+    val (x1, y1) = 19.0 to 14.5
+    val (x2, y2) = 9.5 to 5.0
+    val mx = (x1 + x2) / 2; val my = (y1 + y2) / 2
+    val d = Math.hypot(x2 - x1, y2 - y1)
+    val h = Math.sqrt(r * r - d * d / 4)
+    val ux = (x2 - x1) / d; val uy = (y2 - y1) / d
+    val co = (mx + uy * h) to (my - ux * h)   // 바깥 호 중심(아이콘 가운데 쪽)
+    val ci = (mx - uy * h) to (my + ux * h)   // 안쪽 호 중심(오른쪽 위)
+    fun ang(c: Pair<Double, Double>, x: Double, y: Double) = Math.atan2(y - c.second, x - c.first)
+    val pts = ArrayList<Pair<Float, Float>>()
+    // 안쪽 작은 호: (19,14.5) → (9.5,5), 각도 증가
+    val i0 = ang(ci, x1, y1); var i1 = ang(ci, x2, y2); if (i1 < i0) i1 += 2 * Math.PI
+    for (k in 0..10) { val t = i0 + (i1 - i0) * k / 10; pts += (ci.first + r * Math.cos(t)).toFloat() to (ci.second + r * Math.sin(t)).toFloat() }
+    // 바깥 큰 호: (9.5,5) → (19,14.5), 긴 쪽으로(각도 감소)
+    val o0 = ang(co, x2, y2); var o1 = ang(co, x1, y1); if (o1 > o0) o1 -= 2 * Math.PI
+    for (k in 1..20) { val t = o0 + (o1 - o0) * k / 20; pts += (co.first + r * Math.cos(t)).toFloat() to (co.second + r * Math.sin(t)).toFloat() }
+    pts
+}
+
+/** (x, y) = 왼쪽 위, size = 한 변. */
+private fun drawMoon(p: Painter, x: Float, y: Float, size: Float, color: Int) {
+    val k = size / 24f
+    for (i in 1 until MOON_PTS.size) {
+        val (ax, ay) = MOON_PTS[i - 1]; val (bx, by) = MOON_PTS[i]
+        p.line(x + ax * k, y + ay * k, x + bx * k, y + by * k, color, width = 2f * k)   // 앱 아이콘과 같은 굵기(24 칸에 2)
     }
 }
