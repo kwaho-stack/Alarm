@@ -796,7 +796,6 @@ fun LunarEditor(openId: String, onDone: (Boolean) -> Unit) {
 
     var done by remember { mutableStateOf(false) }
     fun finish(changed: Boolean) { if (!done) { done = true; fm.clearFocus(); onDone(changed) } }
-    fun close() = finish(true)
     BackHandler { finish(false) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -817,8 +816,10 @@ fun LunarEditor(openId: String, onDone: (Boolean) -> Unit) {
                 keepLy -> found!!.ly
                 else -> next?.second ?: Store.table?.lunarOf(today)?.y ?: today.year
             }
-            if (Store.upsertLunar(LunarEv(editId ?: newId(), title, color, m, d, yearly, ly))) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); close()
+            val id = editId ?: newId()
+            // 저장해도 창은 그대로: 저장한 카드를 고치는 중으로 둠
+            if (Store.upsertLunar(LunarEv(id, title, color, m, d, yearly, ly))) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = id
             }
         }
 
@@ -876,8 +877,9 @@ fun LunarEditor(openId: String, onDone: (Boolean) -> Unit) {
             FCard {
                 FRow("일정 삭제", tint = G.Red, center = true, onClick = {
                     fm.clearFocus()
+                    // 지워도 창은 그대로: 아래는 새 음력 일정 입력으로
                     editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteLunar(it) }
-                    close()
+                    editId = null
                 })
             }
         }
