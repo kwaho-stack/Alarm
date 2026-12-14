@@ -22,19 +22,19 @@ enum class WFont { P500, P600, P700, P800, TITLE }
 
 object WidgetSpec {
     const val PAD_X = 10f        // 좌우 여백
-    const val PAD_TOP = 14f
-    const val HEAD_H = 36f       // 12월 2026 · ‹ › +
-    const val BTN_SLOT = 36f     // 버튼 하나가 차지하는 폭(누르는 자리)
-    const val BTN_D = 30f        // 버튼 동그라미 지름
+    const val PAD_TOP = 9f
+    const val HEAD_H = 30f       // 2026년 12월 · ‹ › +
+    const val BTN_SLOT = 31f     // 버튼 하나가 차지하는 폭(누르는 자리)
+    const val BTN_D = 25f        // 버튼 동그라미 지름
     const val DOW_GAP = 6f
     const val DOW_H = 18f
     const val PAD_BOTTOM = 8f
     const val GRID_TOP = PAD_TOP + HEAD_H + DOW_GAP + DOW_H
     const val RADIUS = 24f
 
-    const val LANE_TOP = 25f     // 줄 위에서 첫 막대까지
-    const val LANE = 17f         // 막대 15 + 틈 2
-    const val CHIP_H = 15f
+    const val LANE_TOP = 20.5f   // 줄 위에서 첫 막대까지
+    const val LANE = 13.5f       // 막대 12 + 틈 1.5
+    const val CHIP_H = 12f
     const val CHIP_PAD = 2f
 
     const val BG = 0xFFFFFFFF.toInt()
@@ -70,26 +70,23 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     val S = WidgetSpec
     p.rect(0f, 0f, w, h, S.RADIUS, S.RADIUS, intArrayOf(S.BG))
 
-    // 머리: 12월 2026            ‹ › +
-    val base = S.PAD_TOP + 26f
+    // 머리: 2026년 12월(앱 캘린더 화면과 같은 꼴)            ‹ › +
     val mx = S.PAD_X + 6f
-    val month = "${ym.monthValue}월"
-    p.text(month, mx, base, 24f, WFont.TITLE, S.INK)
-    p.text("${ym.year}", mx + p.width(month, 24f, WFont.TITLE) + 6f, base - 1f, 13f, WFont.P600, S.SOFT)
     val cy = S.PAD_TOP + S.HEAD_H / 2f
+    p.text("${ym.year}년 ${ym.monthValue}월", mx, cy + 6f, 17f, WFont.P700, S.INK)
     val r0 = w - S.PAD_X
     listOf("‹", "›", "+").forEachIndexed { i, g ->
         val cx = r0 - S.BTN_SLOT * (2 - i) - S.BTN_SLOT / 2f
         val add = g == "+"
         p.circle(cx, cy, S.BTN_D / 2f, if (add) S.ACCENT else S.SURFACE2)
         if (add) {
-            p.rect(cx - 6.5f, cy - 1f, cx + 6.5f, cy + 1f, 1f, 1f, intArrayOf(S.BG))
-            p.rect(cx - 1f, cy - 6.5f, cx + 1f, cy + 6.5f, 1f, 1f, intArrayOf(S.BG))
+            p.rect(cx - 5.5f, cy - 1f, cx + 5.5f, cy + 1f, 1f, 1f, intArrayOf(S.BG))
+            p.rect(cx - 1f, cy - 5.5f, cx + 1f, cy + 5.5f, 1f, 1f, intArrayOf(S.BG))
         } else {
             // 꺾쇠 ‹ ›(선 두 개)
             val d = if (g == "‹") -1f else 1f
-            p.line(cx - 2.5f * d, cy - 5f, cx + 2.5f * d, cy, 0xFF55555C.toInt())
-            p.line(cx + 2.5f * d, cy, cx - 2.5f * d, cy + 5f, 0xFF55555C.toInt())
+            p.line(cx - 2.1f * d, cy - 4.2f, cx + 2.1f * d, cy, 0xFF55555C.toInt())
+            p.line(cx + 2.1f * d, cy, cx - 2.1f * d, cy + 4.2f, 0xFF55555C.toInt())
         }
     }
 
@@ -99,7 +96,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
     val cw = gw / 7f
     val dowBase = S.PAD_TOP + S.HEAD_H + S.DOW_GAP + 12f
     for (i in 0 until 7) {
-        p.text(DAYS_KO[i], gl + cw * i + cw / 2f, dowBase, 11f, WFont.P600, when (i) { 0 -> S.SUN; 6 -> S.SAT; else -> S.FAINT }, align = 1)
+        p.text(DAYS_KO[i], gl + cw * i + cw / 2f, dowBase, 9.5f, WFont.P600, when (i) { 0 -> S.SUN; 6 -> S.SAT; else -> S.FAINT }, align = 1)
     }
 
     // 칸
@@ -124,13 +121,13 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
             }
             if (!d.inMonth) col = alpha(col, 0.28f)
             if (isToday) {
-                p.circle(cx, top + 14f, 11f, S.ACCENT)
+                p.circle(cx, top + 11.5f, 9f, S.ACCENT)
                 col = S.BG
             }
-            p.text("${d.date.dayOfMonth}", cx, top + 18.5f, 13f, WFont.P600, col, align = 1)
+            p.text("${d.date.dayOfMonth}", cx, top + 15.2f, 10.5f, WFont.P600, col, align = 1)
             // 휴일 이름(첫 줄)
             if (d.holName != null && limits[r][c] > 0) {
-                p.text(d.holName, cx, top + S.LANE_TOP + 11f, 9.5f, WFont.P600, S.SUN, align = 1, clipR = gl + cw * (c + 1))
+                p.text(d.holName, cx, top + S.LANE_TOP + 8.8f, 8f, WFont.P600, S.SUN, align = 1, clipR = gl + cw * (c + 1))
             }
         }
     }
@@ -148,16 +145,16 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         var tx = x0 + 3f
         val fgA = alpha(fg, a)
         if (pc.occ.isLunar) {
-            p.text("음", tx, y0 + 11f, 8f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
-            tx += p.width("음", 8f, WFont.P800) + 1.5f
+            p.text("음", tx, y0 + 8.5f, 7f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
+            tx += p.width("음", 7f, WFont.P800) + 1.5f
         } else if (pc.occ.time.isNotEmpty()) {
             p.circle(tx + 2f, y0 + S.CHIP_H / 2f, 2f, fgA)
             tx += 5.5f
         }
-        p.text(pc.occ.title, tx, y0 + 11f, 10f, WFont.P600, fgA, clipR = x1 - 1f)
+        p.text(pc.occ.title, tx, y0 + 9f, 8.5f, WFont.P600, fgA, clipR = x1 - 1f)
     }
     for (m in more) {
         val y0 = gt + rh * m.row + S.LANE_TOP + S.LANE * m.lane
-        p.text("+${m.count}", gl + cw * m.col + cw / 2f, y0 + 10.5f, 9.5f, WFont.P600, alpha(S.SOFT, if (m.inMonth) 1f else 0.45f), align = 1)
+        p.text("+${m.count}", gl + cw * m.col + cw / 2f, y0 + 8.6f, 8f, WFont.P600, alpha(S.SOFT, if (m.inMonth) 1f else 0.45f), align = 1)
     }
 }
