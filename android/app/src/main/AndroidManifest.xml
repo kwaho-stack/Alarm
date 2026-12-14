@@ -30,6 +30,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 일정 고치기·새 일정(새 화면) -->
+        <activity
+            android:name=".EditActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Gyeot.Form" />
+
         <!-- 홈 화면 캘린더 위젯 -->
         <receiver android:name=".widget.CalWidget" android:exported="false" android:label="@string/widget_name">
             <intent-filter>

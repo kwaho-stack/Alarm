@@ -2,6 +2,11 @@
 
 package com.gyeotduri.desk.ui
 
+import com.gyeotduri.desk.EditActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import android.app.Activity
 import android.os.Build
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -422,52 +427,6 @@ private fun Foot(canDelete: Boolean, onDelete: () -> Unit, onCancel: () -> Unit,
  * 편집 전체창: 화면 전체를 덮음(손잡이 없음 · 끌어내려도 안 닫힘). 열 때 아래에서 위로, 닫을 때 아래로.
  * leaving 이 true 가 되면 내려가는 움직임을 마친 뒤 onGone. 뒤로 가기 = onBack.
  */
-@Composable
-private fun FullPage(leaving: Boolean, onGone: () -> Unit, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val vis = remember { MutableTransitionState(false) }
-    vis.targetState = !leaving
-    LaunchedEffect(leaving, vis.isIdle, vis.currentState) { if (leaving && vis.isIdle && !vis.currentState) onGone() }
-    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val view = LocalView.current
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.let { w ->
-                // 뒤를 어둡게 하지 않고(깜빡임 원인), 창 기본 등장 효과도 끔 — 올라오는 건 안쪽 내용이 직접
-                w.setDimAmount(0f)
-                w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                w.setWindowAnimations(0)
-                // 창을 맨 위 시계·배터리 줄 뒤까지 넓혀 같은 회색으로 칠함(시스템 줄 자리를 비우지 않게)
-                @Suppress("DEPRECATION")
-                w.addFlags(
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
-                )
-                @Suppress("DEPRECATION")
-                w.statusBarColor = android.graphics.Color.TRANSPARENT
-                @Suppress("DEPRECATION")
-                w.navigationBarColor = android.graphics.Color.TRANSPARENT
-                WindowCompat.setDecorFitsSystemWindows(w, false)
-                w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                w.attributes = w.attributes.apply {
-                    if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    if (Build.VERSION.SDK_INT >= 30) { setFitInsetsTypes(0); setFitInsetsSides(0) }
-                }
-                WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = true   // 시계·배터리 글씨는 어둡게
-                WindowCompat.getInsetsController(w, view).isAppearanceLightNavigationBars = true
-            }
-        }
-        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        AnimatedVisibility(vis, enter = slideInVertically(tween(250)) { it }, exit = slideOutVertically(tween(220)) { it }) {
-            Column(
-                Modifier.fillMaxSize().background(FormBg).verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + maxOf(imeBottom, navBottom)),
-                content = content,
-            )
-        }
-    }
-}
-
 // ---------- 입력 양식(A안: 회색 바탕 + 흰 카드 묶음) ----------
 
 private val FormBg = Color(0xFFF2F2F6)
@@ -609,51 +568,69 @@ private fun DatePop(label: String, init: LocalDate, min: LocalDate? = null, max:
 @Composable
 fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    var editId by remember(req) { mutableStateOf(req.id) }
-    val found = remember(editId, Store.events) { editId?.let { Store.findEvent(it) } }
-    val base = found?.first ?: req.date
-    // 입력값(고칠 일정이 바뀌면 다시 채움)
-    var title by remember(editId) { mutableStateOf(found?.second?.title ?: "") }
-    var color by remember(editId) { mutableStateOf(found?.second?.color ?: "") }
-    var time by remember(editId) { mutableStateOf(found?.second?.time ?: "") }
-    var end by remember(editId) { mutableStateOf(found?.second?.end?.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) } ?: req.end.takeIf { editId == null }) }
-    var repeat by remember(editId) { mutableStateOf(found?.second?.repeat ?: "") }
-    var days by remember(editId) { mutableStateOf(found?.second?.days?.toSet() ?: emptySet()) }
-    var alarm by remember(editId) { mutableStateOf(found?.second?.alarm ?: false) }
-    var before by remember(editId) { mutableStateOf(found?.second?.before ?: 0) }
-    var titleErr by remember(editId) { mutableStateOf(false) }
-    // '+ 새 일정 추가'를 누른 상태 — 일정이 없는 날이나 끌어서 고른 기간이면 처음부터
-    var adding by remember(req) { mutableStateOf(req.id == null && (req.add || req.end != null || Store.cal.occ(req.date).isEmpty())) }
-    val formOpen = editId != null || adding               // 입력칸은 일정을 고르거나 새로 추가할 때만 펼침
-    var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 2 기간(날짜) · 4 알림
-    var popEnd by remember { mutableStateOf(false) }   // 기간 창을 끝 날짜부터 고르기로 열었는지
-    var lastTime by remember(editId) { mutableStateOf(time.ifEmpty { "09:00" }) }   // 시작 시간(하루 종일을 꺼도 이 시간으로)
-    var etime by remember(editId) { mutableStateOf(found?.second?.etime?.takeIf { it.isNotEmpty() } ?: addMin(time.ifEmpty { "09:00" }, 60)) }   // 끝 시간
-    var startD by remember(editId) { mutableStateOf(base) }   // 시작 날짜(기간 창에서 바꿀 수 있음)
-    var which by remember(editId, adding) { mutableStateOf(0) }   // 돌림판: 0 닫힘 · 1 시작 시간 · 2 끝 시간
-    var repOpen by remember(editId, adding) { mutableStateOf(false) }   // 반복 고르기 펼침
-    val fm = LocalFocusManager.current
-    var fromCards by remember(req) { mutableStateOf(false) }   // 카드에서 들어왔으면 취소 = 카드로 돌아감
-    val focus = remember { FocusRequester() }
-
-    // 새 일정 추가를 누르면 바로 제목 입력
-    LaunchedEffect(adding) { if (adding) { delay(250); runCatching { focus.requestFocus() } } }
+    val ctx = LocalContext.current
+    // 일정을 바로 고치거나(홈에서 누름) 새로 넣을 때는 목록 없이 곧장 편집 화면
+    val direct = remember(req) { req.id != null || req.add || req.end != null || Store.cal.occ(req.date).isEmpty() }
+    val sheetCloser = remember { arrayOfNulls<() -> Unit>(1) }
+    var busy by remember { mutableStateOf(false) }   // 두 번 눌러 두 번 열리지 않게
+    // 편집 화면(새 창)에서 저장·삭제하고 돌아오면 목록 창도 닫음, ✕·뒤로면 목록 그대로
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        busy = false
+        if (r.resultCode == Activity.RESULT_OK) sheetCloser[0]?.invoke() ?: onClose()
+    }
+    fun open(r: EditorReq) { if (!busy) { busy = true; launcher.launch(EditActivity.intent(ctx, r)) } }
+    if (direct) {
+        LaunchedEffect(req) { launcher.launch(EditActivity.intent(ctx, req)); onClose() }
+        return
+    }
 
     val list = remember(Store.events, Store.lunar, req.date) { dayOrder(req.date, Store.cal, Store.holidays) }   // 캘린더 칸과 같은 순서
-    // 그날 일정 목록(아래에서 올라오는 창)은 카드에서 들어왔을 때만 편집 화면 밑에 남겨 둠
-    val showList = !formOpen || fromCards
-    val sheetCloser = remember { arrayOfNulls<() -> Unit>(1) }
-    // 편집 전체창: 카드 목록으로 돌아가는 중이면 다 내려간 뒤 할 일
-    var pageAfter by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun leave(after: () -> Unit) { if (pageAfter == null) pageAfter = after }
-    // 저장·삭제·닫기: 편집창(과 밑의 목록 창)을 한 번에 내림 — 다시 올라오거나 깜빡이지 않게 끝까지 '닫는 중'으로 둠
-    var closing by remember { mutableStateOf(false) }
-    var pageGone by remember { mutableStateOf(false) }
-    fun finish() {
-        if (closing) return
-        closing = true
-        if (showList) sheetCloser[0]?.invoke()   // 목록 창도 같이 내려감(다 내려가면 onClose)
+    Sheet(onDismiss = onClose) { close ->
+        sheetCloser[0] = close
+        // 머리: 큰 날짜 + 요일 · 일정 수 · 음력, 오른쪽 +
+        DayHead(req.date, list.size, null, showAdd = true) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); open(req.copy(id = null, add = true, end = null))
+        }
+        // 그날 일정 2열 카드 — 누르면 편집 화면(새 창), 음력은 음력 창
+        DayCards(list, req.date) { o ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (o.isLunar) onOpenLunar(o.id) else open(req.copy(id = o.id, add = false, end = null))
+        }
     }
+}
+
+/** 일정 고치기·새 일정 화면(EditActivity 안). onDone(true) = 저장·삭제함, false = 그냥 닫음. */
+@Composable
+fun EventEditor(req: EditorReq, onDone: (Boolean) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val editId = req.id
+    val found = remember(editId) { editId?.let { Store.findEvent(it) } }
+    val base = found?.first ?: req.date
+    // 입력값
+    var title by remember { mutableStateOf(found?.second?.title ?: "") }
+    var color by remember { mutableStateOf(found?.second?.color ?: "") }
+    var time by remember { mutableStateOf(found?.second?.time ?: "") }
+    var end by remember { mutableStateOf(found?.second?.end?.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) } ?: req.end.takeIf { editId == null }) }
+    var repeat by remember { mutableStateOf(found?.second?.repeat ?: "") }
+    var days by remember { mutableStateOf(found?.second?.days?.toSet() ?: emptySet()) }
+    var alarm by remember { mutableStateOf(found?.second?.alarm ?: false) }
+    var before by remember { mutableStateOf(found?.second?.before ?: 0) }
+    var titleErr by remember { mutableStateOf(false) }
+    var pop by remember { mutableStateOf(0) }   // 따로 뜨는 창: 2 기간(날짜) · 4 알림
+    var popEnd by remember { mutableStateOf(false) }   // 기간 창을 끝 날짜부터 고르기로 열었는지
+    var lastTime by remember { mutableStateOf(time.ifEmpty { "09:00" }) }   // 시작 시간(하루 종일을 꺼도 이 시간으로)
+    var etime by remember { mutableStateOf(found?.second?.etime?.takeIf { it.isNotEmpty() } ?: addMin(time.ifEmpty { "09:00" }, 60)) }   // 끝 시간
+    var startD by remember { mutableStateOf(base) }   // 시작 날짜(기간 창에서 바꿀 수 있음)
+    var which by remember { mutableStateOf(0) }   // 돌림판: 0 닫힘 · 1 시작 시간 · 2 끝 시간
+    var repOpen by remember { mutableStateOf(false) }   // 반복 고르기 펼침
+    val fm = LocalFocusManager.current
+    val focus = remember { FocusRequester() }
+    var done by remember { mutableStateOf(false) }
+    fun finish(changed: Boolean) { if (!done) { done = true; fm.clearFocus(); onDone(changed) } }
+
+    // 새 일정이면 바로 제목 입력
+    LaunchedEffect(Unit) { if (editId == null) { delay(250); runCatching { focus.requestFocus() } } }
+
     fun save() {
         val t = time
         if (title.isBlank()) { titleErr = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); return }
@@ -665,115 +642,94 @@ fun EventSheet(req: EditorReq, onClose: () -> Unit, onOpenLunar: (String) -> Uni
             gid = found?.second?.gid ?: "",   // 구글 캘린더 일정이면 번호 그대로
             etime = if (t.isEmpty()) "" else etime,   // 맞지 않으면(하루짜리인데 시작보다 이름) 저장 때 빠짐
         )
-        if (Store.upsertEvent(startD, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fm.clearFocus(); finish() }
+        if (Store.upsertEvent(startD, ev)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); finish(true) }
     }
-    // ✕ · 뒤로 가기: 카드에서 들어왔으면 카드 목록으로, 아니면 닫기
-    fun cancel() {
-        fm.clearFocus()
-        if (fromCards && list.isNotEmpty()) leave { editId = null; adding = false; titleErr = false } else finish()
-    }
+    fun cancel() = finish(false)
+    BackHandler { cancel() }
 
-    if (showList) Sheet(onDismiss = onClose) { close ->
-        sheetCloser[0] = close
-        // 머리: 큰 날짜 + 요일 · 일정 수 · 음력, 오른쪽 +
-        DayHead(req.date, list.size, null, showAdd = true) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); editId = null; adding = true; fromCards = true
-        }
-        // 그날 일정 2열 카드 — 누르면 편집 전체창(음력은 음력 창)
-        DayCards(list, req.date) { o ->
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (o.isLunar) onOpenLunar(o.id) else { adding = false; editId = o.id; fromCards = true }
-        }
-    }
-
-    // 편집 전체창: 일정을 누르거나 새 일정을 누르면 아래에서 위로 올라와 화면 전체를 덮음(끌어내려도 안 닫힘)
-    if (formOpen && !pageGone) FullPage(
-        leaving = pageAfter != null || closing,
-        onGone = {
-            if (closing) { pageGone = true; if (!showList || sheetCloser[0] == null) onClose() }
-            else { val a = pageAfter; a?.invoke(); pageAfter = null }   // 할 일 먼저(목록으로) → 그다음 비움: 다시 올라오지 않게
-        },
-        onBack = ::cancel,
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    Column(
+        Modifier.fillMaxSize().background(FormBg).verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, top = statusTop + 8.dp, bottom = 16.dp + maxOf(imeBottom, navBottom)),
     ) {
-            run {
-                val pfm = LocalFocusManager.current   // 전체창 안의 포커스(키보드 내리기)
                 // 맨 위: ✕(카드 목록으로) · 저장
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press { pfm.clearFocus(); cancel() }, contentAlignment = Alignment.Center) {
-                        Icon(Ico.Close, "닫기", tint = G.Ink, modifier = Modifier.size(19.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(G.Accent).press { pfm.clearFocus(); save() }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
-                        Text("저장", style = ts(14.sp, W7, Color.White))
-                    }
-                }
-                // 날짜(작은 회색 글씨)
-                val tail = end?.let { if (it.year == startD.year && it.monthValue == startD.monthValue) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일" }
-                Text(
-                    dateText(startD) + (tail?.let { " ~ $it" } ?: ""),
-                    style = ts(12.sp, W7, Color(0xFF8A8B91), tnum = true), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
-                )
-                // ① 제목 · 색
-                FCard {
-                    CardTitle(title, { title = it; titleErr = false }, if (titleErr) "제목을 입력해 주세요" else "제목 추가", titleErr, focus) { pfm.clearFocus() }
-                    FLine()
-                    ColorRow(color, dot = 26.dp, pad = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) { color = it }
-                }
-
-                // ② 하루 종일 · 시작 · 끝(시간 칩을 누르면 그 줄 아래 돌림판)
-                val allDay = time.isEmpty()
-                fun setStart(t: String) {   // 시작을 옮기면 끝도 같은 만큼(하루짜리일 때)
-                    val d = mins(etime) - mins(lastTime)
-                    if (end == null && d > 0) etime = addMin(t, d)
-                    lastTime = t
-                    if (time.isNotEmpty()) time = t
-                }
-                val badEnd = !allDay && end == null && etime <= lastTime
-                FCard {
-                    FRow("하루 종일", onClick = { time = if (allDay) lastTime else ""; which = 0 }) {
-                        Switch(allDay, { on -> time = if (on) "" else lastTime; which = 0 }, small = true)
-                    }
-                    FLine()
-                    FRow("시작", value = dateText(startD), onClick = { popEnd = false; pop = 2 }) {
-                        // 하루 종일이어도 칩은 흐리게 남겨 둠 · 누르면 하루 종일을 끄고 돌림판
-                        TimeChip(lastTime, !allDay && which == 1, false, dim = allDay) { if (allDay) { time = lastTime; which = 1 } else which = if (which == 1) 0 else 1 }
-                    }
-                    AnimatedVisibility(!allDay && which == 1, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                        Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(lastTime) { setStart(it) } }
-                    }
-                    FLine()
-                    FRow("끝", value = dateText(end ?: startD), onClick = { popEnd = true; pop = 2 }) {
-                        TimeChip(etime, !allDay && which == 2, badEnd, dim = allDay) { if (allDay) { time = lastTime; which = 2 } else which = if (which == 2) 0 else 2 }
-                    }
-                    AnimatedVisibility(!allDay && which == 2, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                        Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(etime) { etime = it } }
-                    }
-                }
-                if (badEnd) Text("끝 시간이 시작보다 빨라요 · 이대로 저장하면 끝 시간은 빠져요", style = ts(12.sp, W5, G.Red), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
-
-                // ③ 알림 · 반복
-                FCard {
-                    FRow("알림", value = if (!allDay && alarm) beforeText(before) else "없음", chevron = true, enabled = !allDay, onClick = { pop = 4 })
-                    FLine()
-                    FRow(
-                        "반복", value = if (end != null) "기간 일정은 반복 안 함" else repeatLabel(repeat, days.ifEmpty { setOf(startD.dow) }),
-                        chevron = true, open = repOpen, enabled = end == null, onClick = { repOpen = !repOpen },
-                    )
-                    AnimatedVisibility(repOpen && end == null, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                        RepeatInline(startD, repeat, days, start = 12.dp, end = 12.dp) { r, d -> repeat = r; days = d }
-                    }
-                }
-
-                // ④ 고칠 때만: 일정 삭제
-                if (editId != null) {
-                    FCard {
-                        FRow("일정 삭제", tint = G.Red, center = true, onClick = {
-                            pfm.clearFocus()
-                            editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; finish()
-                        })
-                    }
-                }
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.offset(x = (-10).dp).size(38.dp).clip(CircleShape).press { fm.clearFocus(); cancel() }, contentAlignment = Alignment.Center) {
+                Icon(Ico.Close, "닫기", tint = G.Ink, modifier = Modifier.size(19.dp))
             }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(G.Accent).press { fm.clearFocus(); save() }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
+                Text("저장", style = ts(14.sp, W7, Color.White))
+            }
+        }
+        // 날짜(작은 회색 글씨)
+        val tail = end?.let { if (it.year == startD.year && it.monthValue == startD.monthValue) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일" }
+        Text(
+            dateText(startD) + (tail?.let { " ~ $it" } ?: ""),
+            style = ts(12.sp, W7, Color(0xFF8A8B91), tnum = true), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
+        )
+        // ① 제목 · 색
+        FCard {
+            CardTitle(title, { title = it; titleErr = false }, if (titleErr) "제목을 입력해 주세요" else "제목 추가", titleErr, focus) { fm.clearFocus() }
+            FLine()
+            ColorRow(color, dot = 26.dp, pad = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) { color = it }
+        }
+
+        // ② 하루 종일 · 시작 · 끝(시간 칩을 누르면 그 줄 아래 돌림판)
+        val allDay = time.isEmpty()
+        fun setStart(t: String) {   // 시작을 옮기면 끝도 같은 만큼(하루짜리일 때)
+            val d = mins(etime) - mins(lastTime)
+            if (end == null && d > 0) etime = addMin(t, d)
+            lastTime = t
+            if (time.isNotEmpty()) time = t
+        }
+        val badEnd = !allDay && end == null && etime <= lastTime
+        FCard {
+            FRow("하루 종일", onClick = { time = if (allDay) lastTime else ""; which = 0 }) {
+                Switch(allDay, { on -> time = if (on) "" else lastTime; which = 0 }, small = true)
+            }
+            FLine()
+            FRow("시작", value = dateText(startD), onClick = { popEnd = false; pop = 2 }) {
+                // 하루 종일이어도 칩은 흐리게 남겨 둠 · 누르면 하루 종일을 끄고 돌림판
+                TimeChip(lastTime, !allDay && which == 1, false, dim = allDay) { if (allDay) { time = lastTime; which = 1 } else which = if (which == 1) 0 else 1 }
+            }
+            AnimatedVisibility(!allDay && which == 1, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(lastTime) { setStart(it) } }
+            }
+            FLine()
+            FRow("끝", value = dateText(end ?: startD), onClick = { popEnd = true; pop = 2 }) {
+                TimeChip(etime, !allDay && which == 2, badEnd, dim = allDay) { if (allDay) { time = lastTime; which = 2 } else which = if (which == 2) 0 else 2 }
+            }
+            AnimatedVisibility(!allDay && which == 2, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { InlineTime(etime) { etime = it } }
+            }
+        }
+        if (badEnd) Text("끝 시간이 시작보다 빨라요 · 이대로 저장하면 끝 시간은 빠져요", style = ts(12.sp, W5, G.Red), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+
+        // ③ 알림 · 반복
+        FCard {
+            FRow("알림", value = if (!allDay && alarm) beforeText(before) else "없음", chevron = true, enabled = !allDay, onClick = { pop = 4 })
+            FLine()
+            FRow(
+                "반복", value = if (end != null) "기간 일정은 반복 안 함" else repeatLabel(repeat, days.ifEmpty { setOf(startD.dow) }),
+                chevron = true, open = repOpen, enabled = end == null, onClick = { repOpen = !repOpen },
+            )
+            AnimatedVisibility(repOpen && end == null, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                RepeatInline(startD, repeat, days, start = 12.dp, end = 12.dp) { r, d -> repeat = r; days = d }
+            }
+        }
+
+        // ④ 고칠 때만: 일정 삭제
+        if (editId != null) {
+            FCard {
+                FRow("일정 삭제", tint = G.Red, center = true, onClick = {
+                    fm.clearFocus()
+                    editId?.let { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Store.deleteEvent(it) }; finish(true)
+                })
+            }
+        }
     }
 
     when (pop) {

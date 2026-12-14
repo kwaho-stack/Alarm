@@ -132,7 +132,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
         val x1 = gl + cw * (pc.c1 + 1) - padR
         val y0 = gt + rh * pc.row + S.LANE_TOP + S.LANE * pc.lane
         val (bgs0, fg0) = S.colors(pc.occ.color)
-        // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게 · 이름은 가운데(하루짜리 칩은 그대로)
+        // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게(하루짜리 칩 색은 그대로)
         val long = pc.c1 > pc.c0 || pc.contL || pc.contR
         val bgs = if (long) IntArray(bgs0.size) { barBg(bgs0[it]) } else bgs0
         val fg = if (long) barFg(fg0) else fg0
@@ -146,7 +146,7 @@ fun drawCalWidget(p: Painter, w: Float, h: Float, ym: YearMonth, cal: CalData, h
             else -> 0f
         }
         val titleW = p.width(pc.occ.title, 9f, WFont.P600)
-        var tx = if (long) maxOf(x0 + 3f, (x0 + x1) / 2f - (lead + titleW) / 2f) else x0 + 3f
+        var tx = maxOf(x0 + 3f, (x0 + x1) / 2f - (lead + titleW) / 2f)   // 이름은 늘 가운데(넘치면 왼쪽부터)
         if (pc.occ.isLunar) {
             p.text("음", tx, y0 + 9.1f, 7.5f, WFont.P800, alpha(fg, a * 0.6f), clipR = x1 - 1f)
         } else if (pc.occ.time.isNotEmpty()) {

@@ -7,4 +7,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <!-- 일정 편집 화면: 처음부터 편집 화면과 같은 회색 바탕(열릴 때 흰색이 비치지 않게) -->
+    <style name="Theme.Gyeot.Form">
+        <item name="android:windowBackground">@color/form_bg</item>
+    </style>
 </resources>

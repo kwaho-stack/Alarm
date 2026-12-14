@@ -516,7 +516,7 @@ private fun DayBox(d: DayCell, isToday: Boolean, lit: Boolean, held: Boolean, ex
 @Composable
 private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float = 0f, onClick: () -> Unit) {
     val c0 = evColor(p.occ.color)
-    // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게 · 이름은 가운데(하루짜리 칩은 그대로)
+    // 여러 날 막대: 바탕은 더 연하게 · 글씨는 한 단계 진하게(하루짜리 칩 색은 그대로) · 이름은 모두 가운데
     val long = p.c1 > p.c0 || p.contL || p.contR
     val c = if (long) barColor(c0) else c0
     val (x, y, w) = chipGeom(p, cw, ch)
@@ -536,7 +536,7 @@ private fun Chip(p: Piece, cw: Dp, ch: Dp, dimmed: Boolean = false, sink: Float 
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (long) Arrangement.Center else Arrangement.Start,
+        horizontalArrangement = Arrangement.Center,   // 이름은 늘 가운데
     ) {
         // 같은 줄에 이번 달 부분이 보이면 바깥 달 부분은 막대만(제목·점 없이)
         if (!p.bare) {
