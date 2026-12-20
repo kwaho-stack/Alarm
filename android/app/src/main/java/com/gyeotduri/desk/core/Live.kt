@@ -36,11 +36,14 @@ class LiveChunks {
 
 enum class LiveEvent { CHANGED, ERROR, CLOSE }
 
-/** current = 처음 결과를 다 받은 target 번호들 · pending = 처음 결과에 문서가 있었는지(있으면 다 받은 뒤 한 번 맞춤). */
+/** current = 처음 결과를 다 받은 target 번호들 · pending = 처음 결과에 문서가 있었는지(있으면 다 받은 뒤 한 번 맞춤).
+ *  docs = 알림에 통째로 실려 온 바뀐 문서(따로 조회할 필요 없음) · noDoc = 내용 없이 알림만 온 것이 있었는지(조회해서 맞춤). */
 class LiveState(val targets: Set<Int>) {
     var aid = 0L
     val current = mutableSetOf<Int>()
     var pending = false
+    val docs = ArrayList<JSONObject>()
+    var noDoc = false
     val isCurrent get() = current.containsAll(targets)
 }
 
@@ -70,6 +73,8 @@ fun liveEvents(arrays: List<JSONArray>, st: LiveState): LiveEvent? {
                 continue
             }
             if (m.has("documentChange") || m.has("documentDelete") || m.has("documentRemove")) {
+                val doc = m.optJSONObject("documentChange")?.optJSONObject("document")
+                if (doc != null && doc.optString("name").isNotEmpty()) st.docs.add(doc) else st.noDoc = true
                 if (st.isCurrent) result = LiveEvent.CHANGED else st.pending = true
             }
         }
@@ -77,10 +82,10 @@ fun liveEvents(arrays: List<JSONArray>, st: LiveState): LiveEvent? {
     return result
 }
 
-/** events · lunar 에서 since 이후 바뀐 문서만 지켜보는 요청 두 개(target 2 · 4). */
+/** events · lunar · memos 에서 since 이후 바뀐 문서만 지켜보는 요청(target 2 · 4 · 6). */
 fun liveTargets(project: String, uid: String, since: String?): List<JSONObject> {
     val db = "projects/$project/databases/(default)"
-    return listOf("events", "lunar").mapIndexed { i, col ->
+    return KINDS.mapIndexed { i, col ->
         val q = JSONObject().put("from", JSONArray().put(JSONObject().put("collectionId", col)))
         if (since != null) q.put("where", JSONObject().put("fieldFilter", JSONObject()
             .put("field", JSONObject().put("fieldPath", "updatedAt"))
@@ -112,7 +117,8 @@ class LiveSession(private val project: String) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    fun run(token: String, uid: String, since: String?, onLive: () -> Unit, onChanged: () -> Unit, stop: () -> Boolean): Boolean {
+    /** onChanged(바뀐 문서들, 내용 없는 알림이 있었는지) */
+    fun run(token: String, uid: String, since: String?, onLive: () -> Unit, onChanged: (List<JSONObject>, Boolean) -> Unit, stop: () -> Boolean): Boolean {
         val msgs = liveTargets(project, uid, since)
         val form = buildString {
             append("count=").append(msgs.size).append("&ofs=0")
@@ -133,7 +139,12 @@ class LiveSession(private val project: String) {
             val first = LiveChunks().feed(h.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
             val items = first.flatMap { c -> (0 until c.length()).mapNotNull { c.optJSONArray(it) } }
             sid = items.firstOrNull()?.optJSONArray(1)?.optString(1).orEmpty()
-            if (sid.isEmpty() || liveEvents(items, st) == LiveEvent.ERROR) return false
+            when (liveEvents(items, st)) {
+                LiveEvent.ERROR -> return false
+                LiveEvent.CHANGED -> take(st, onChanged)
+                else -> {}
+            }
+            if (sid.isEmpty()) return false
         } finally { h.disconnect() }
         // 2) 받기: 서버가 붙잡고 있다가 바뀌면 바로 보냄(30초마다 '살아 있음', 1분쯤마다 다시 요청)
         while (!aborted) {
@@ -152,7 +163,7 @@ class LiveSession(private val project: String) {
                     when (liveEvents(arrays, st)) {
                         LiveEvent.ERROR -> return false
                         LiveEvent.CLOSE -> return true
-                        LiveEvent.CHANGED -> onChanged()
+                        LiveEvent.CHANGED -> take(st, onChanged)
                         null -> {}
                     }
                     if (st.isCurrent) onLive()
@@ -162,6 +173,12 @@ class LiveSession(private val project: String) {
             if (stop()) return true
         }
         return true
+    }
+
+    private fun take(st: LiveState, onChanged: (List<JSONObject>, Boolean) -> Unit) {
+        val docs = ArrayList(st.docs); val noDoc = st.noDoc
+        st.docs.clear(); st.noDoc = false
+        onChanged(docs, noDoc)
     }
 
     private fun open(u: String, token: String): HttpURLConnection =

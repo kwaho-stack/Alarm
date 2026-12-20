@@ -81,15 +81,17 @@ fun GyeotApp(startTab: Int = 0) {
             ) { t ->
                 when (t) {
                     0 -> HomeScreen(onOpen = { openReq = it; tab = 1 })
+                    2 -> MemoScreen()
                     else -> CalendarScreen(pager, openReq, onOpened = { openReq = null })
                 }
             }
-            TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+            // 메모를 쓰는 동안엔 탭 바를 숨김(자판 위로 글 쓸 자리를 넓게)
+            if (!(tab == 2 && MemoUi.open != null)) TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
-/** 아래 탭(애플처럼 반투명 흰 바 + 가는 윗선): 홈 · 캘린더 */
+/** 아래 탭(애플처럼 반투명 흰 바 + 가는 윗선): 홈 · 캘린더 · 메모장 */
 @Composable
 private fun TabBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
@@ -103,6 +105,7 @@ private fun TabBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier
         Row(Modifier.fillMaxWidth().height(TAB_H), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
             TabItem("홈", if (tab == 0) Ico.HomeOn else Ico.Home, tab == 0) { if (tab != 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTab(0) }
             TabItem("캘린더", if (tab == 1) Ico.CalOn else Ico.Cal, tab == 1) { if (tab != 1) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTab(1) }
+            TabItem("메모장", if (tab == 2) Ico.MemoOn else Ico.Memo, tab == 2) { if (tab != 2) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTab(2) }
         }
     }
 }
@@ -112,7 +115,7 @@ private fun TabItem(label: String, icon: ImageVector, on: Boolean, onClick: () -
     val color = if (on) G.Accent else Color(0xFFA1A1A8)
     Column(
         Modifier
-            .width(120.dp)
+            .width(100.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

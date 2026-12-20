@@ -45,9 +45,23 @@ class LiveTest {
 
     @Test fun targets() {
         val t = liveTargets("p", "U1", "2026-12-08T00:00:00Z")
-        assertEquals(listOf(2, 4), t.map { it.getJSONObject("addTarget").getInt("targetId") })
+        assertEquals(listOf(2, 4, 6), t.map { it.getJSONObject("addTarget").getInt("targetId") })
+        assertEquals("memos", t[2].getJSONObject("addTarget").getJSONObject("query").getJSONObject("structuredQuery").getJSONArray("from").getJSONObject(0).getString("collectionId"))
         val q = t[1].getJSONObject("addTarget").getJSONObject("query")
         assertEquals("projects/p/databases/(default)/documents/users/U1", q.getString("parent"))
         assertEquals("lunar", q.getJSONObject("structuredQuery").getJSONArray("from").getJSONObject(0).getString("collectionId"))
+    }
+
+    @Test fun docsCarried() {
+        val s = st()
+        liveEvents(arr("""[[1,[{"targetChange":{"targetChangeType":"CURRENT","targetIds":[2,4]}}]]]"""), s)
+        val got = liveEvents(arr("""[[2,[{"documentChange":{"document":{"name":"projects/p/databases/(default)/documents/users/u/memos/m1","fields":{}},"targetIds":[6]}}]]]"""), s)
+        assertEquals(LiveEvent.CHANGED, got)
+        assertEquals(1, s.docs.size)
+        assertEquals("memos", docCol(s.docs[0].getString("name")))
+        assertEquals(false, s.noDoc)
+        liveEvents(arr("""[[3,[{"documentDelete":{"document":"x"}}]]]"""), s)
+        assertEquals(true, s.noDoc)
+        assertEquals(null, docCol("projects/p/databases/(default)/documents/users/u/other/x"))
     }
 }

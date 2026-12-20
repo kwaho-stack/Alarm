@@ -62,15 +62,20 @@
     else { try { ok = !!(await api.memos_save(out)); } catch (e) { ok = false; } }
     setSaved(ok ? "ok" : "err");
   }
+  // 서버에 올리는 건 파이썬이 몰아서(10초 쉬면) — 넘어가거나 나갈 때는 바로 올려 달라고
+  async function flush() {
+    if (saveT) await saveNow();
+    if (!preview && api && api.memos_flush) { try { await api.memos_flush(); } catch (e) { /* 무시 */ } }
+  }
   function setSaved(st) {
     const el = $("#mm-saved");
     if (!el) return;
     clearTimeout(savedT);
+    // 글씨 없이 점만: 회색(깜빡) = 저장 중 · 초록 = 저장됨 · 빨강 = 저장 못 함. 글씨는 마우스를 올리면
     el.className = "mm-saved is-" + st;
-    if (st === "saving") el.innerHTML = '<i></i>저장 중';
-    else if (st === "err") el.innerHTML = '<i></i>저장하지 못했어요';
-    else el.innerHTML = '<i></i>' + (signed ? "계정에 저장됨" : "이 PC에 저장됨");
-    el.title = st === "ok" ? (signed ? "로그인한 다른 PC 에서도 그대로 보여요" : "로그인하면 다른 PC 에서도 볼 수 있어요") : "";
+    el.innerHTML = "<i></i>";
+    el.title = st === "saving" ? "저장 중" : st === "err" ? "저장하지 못했어요"
+      : signed ? "저장됨 · 로그인한 다른 기기에서도 그대로 보여요" : "이 PC에 저장됨 · 로그인하면 다른 기기에서도 볼 수 있어요";
   }
 
   // ---------- 날짜 ----------
@@ -170,6 +175,7 @@
   }
   function select(id, focus) {
     if (id === curId) return;
+    flush();
     dropEmpty(id);
     curId = id;
     render(focus);
@@ -214,14 +220,14 @@
     D.items = D.items.filter((x) => x.id !== m.id);
     curId = next ? next.id : null;
     render();
-    saveNow();
+    saveNow().then(flush);
   }
   function togglePin() {
     const m = memoOf(curId);
     if (!m) return;
     m.pin = m.pin ? 0 : Date.now();
     render();
-    if (!isEmpty(m)) save();
+    if (!isEmpty(m)) saveNow().then(flush);
   }
   async function copy() {
     const m = memoOf(curId);
@@ -303,7 +309,7 @@
       const mod = e.ctrlKey || e.metaKey;
       if (mod && (e.key === "n" || e.key === "N")) { e.preventDefault(); create(); }
       else if (mod && (e.key === "f" || e.key === "F")) { e.preventDefault(); $("#mm-q").focus(); $("#mm-q").select(); }
-      else if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); saveNow(); }
+      else if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); flush(); }
       else if (!e.target.closest("input, textarea") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         const v = visibleItems(); if (!v.length) return;
         e.preventDefault();
@@ -313,7 +319,7 @@
       }
     });
     // 창을 닫거나 숨기기 직전에 남은 저장
-    window.addEventListener("beforeunload", () => { if (saveT) saveNow(); });
+    window.addEventListener("beforeunload", () => { flush(); });
     // 날짜가 바뀌면(자정) '오늘 · 어제' 표시 다시
     setInterval(() => { if (!$("#panel-memo").hidden) renderList(); }, 60000);
   }
@@ -332,7 +338,8 @@
       render();
       if (!D.items.length) $("#mm-empty-new").focus();
     },
-    hide() { dropEmpty(null); if (saveT) saveNow(); disarm(); },
+    hide() { dropEmpty(null); flush(); disarm(); },
+    flush,
     setAccount(on) {
       if (signed === !!on) return;
       signed = !!on;

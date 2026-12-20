@@ -549,6 +549,7 @@ class App:
 
     def quit(self):
         self.quitting = True
+        _safe(lambda: self.cloud.flush(timeout=5))   # 아직 안 올린 메모가 있으면 올리고 끝냄
         try:
             if self.tray:
                 self.tray.stop()
@@ -689,6 +690,12 @@ class JsApi:
         if not self._app.activated:
             return False
         return self._app.cloud.save_from_ui("memos", data)
+
+    def memos_flush(self):
+        """미뤄 둔 메모를 지금 서버에 올림(다른 메모로 넘어갈 때 · 탭을 나갈 때 · 창을 내릴 때)."""
+        if self._app.activated:
+            self._app.cloud.flush()
+        return True
 
     def todos_load(self):
         """할 일 목록 {lists, items, cur, sort} (이 컴퓨터에만 저장)."""

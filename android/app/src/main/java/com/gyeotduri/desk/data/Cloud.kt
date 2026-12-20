@@ -18,6 +18,10 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.gyeotduri.desk.core.Canon
+import com.gyeotduri.desk.core.KINDS
+import com.gyeotduri.desk.core.docCol
+import com.gyeotduri.desk.core.flatMemos
+import com.gyeotduri.desk.core.unflatMemos
 import com.gyeotduri.desk.core.LiveSession
 import com.gyeotduri.desk.core.RemoteDoc
 import com.gyeotduri.desk.core.SyncState
@@ -55,6 +59,10 @@ import java.time.format.DateTimeFormatter
  * 로그인: 안드로이드 계정 고르기(Credential Manager) → 구글 ID 토큰 → Firebase(signInWithIdp) → refresh token 보관.
  * 동기화: Firestore REST(데스크톱과 같은 방식) — 고칠 때마다 + 다른 곳에서 바뀌면 곧바로(실시간 연결, core/Live.kt).
  *        실시간 연결이 안 되는 곳에서는 1분마다.
+ * 서버 비용(읽기·쓰기) 아끼기 — 전국 배포 기준, 데스크톱 cloud.py 와 같은 방식
+ *  · 실시간 연결 중: 바뀐 문서가 알림에 통째로 실려 옴 → 그대로 반영(따로 조회 안 함, 내가 올린 게 되돌아온 건 건너뜀)
+ *  · 실시간이 막힌 곳: meta 문서 하나만 읽고(읽기 1번) 고친 횟수가 바뀐 모음만 조회
+ *  · 메모: 휴대폰엔 바로 저장, 서버엔 10초 쉬었을 때 · 메모를 닫을 때 · 앱을 내릴 때 몰아서
  */
 object Cloud {
     private const val API_KEY = "AIzaSyAVmekAxw5WCusZIYkSl52WI3IUNkbMyJk"   // 웹 앱 공개용 식별자(비밀 아님)
@@ -68,6 +76,9 @@ object Cloud {
     private const val SYNC_EVERY = 60_000L          // 실시간 연결이 안 될 때
     private const val LIVE_RENEW = 50 * 60_000L     // 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
     private const val OVERLAP_S = 10L
+    private const val MEMO_DELAY = 10_000L          // 메모는 이만큼 쉬면 올림
+    private const val MEMO_MAX_WAIT = 60_000L       // 쉬지 않고 계속 써도 이만큼 지나면 올림
+    private const val EPOCH = "1970-01-01T00:00:00Z"
 
     data class Account(val uid: String, val email: String, val name: String, val photo: String)
 
@@ -91,8 +102,13 @@ object Cloud {
     private var idToken: String? = null
     private var idExp = 0L
     private val lock = Mutex()
-    private val kick = Channel<Unit>(Channel.CONFLATED)
+    /** true = 곧바로 맞춰 달라(일정 저장 · 실시간 알림) · false = 메모 올릴 때를 다시 계산. */
+    private val signals = Channel<Boolean>(Channel.UNLIMITED)
     @Volatile private var live = false
+    @Volatile private var needFull = true            // 실시간이 끊긴 뒤 첫 확인은 모든 모음을 훑음
+    @Volatile private var softDue: Long? = null      // 메모: 이때 서버에 올림
+    @Volatile private var softFirst: Long? = null
+    private val inbox = ArrayList<JSONObject>()      // 실시간 연결로 받은 문서(다음 동기화 때 반영)
 
     private class CloudError(msg: String, val code: Int = 0) : Exception(msg)
 
@@ -103,7 +119,8 @@ object Cloud {
         dir = ctx.applicationContext.noBackupFilesDir
         account = readAccount()
         photo = runCatching { File(dir, "photo.img").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }.getOrNull()
-        Store.onEdit = { kick.trySend(Unit) }
+        Store.onEdit = { requestSync() }
+        Store.onMemoEdit = { requestSoftSync() }
     }
 
     private fun file(name: String) = File(dir ?: error("Cloud.init 필요"), name)
@@ -256,16 +273,40 @@ object Cloud {
 
     // ---------- 동기화 ----------
 
-    fun requestSync() { kick.trySend(Unit) }
+    fun requestSync() { signals.trySend(true) }
+
+    /** 메모: 10초 쉬면 올림(계속 써도 1분마다는 올림). */
+    fun requestSoftSync() {
+        val now = System.currentTimeMillis()
+        val first = softFirst ?: now.also { softFirst = it }
+        softDue = minOf(now + MEMO_DELAY, first + MEMO_MAX_WAIT)
+        signals.trySend(false)
+    }
+
+    /** 아직 안 올린 메모가 있는지(앱을 내릴 때 바로 올리려고). */
+    val softPending get() = softDue != null
+
+    /** 미뤄 둔 메모를 지금 올림. */
+    suspend fun flushNow() {
+        if (softDue == null) return
+        softDue = null; softFirst = null
+        if (account != null) syncNow()
+    }
 
     /** 앱이 화면에 있는 동안 돌림: 고치면 곧바로(연달아 고치면 모아서) + 실시간 연결로 알림 오면 곧바로. */
     suspend fun loop() = coroutineScope {
         launch { listenLoop() }
         requestSync()
         while (true) {
-            val kicked = withTimeoutOrNull(SYNC_EVERY) { kick.receive() } != null
-            if (!kicked && live) continue     // 실시간 연결 중: 바뀌었다는 알림(또는 저장)이 올 때만 맞춤
-            if (kicked) { delay(1500); kick.tryReceive() }
+            val due = softDue
+            val wait = if (due == null) SYNC_EVERY else (due - System.currentTimeMillis()).coerceIn(0L, SYNC_EVERY)
+            val sig = if (wait <= 0L) signals.tryReceive().getOrNull() else withTimeoutOrNull(wait) { signals.receive() }
+            if (sig == false) continue                                   // 메모 올릴 때가 바뀜 → 다시 계산
+            val soft = softDue?.let { System.currentTimeMillis() >= it } == true
+            val poll = sig == null && due == null && !live               // 실시간이 막힌 곳: 1분마다 확인
+            if (sig != true && !soft && !poll) continue
+            if (sig == true) { delay(1500); while (signals.tryReceive().isSuccess) Unit }
+            softDue = null; softFirst = null
             if (account != null) syncNow()
         }
     }
@@ -277,15 +318,21 @@ object Cloud {
             while (true) {
                 val acc = account
                 val since = if (acc == null) null else withContext(Dispatchers.IO) { SyncState.parse(read("sync.json"), acc.uid).last }
-                if (acc == null || since == null) { live = false; delay(5_000); continue }   // 로그인 전 · 첫 동기화 전
+                if (acc == null || since == null) { dropLive(); delay(5_000); continue }   // 로그인 전 · 첫 동기화 전
                 val ok = runCatching { listenOnce(acc.uid, since) }.getOrDefault(false)
-                live = false
+                dropLive()
                 if (ok) { wait = 2_000L; continue }
                 idToken = null                       // 키 문제일 수 있으니 다음엔 새 키로
                 delay(wait)
                 wait = (wait * 2).coerceAtMost(300_000L)
             }
-        } finally { live = false }
+        } finally { dropLive() }
+    }
+
+    /** 실시간이 끊김 → 그동안 다른 기기가 바꾼 걸 놓치지 않게 다음 확인은 모든 모음을 훑음. */
+    private fun dropLive() {
+        if (live) needFull = true
+        live = false
     }
 
     private suspend fun listenOnce(uid: String, since: String): Boolean = coroutineScope {
@@ -296,7 +343,11 @@ object Cloud {
                 val started = System.currentTimeMillis()
                 s.run(token(), uid, since,
                     onLive = { live = true },
-                    onChanged = { requestSync() },
+                    onChanged = { docs, noDoc ->
+                        synchronized(inbox) { inbox.addAll(docs) }
+                        if (noDoc) needFull = true
+                        requestSync()
+                    },
                     stop = { account?.uid != uid || System.currentTimeMillis() - started > LIVE_RENEW })
             }
         } finally { watcher.cancel() }
@@ -305,27 +356,61 @@ object Cloud {
     suspend fun syncNow() = lock.withLock {
         val acc = account ?: return@withLock
         sync = Sync.Busy
+        val got = synchronized(inbox) { ArrayList(inbox).also { inbox.clear() } }
         sync = try {
             val tok = withContext(Dispatchers.IO) { token() }
             val st = withContext(Dispatchers.IO) { SyncState.parse(read("sync.json"), acc.uid) }
-            val since = st.last?.let { tsOf(it).minusSeconds(OVERLAP_S).toString() }
-            val docs = withContext(Dispatchers.IO) { listOf("events", "lunar").flatMap { query(acc.uid, it, since, tok) } }
-            // 받기 → 이 기기 일정에 반영(화면과 같은 스레드에서)
+            var since = st.last?.let { tsOf(it).minusSeconds(OVERLAP_S).toString() }
+            val docs = ArrayList<RemoteDoc>()
+            for (d in got) docCol(d.optString("name"))?.let { docs += remoteDoc(it, d) }
+            // 무엇을 조회할지: 처음 = 전부 · 실시간 연결 중 = 조회 안 함(알림에 문서가 실려 옴) ·
+            // 그 밖 = meta(읽기 1번)를 보고 고친 횟수가 바뀐 모음만
+            var meta: Map<String, Long>? = null
+            var cols: List<String> = emptyList()
+            if (st.last == null) {
+                meta = withContext(Dispatchers.IO) { meta(acc.uid, tok) }; cols = KINDS; since = null
+            } else if (!(live && !needFull)) {
+                val m = withContext(Dispatchers.IO) { meta(acc.uid, tok) }
+                meta = m
+                cols = if (needFull) KINDS else KINDS.filter { (m[it] ?: 0L) != (st.seen[it] ?: 0L) }
+            }
+            val q = since
+            docs += withContext(Dispatchers.IO) { cols.flatMap { query(acc.uid, it, q, tok) } }
+            meta?.let { m -> cols.forEach { st.seen[it] = m[it] ?: 0L }; needFull = false }
+            // 받기 → 이 기기에 반영(화면과 같은 스레드에서) — 바뀐 것만 파일에 씀
             val ev: MutableMap<String, Canon> = flatEvents(Store.events)
             val lun: MutableMap<String, Canon> = flatLunar(Store.lunar)
-            if (applyRemote(docs, ev, lun, st)) Store.applyRemote(unflatEvents(ev), unflatLunar(lun))
+            val mem: MutableMap<String, Canon> = flatMemos(Store.memos)
+            val ev0 = LinkedHashMap(ev); val lun0 = LinkedHashMap(lun); val mem0 = LinkedHashMap(mem)
+            if (applyRemote(docs, ev, lun, st, mem)) {
+                if (ev != ev0 || lun != lun0) Store.applyRemote(unflatEvents(ev), unflatLunar(lun))
+                if (mem != mem0) Store.applyRemoteMemos(unflatMemos(mem))
+            }
             // 올리기: 바뀐 것만
-            val writes = pendingWrites(ev, lun, st)
+            val writes = pendingWrites(ev, lun, st, mem)
             withContext(Dispatchers.IO) {
-                writes.chunked(400).forEach { commit(acc.uid, it, tok) }
+                writes.chunked(400).forEach { commit(acc.uid, it, tok, st) }
+                if (st.last == null && meta != null) st.last = EPOCH   // 서버가 비어 있어도 '처음 맞춤'은 끝난 것으로
                 write("sync.json", st.toJson())
             }
             Sync.Ok(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
         } catch (e: CloudError) {
+            synchronized(inbox) { inbox.addAll(0, got) }   // 못 맞춘 알림 문서는 다음에 다시
             Sync.Error(e.message ?: "동기화하지 못했어요")
         } catch (e: Exception) {
+            synchronized(inbox) { inbox.addAll(0, got) }
             Sync.Error("동기화하지 못했어요 (" + (e.message ?: e.javaClass.simpleName) + ")")
         }
+    }
+
+    /** 고친 횟수 문서(읽기 1번). 아직 없으면 빈 것. */
+    private fun meta(uid: String, tok: String): Map<String, Long> {
+        val text = try { http("GET", "$FS_URL/users/$uid/meta/sync", token = tok) } catch (e: CloudError) {
+            if (e.code == 404) return emptyMap()
+            throw e
+        }
+        val f = remoteDoc("meta", JSONObject(text)).fields
+        return KINDS.associateWith { (f[it] as? Number)?.toLong() ?: 0L }
     }
 
     private fun query(uid: String, col: String, since: String?, tok: String): List<RemoteDoc> {
@@ -340,16 +425,30 @@ object Cloud {
         return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.optJSONObject("document")?.let { remoteDoc(col, it) } }
     }
 
-    private fun commit(uid: String, writes: List<Pair<String, Canon?>>, tok: String) {
+    private fun commit(uid: String, writes: List<Pair<String, Canon?>>, tok: String, st: SyncState) {
         val arr = JSONArray()
+        val cols = ArrayList<String>()
         for ((key, c) in writes) {
             val col = key.substringBefore('|'); val id = key.substringAfter('|')
+            if (col !in cols) cols += col
             val fields = JSONObject().put("id", fsEnc(id)).put("deleted", fsEnc(c == null))
             c?.forEach { (k, v) -> fields.put(k, fsEnc(v)) }
             arr.put(JSONObject()
                 .put("update", JSONObject().put("name", "$FS_ROOT/users/$uid/$col/$id").put("fields", fields))
                 .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))))
         }
-        http("POST", "$FS_URL:commit", JSONObject().put("writes", arr).toString(), token = tok)
+        // 고친 횟수 +1(다른 기기가 meta 하나만 읽고 바뀐 걸 알 수 있게)
+        val tr = JSONArray()
+        cols.forEach { tr.put(JSONObject().put("fieldPath", it).put("increment", JSONObject().put("integerValue", "1"))) }
+        arr.put(JSONObject()
+            .put("update", JSONObject().put("name", "$FS_ROOT/users/$uid/meta/sync").put("fields", JSONObject()))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
+            .put("updateTransforms", tr))
+        val r = JSONObject(http("POST", "$FS_URL:commit", JSONObject().put("writes", arr).toString(), token = tok))
+        val res = r.optJSONArray("writeResults")?.let { w -> w.optJSONObject(w.length() - 1)?.optJSONArray("transformResults") }
+        cols.forEachIndexed { i, col ->
+            val n = res?.optJSONObject(i)?.optString("integerValue")?.toLongOrNull() ?: return@forEachIndexed
+            if (n == (st.seen[col] ?: 0L) + 1) st.seen[col] = n   // 그사이 다른 기기가 안 고쳤음 → 다음에 다시 조회할 필요 없음
+        }
     }
 }

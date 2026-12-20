@@ -111,6 +111,7 @@
   let greetIdx = 0;
   // 창이 트레이로 내려갈 때 호출 — 안 보이는 동안 바꿔 두어 다시 열면 이미 바뀌어 있음
   window.onHidden = function () {
+    if (window.Memo) window.Memo.flush();   // 창을 내리면 미뤄 둔 메모를 바로 올림
     let i = greetIdx;
     while (i === greetIdx) i = Math.floor(Math.random() * GREETINGS.length);
     greetIdx = i;

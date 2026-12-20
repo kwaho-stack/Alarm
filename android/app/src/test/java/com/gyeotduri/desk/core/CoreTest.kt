@@ -165,4 +165,51 @@ class CoreTest {
         val (b3, e3) = moveEvent(d("2026-12-31"), Ev("c", "종무식", time = "10:00"), 2)
         assertEquals(d("2027-01-02"), b3); assertEquals("", e3.end); assertEquals("10:00", e3.time)
     }
+
+    @Test fun memos() {
+        val raw = listOf(
+            Memo("a", "가\n나", "x".repeat(30000), 3, -1), Memo("a", "중복"), Memo("b", " ", "\n"), Memo("", "id 없음"),
+        )
+        val c = cleanMemos(raw)
+        assertEquals(1, c.size)
+        assertEquals("가 나", c[0].title); assertEquals(NOTE_BODY, c[0].body.length); assertEquals(0L, c[0].at)
+        // 데스크톱과 같은 memos.json
+        val j = memosToJson(listOf(Memo("m1", "회의", "1. 예산\n2. 인사", 0, 5)))
+        assertEquals(listOf(Memo("m1", "회의", "1. 예산\n2. 인사", 0, 5)), memosFromJson(j))
+        assertEquals(emptyList<Memo>(), memosFromJson("{\"x\":1}"))
+        // 이름 · 미리보기
+        assertEquals("내선번호", memoName(Memo("c", "", "\n내선번호\n총무 1234\n회계 2345")))
+        assertEquals("총무 1234  회계 2345", memoPreview(Memo("c", "", "\n내선번호\n총무 1234\n회계 2345")))
+        assertEquals("추가 내용 없음", memoPreview(Memo("d", "제목만")))
+        // 동기화: 받기 · 올리기
+        val st = SyncState("u1", null, linkedMapOf())
+        val mem = flatMemos(listOf(Memo("m1", "회의", "본문", 0, 5)))
+        val w = pendingWrites(emptyMap(), emptyMap(), st, mem)
+        assertEquals(listOf("memos|m1"), w.map { it.first })
+        val doc = RemoteDoc("memos", "m2", mapOf("title" to "", "body" to "폰", "pin" to 7L, "at" to 9L, "updatedAt" to "2026-12-20T00:00:00Z"), "2026-12-20T00:00:00Z")
+        assertTrue(applyRemote(listOf(doc), linkedMapOf(), linkedMapOf(), st, mem))
+        assertEquals(Memo("m2", "", "폰", 7, 9), unflatMemos(mem).first { it.id == "m2" })
+        assertTrue(pendingWrites(emptyMap(), emptyMap(), st, mem).isEmpty())
+        st.seen["memos"] = 4
+        assertEquals(4L, SyncState.parse(st.toJson(), "u1").seen["memos"])
+    }
+
+    @Test fun memoWhenAndBullets() {
+        val z = java.time.ZoneId.of("Asia/Seoul")
+        val now = java.time.ZonedDateTime.of(2026, 12, 20, 15, 0, 0, 0, z).toInstant().toEpochMilli()
+        val h = 3600_000L
+        assertEquals("오후 2:00", memoShortWhen(now - h, now, z))
+        assertEquals("어제", memoShortWhen(now - 24 * h, now, z))
+        assertEquals("12.1", memoShortWhen(now - 19 * 24 * h, now, z))
+        assertEquals("12월 20일 (일) 오후 3:00", memoLongWhen(now, now, z))
+        assertEquals("오늘", memoGroup(Memo("a", "x", at = now - h), now, z))
+        assertEquals("지난 7일", memoGroup(Memo("a", "x", at = now - 3 * 24 * h), now, z))
+        assertEquals("고정됨", memoGroup(Memo("a", "x", pin = 1, at = 0), now, z))
+        assertEquals("- 가\n- " to 6, bulletContinue("- 가", "- 가\n", 4))
+        assertEquals("1. 가\n2. " to 8, bulletContinue("1. 가", "1. 가\n", 5))
+        assertEquals("가\n" to 2, bulletContinue("가\n- ", "가\n- \n", 5))
+        assertEquals(null, bulletContinue("가", "가\n", 2))
+        assertEquals(listOf("b", "c", "a"), memoSorted(listOf(Memo("a", "x", at = 1), Memo("b", "x", pin = 5, at = 0), Memo("c", "x", at = 9))).map { it.id })
+        assertTrue(memoMatch(Memo("a", "Budget", "예산"), "budget")); assertTrue(!memoMatch(Memo("a", "x", "y"), "z"))
+    }
 }

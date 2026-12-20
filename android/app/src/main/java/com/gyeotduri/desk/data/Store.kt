@@ -12,6 +12,9 @@ import com.gyeotduri.desk.core.Ev
 import com.gyeotduri.desk.core.Holidays
 import com.gyeotduri.desk.core.LunarEv
 import com.gyeotduri.desk.core.LunarTable
+import com.gyeotduri.desk.core.Memo
+import com.gyeotduri.desk.core.memosFromJson
+import com.gyeotduri.desk.core.memosToJson
 import com.gyeotduri.desk.core.cleanEvent
 import com.gyeotduri.desk.core.cleanLunar
 import com.gyeotduri.desk.core.dayInfo
@@ -35,6 +38,9 @@ object Store {
         private set
     var lunar by mutableStateOf<List<LunarEv>>(emptyList())
         private set
+    /** 메모장(데스크톱과 같은 memos.json). */
+    var memos by mutableStateOf<List<Memo>>(emptyList())
+        private set
     var minute by mutableIntStateOf(DEFAULT_MINUTE)
         private set
     var enabled by mutableStateOf(true)
@@ -52,6 +58,8 @@ object Store {
 
     /** 사용자가 일정을 고친 뒤 부름(클라우드 동기화 요청). */
     var onEdit: (() -> Unit)? = null
+    /** 사용자가 메모를 고친 뒤 부름(쓰는 중에 계속 바뀌므로 클라우드엔 몰아서 올림). */
+    var onMemoEdit: (() -> Unit)? = null
     /** 일정이 바뀐 뒤 부름(고침 · 동기화로 받음) — 홈 화면 위젯 다시 그리기. */
     var onChange: (() -> Unit)? = null
 
@@ -71,6 +79,7 @@ object Store {
         table = asset("lunar_months.json")?.let { runCatching { LunarTable.parse(it) }.getOrNull() }
         events = eventsFromJson(read(d, "events.json"))
         lunar = lunarFromJson(read(d, "lunar.json"))
+        memos = memosFromJson(read(d, "memos.json"))
         val cfg = runCatching { JSONObject(read(d, "config.json") ?: "{}") }.getOrDefault(JSONObject())
         minute = cfg.optInt("minute", DEFAULT_MINUTE).coerceIn(0, 59)
         enabled = cfg.optBoolean("enabled", true)
@@ -164,6 +173,30 @@ object Store {
         write("lunar.json", lunarToJson(lunar))
         onEdit?.invoke()
         onChange?.invoke()
+    }
+
+    // ---------- 메모장 ----------
+
+    /** 메모 저장(새로 · 고침). 제목·본문이 다 비면 지움. */
+    fun putMemo(m: Memo) {
+        if (m.isEmpty) { deleteMemo(m.id); return }
+        val i = memos.indexOfFirst { it.id == m.id }
+        memos = if (i >= 0) memos.toMutableList().also { it[i] = m } else memos + m
+        write("memos.json", memosToJson(memos))
+        onMemoEdit?.invoke()
+    }
+
+    fun deleteMemo(id: String) {
+        if (memos.none { it.id == id }) return
+        memos = memos.filter { it.id != id }
+        write("memos.json", memosToJson(memos))
+        onMemoEdit?.invoke()
+    }
+
+    /** 클라우드에서 받아 온 메모로 바꾸기(다시 올리지 않음). */
+    fun applyRemoteMemos(list: List<Memo>) {
+        memos = list
+        write("memos.json", memosToJson(memos))
     }
 
     // ---------- 매 시 기록 알림 · 평일/휴일 ----------

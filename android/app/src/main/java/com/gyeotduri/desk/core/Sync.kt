@@ -9,6 +9,8 @@ import java.time.LocalDate
  * 클라우드 동기화 — 데스크톱 cloud.py 와 같은 규칙(같은 Firestore 구조).
  * users/{uid}/events/{id} = {id, base, title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
  * users/{uid}/lunar/{id}  = {id, title, color, lm, ld, yearly, ly?, deleted, updatedAt}
+ * users/{uid}/memos/{id}  = {id, title, body, pin, at, deleted, updatedAt}     (메모장)
+ * users/{uid}/meta/sync   = {events, lunar, memos: 고친 횟수}   (올릴 때마다 그 모음 +1 → 다른 기기는 이것 하나만 읽고 바뀐 모음만 조회)
  * 이 기기에서 서버와 마지막으로 맞춘 내용(synced: "events|id" → 정규 JSON)과 비교해 바뀐 것만 주고받음.
  */
 
@@ -121,18 +123,30 @@ fun remoteDoc(col: String, doc: JSONObject): RemoteDoc {
 
 fun tsOf(s: String?): Instant = runCatching { Instant.parse(s) }.getOrDefault(Instant.EPOCH)
 
-/** 이 기기 동기화 기록: last = 받아 온 가장 새 updatedAt, synced = 서버와 맞춘 내용. */
-data class SyncState(val uid: String, var last: String?, val synced: MutableMap<String, String>) {
+/** 동기화하는 모음(Firestore 컬렉션 이름). */
+val KINDS = listOf("events", "lunar", "memos")
+
+/** 문서 이름 …/users/{uid}/{모음}/{id} → 모음(모르는 것이면 null). */
+fun docCol(name: String): String? = name.split('/').let { p -> if (p.size >= 2 && p[p.size - 2] in KINDS) p[p.size - 2] else null }
+
+/** 이 기기 동기화 기록: last = 받아 온 가장 새 updatedAt, synced = 서버와 맞춘 내용,
+ *  seen = 모음별로 '여기까지는 다 받았다'고 확인한 서버의 고친 횟수(meta). */
+data class SyncState(
+    val uid: String, var last: String?, val synced: MutableMap<String, String>,
+    val seen: MutableMap<String, Long> = linkedMapOf(),
+) {
     fun toJson(): String = JSONObject().put("uid", uid).put("last", last ?: JSONObject.NULL)
-        .put("synced", JSONObject(synced as Map<*, *>)).toString()
+        .put("synced", JSONObject(synced as Map<*, *>)).put("seen", JSONObject(seen as Map<*, *>)).toString()
 
     companion object {
         fun parse(text: String?, uid: String): SyncState {
             val o = runCatching { JSONObject(text ?: "") }.getOrNull()
             if (o == null || o.optString("uid") != uid) return SyncState(uid, null, linkedMapOf())
             val s = o.optJSONObject("synced") ?: JSONObject()
+            val sn = o.optJSONObject("seen") ?: JSONObject()
             return SyncState(uid, o.optString("last").takeIf { !o.isNull("last") && it.isNotEmpty() },
-                s.keys().asSequence().associateWith { s.optString(it) }.toMutableMap())
+                s.keys().asSequence().associateWith { s.optString(it) }.toMutableMap(),
+                sn.keys().asSequence().associateWith { sn.optLong(it) }.toMutableMap())
         }
     }
 }
@@ -141,11 +155,14 @@ data class SyncState(val uid: String, var last: String?, val synced: MutableMap<
  * 받아 온 문서를 이 기기 내용(ev·lun: id → 정규 모양)에 반영. 바뀌었으면 true.
  * 데스크톱 cloud.py _sync 의 '받기'와 같은 규칙.
  */
-fun applyRemote(docs: List<RemoteDoc>, ev: MutableMap<String, Canon>, lun: MutableMap<String, Canon>, st: SyncState): Boolean {
+fun applyRemote(
+    docs: List<RemoteDoc>, ev: MutableMap<String, Canon>, lun: MutableMap<String, Canon>, st: SyncState,
+    mem: MutableMap<String, Canon> = linkedMapOf(),
+): Boolean {
     var changed = false
     var newest = st.last
     for (d in docs) {
-        val cur = if (d.col == "events") ev else lun
+        val cur = when (d.col) { "events" -> ev; "memos" -> mem; else -> lun }
         if (d.updated != null && (newest == null || tsOf(d.updated) > tsOf(newest))) newest = d.updated
         val key = d.col + "|" + d.id
         if (d.fields["deleted"] == true) {
@@ -154,10 +171,14 @@ fun applyRemote(docs: List<RemoteDoc>, ev: MutableMap<String, Canon>, lun: Mutab
             if (cur.remove(d.id) != null) changed = true
             continue
         }
-        val c = if (d.col == "events") {
-            val base = parseDate(d.fields["base"] as? String ?: "") ?: continue
-            canonEvent(base, evFrom(d.id, d.fields))
-        } else canonLunar(lunFrom(d.id, d.fields))
+        val c = when (d.col) {
+            "events" -> {
+                val base = parseDate(d.fields["base"] as? String ?: "") ?: continue
+                canonEvent(base, evFrom(d.id, d.fields))
+            }
+            "memos" -> canonMemo(memoFrom(d.id, d.fields))
+            else -> canonLunar(lunFrom(d.id, d.fields))
+        }
         c ?: continue
         val j = canonJson(c)
         if (st.synced[key] == j) continue   // 이미 맞춘 내용 → 이 기기에서 고친 게 있으면 그대로
@@ -169,10 +190,13 @@ fun applyRemote(docs: List<RemoteDoc>, ev: MutableMap<String, Canon>, lun: Mutab
 }
 
 /** 올릴 것: 서버와 맞춘 내용과 다른 것(c) · 이 기기에서 지운 것(null). synced 도 함께 갱신. */
-fun pendingWrites(ev: Map<String, Canon>, lun: Map<String, Canon>, st: SyncState): List<Pair<String, Canon?>> {
+fun pendingWrites(
+    ev: Map<String, Canon>, lun: Map<String, Canon>, st: SyncState, mem: Map<String, Canon> = emptyMap(),
+): List<Pair<String, Canon?>> {
     val now = linkedMapOf<String, Canon>()
     ev.forEach { (k, v) -> now["events|$k"] = v }
     lun.forEach { (k, v) -> now["lunar|$k"] = v }
+    mem.forEach { (k, v) -> now["memos|$k"] = v }
     val out = mutableListOf<Pair<String, Canon?>>()
     for ((key, c) in now) {
         val j = canonJson(c)

@@ -41,6 +41,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) fromWidget(intent)
     }
 
+    /** 앱을 내리면 아직 안 올린 메모를 바로 올림(화면에 없을 땐 동기화가 멈추므로). */
+    override fun onStop() {
+        super.onStop()
+        if (Cloud.softPending) lifecycleScope.launch { Cloud.flushNow() }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         fromWidget(intent)

@@ -19,9 +19,15 @@
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
   users/{uid}/memos/{id}  = {title, body, pin, at, deleted, updatedAt}      (메모장 — PC 끼리)
+  users/{uid}/meta/sync   = {events, lunar, memos: 고친 횟수}   (올릴 때마다 그 모음 +1)
   1) 받기: 마지막으로 받은 뒤 바뀐 문서만(updatedAt 기준) → 이 PC 파일에 반영(지움 = deleted)
   2) 올리기: 마지막으로 서버와 맞춘 내용(synced)과 다른 것만 올림, 없어진 것은 deleted 로
   같은 일정을 양쪽에서 동시에 고친 경우는 서버(나중에 받은 쪽)가 이김.
+
+서버 비용(읽기·쓰기 횟수) 아끼기 — 전국 배포 기준
+  · 실시간 연결 중: 바뀐 문서가 알림에 통째로 실려 옴 → 그대로 반영, 따로 조회 안 함(내가 올린 것이 되돌아온 건 그냥 건너뜀)
+  · 실시간이 막힌 곳: 2분마다 meta 문서 하나만 읽고(읽기 1번), 횟수가 바뀐 모음만 조회
+  · 메모: 이 PC 파일엔 바로 저장, 서버엔 10초 쉬었을 때 · 다른 메모로 넘어갈 때 · 창을 내릴 때 몰아서
 
 표준 라이브러리만 사용(urllib · http.server · ctypes).
 """
@@ -50,7 +56,10 @@ WEB_URL = "kwaho-stack.github.io/Alarm"
 FS_ROOT = f"projects/{PROJECT}/databases/(default)/documents"
 FS_URL = "https://firestore.googleapis.com/v1/" + FS_ROOT
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=" + API_KEY
-SYNC_EVERY = 60          # 초: 실시간 연결이 안 될 때 이만큼마다 받아 오기
+SYNC_EVERY = 120         # 초: 실시간 연결이 안 될 때 이만큼마다 meta 확인(읽기 1번)
+MEMO_DELAY = 10          # 초: 메모는 이만큼 쉬면 서버에 올림
+MEMO_MAX_WAIT = 60       # 초: 쉬지 않고 계속 써도 이만큼 지나면 올림
+EPOCH = "1970-01-01T00:00:00.000000Z"
 LISTEN_URL = "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel"
 LISTEN_DB = f"projects/{PROJECT}/databases/(default)"
 LISTEN_RENEW = 50 * 60   # 초: 로그인 키(1시간)가 끝나기 전에 연결을 새로 엶
@@ -411,11 +420,22 @@ def listen_events(arrays, state):
                         result = "changed"
                 continue
             if any(k in m for k in ("documentChange", "documentDelete", "documentRemove")):
+                doc = (m.get("documentChange") or {}).get("document")
+                if isinstance(doc, dict) and doc.get("name"):
+                    state.setdefault("docs", []).append(doc)    # 바뀐 문서가 통째로 옴 → 따로 조회할 필요 없음
+                else:
+                    state["nodoc"] = True                       # 내용 없이 알림만 → 조회해서 맞춤
                 if state["current"] >= state["targets"]:
                     result = "changed"
                 else:
                     state["pending"] = True
     return result
+
+
+def doc_col(doc):
+    """문서 이름 …/users/{uid}/{모음}/{id} → 모음 이름(모르는 것이면 None)."""
+    parts = str(doc.get("name") or "").split("/")
+    return parts[-2] if len(parts) >= 2 and parts[-2] in KINDS else None
 
 
 def listen_targets(uid, since):
@@ -429,6 +449,13 @@ def listen_targets(uid, since):
         out.append({"database": LISTEN_DB, "addTarget": {"targetId": 2 + 2 * i,
                     "query": {"parent": f"{FS_ROOT}/users/{uid}", "structuredQuery": q}}})
     return out
+
+
+def _quiet(fn):
+    try:
+        fn()
+    except Exception:
+        pass
 
 
 def _listen_url(**q):
@@ -448,7 +475,8 @@ class Cloud:
         self.rev = 0                                     # 받아 온 내용으로 파일이 바뀔 때마다 +1
         self._base = {}                                  # 화면이 마지막으로 불러간 내용: kind → (rev, flat)
         self._sync_lock = threading.Lock()
-        self._kick = threading.Event()
+        self._kick = threading.Event()                   # 곧바로 맞춰 달라(일정 저장 · 실시간 알림)
+        self._wake = threading.Event()                   # 기다리던 반복을 깨움(위 + 메모 올릴 때 다시 계산)
         self._id_token, self._id_exp = None, 0.0
         self._login = None                               # 진행 중인 브라우저 로그인
         self._login_state = {"state": "idle"}
@@ -456,6 +484,11 @@ class Cloud:
         self._thread = None
         self._listen_thread = None
         self.live = False                                # 실시간 연결이 살아 있는지
+        self._inbox = []                                 # 실시간 연결로 받은 문서(다음 동기화 때 반영)
+        self._inbox_lock = threading.Lock()
+        self._need_full = True                           # 실시간이 끊긴 뒤 첫 확인은 모든 모음을 훑음
+        self._soft_due = None                            # 메모: 이때 서버에 올림
+        self._soft_first = None
         self.http = _http                                # 통신(테스트에서 가짜로 바꿔 끼움)
 
     # ---- 파일
@@ -626,7 +659,10 @@ class Cloud:
             self._base[kind] = (self.rev, flat_new)
         if merged:
             self._safe_change()
-        self.request_sync()
+        if kind == "memos":
+            self.request_soft_sync()      # 메모는 쓰는 중에 계속 바뀌므로 몰아서 올림
+        else:
+            self.request_sync()
         return ok
 
     def _safe_change(self):
@@ -641,11 +677,19 @@ class Cloud:
             return
         def loop():
             while True:
-                kicked = self._kick.wait(SYNC_EVERY)
-                if not kicked and self.live:
-                    continue        # 실시간 연결 중: 바뀌었다는 알림(또는 저장)이 올 때만 맞춤 — 따로 확인 안 함
-                time.sleep(1.5 if kicked else 0)   # 연달아 저장하면 한 번에 올림
+                due = self._soft_due
+                wait = SYNC_EVERY if due is None else max(0.0, min(SYNC_EVERY, due - time.time()))
+                signaled = self._wake.wait(wait)
+                self._wake.clear()
+                hard = self._kick.is_set()
+                soft = self._soft_due is not None and time.time() >= self._soft_due
+                poll = not signaled and due is None and not self.live   # 실시간이 막힌 곳: 2분마다 확인
+                if not (hard or soft or poll):
+                    continue        # 실시간 연결 중엔 알림(또는 저장)이 올 때만 · 메모는 올릴 때까지 다시 기다림
+                if hard:
+                    time.sleep(1.5)  # 연달아 저장하면 한 번에 올림
                 self._kick.clear()
+                self._soft_due = self._soft_first = None
                 if self.account():
                     try:
                         self.sync()
@@ -660,6 +704,28 @@ class Cloud:
 
     def request_sync(self):
         self._kick.set()
+        self._wake.set()
+
+    def request_soft_sync(self):
+        """메모: 10초 쉬면 올림(계속 써도 1분마다는 올림)."""
+        now = time.time()
+        if self._soft_first is None:
+            self._soft_first = now
+        self._soft_due = min(now + MEMO_DELAY, self._soft_first + MEMO_MAX_WAIT)
+        self._wake.set()   # 기다리는 시간을 다시 계산하게 깨움(곧바로 올리지는 않음)
+
+    def flush(self, timeout=None):
+        """미뤄 둔 메모를 지금 올림. timeout 을 주면 그만큼만 기다림(프로그램 끝낼 때)."""
+        if self._soft_due is None:
+            return
+        if timeout is None:
+            self.request_sync()
+            return
+        self._soft_due = self._soft_first = None
+        if self.account():
+            t = threading.Thread(target=lambda: _quiet(self.sync), daemon=True)
+            t.start()
+            t.join(timeout)
 
     # ---- 실시간 연결: 바뀌면 서버가 바로 알려 줌 → 곧바로 동기화
     def _listen_loop(self):
@@ -668,19 +734,33 @@ class Cloud:
             acc = self.account()
             last = (self._read("sync.json", {}) or {}).get("last") if acc else None
             if not acc or not last:          # 로그인 전 · 첫 동기화 전에는 기다림
-                self.live = False
+                self._drop_live()
                 time.sleep(5)
                 continue
             try:
                 ok = self._listen_once(acc["uid"], last)
             except Exception:
                 ok = False
-            self.live = False
+            self._drop_live()
             if ok:
                 wait = 2
                 continue
             time.sleep(wait)                 # 잘 안 되면 점점 길게 쉬었다가 다시(최대 5분)
             wait = min(wait * 2, 300)
+
+    def _drop_live(self):
+        """실시간이 끊김 → 그동안 다른 기기가 바꾼 걸 놓치지 않게 다음 확인은 모든 모음을 훑음."""
+        if self.live:
+            self._need_full = True
+        self.live = False
+
+    def _take(self, state):
+        """실시간 연결로 받은 문서를 다음 동기화 때 반영하도록 넘김."""
+        docs = state.pop("docs", None) or []
+        if state.pop("nodoc", False):
+            self._need_full = True
+        with self._inbox_lock:
+            self._inbox.extend(docs)
 
     def _listen_once(self, uid, since):
         """연결 하나를 열어 두고 알림을 기다림. 정상적으로 다시 열어야 할 때 True, 오류면 False."""
@@ -699,8 +779,12 @@ class Cloud:
             first = _Chunks().feed(r.read().decode("utf-8"))
         sid = first[0][0][1][1]
         state = {"aid": 0, "current": set(), "targets": {m["addTarget"]["targetId"] for m in msgs}, "pending": False}
-        if listen_events([a for c in first for a in c], state) == "error":
+        got = listen_events([a for c in first for a in c], state)
+        if got == "error":
             return False
+        if got == "changed":
+            self._take(state)
+            self.request_sync()
         started = time.time()
         while True:
             q = {"RID": "rpc", "SID": sid, "CI": "0", "AID": str(state["aid"]), "TYPE": "xmlhttp"}
@@ -720,9 +804,10 @@ class Cloud:
                         return False
                     if got == "close":
                         return True
-                    if state["current"] >= state["targets"]:
+                    if state["current"] >= state["targets"] and not self.live:
                         self.live = True
                     if got == "changed":
+                        self._take(state)
                         self.request_sync()
                     acc = self.account()
                     if not acc or acc["uid"] != uid or time.time() - started > LISTEN_RENEW:
@@ -742,6 +827,17 @@ class Cloud:
         rows = self.http("POST", f"{FS_URL}/users/{uid}:runQuery", {"structuredQuery": q}, token=token, timeout=30)
         return [r["document"] for r in rows if isinstance(r, dict) and r.get("document")]
 
+    def _meta(self, uid, token):
+        """고친 횟수 문서(읽기 1번). 아직 없으면 {}."""
+        try:
+            d = self.http("GET", f"{FS_URL}/users/{uid}/meta/sync", token=token)
+        except CloudError as e:
+            if e.code == 404:
+                return {}
+            raise
+        _, f = doc_data(d)
+        return {k: int(f.get(k) or 0) for k in KINDS}
+
     def sync(self, first=False):
         """받기 → 올리기. 결과 상태를 돌려줌."""
         with self._sync_lock:
@@ -754,6 +850,8 @@ class Cloud:
         self._status = dict(self._status, state="syncing", error=None)
         self._emit()
         changed = False
+        with self._inbox_lock:
+            inbox, self._inbox = self._inbox, []
         try:
             token = self.id_token()
             uid = acc["uid"]
@@ -761,10 +859,28 @@ class Cloud:
             if st.get("uid") != uid:
                 st = {"uid": uid, "last": None, "synced": {}}
             synced = st.get("synced") or {}
+            seen = {k: int(v or 0) for k, v in (st.get("seen") or {}).items()}
             since = None
             if st.get("last"):
                 since = (_ts(st["last"]) - _dt.timedelta(seconds=OVERLAP)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-            remote = {c: self._query(uid, c, since, token) for c in KINDS}
+            # 무엇을 조회할지: 처음 = 전부 · 실시간 연결 중 = 조회 안 함(알림에 문서가 실려 옴) ·
+            # 그 밖 = meta(읽기 1번)를 보고 횟수가 바뀐 모음만
+            remote = {c: [] for c in KINDS}
+            for d in inbox:
+                c = doc_col(d)
+                if c:
+                    remote[c].append(d)
+            meta, cols = None, ()
+            if not st.get("last"):
+                meta, cols, since = self._meta(uid, token), KINDS, None
+            elif not (self.live and not self._need_full):
+                meta = self._meta(uid, token)
+                cols = KINDS if self._need_full else tuple(c for c in KINDS if meta.get(c, 0) != seen.get(c, 0))
+            for c in cols:
+                remote[c] += self._query(uid, c, since, token)
+            if meta is not None:
+                seen.update({c: meta.get(c, 0) for c in cols})
+                self._need_full = False
             # 1) 받기 → 이 PC 파일에 반영
             newest = st.get("last")
             with self.lock:
@@ -791,7 +907,7 @@ class Cloud:
                         if not c:
                             continue
                         if synced.get(key) == _js(c):
-                            continue   # 이미 맞춘 내용(겹쳐 받은 것) → 이 PC 에서 고치거나 지운 게 있으면 그대로 둠
+                            continue   # 이미 맞춘 내용(내가 올린 것이 되돌아옴 · 겹쳐 받음) → 그대로
                         synced[key] = _js(c)
                         if cur.get(did) != c:
                             cur[did] = c
@@ -816,22 +932,41 @@ class Cloud:
                 writes.append((key, None))
                 synced.pop(key, None)
             for i in range(0, len(writes), 400):
+                chunk = writes[i:i + 400]
                 body = {"writes": []}
-                for key, c in writes[i:i + 400]:
+                cols_w = []
+                for key, c in chunk:
                     col, did = key.split("|", 1)
+                    if col not in cols_w:
+                        cols_w.append(col)
                     fields = {"id": enc(did), "deleted": enc(c is None)}
                     if c is not None:
                         fields.update({k: enc(v) for k, v in c.items()})
                     body["writes"].append({"update": {"name": f"{FS_ROOT}/users/{uid}/{col}/{did}", "fields": fields},
                                            "updateTransforms": [{"fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"}]})
-                self.http("POST", f"{FS_URL}:commit", body, token=token, timeout=30)
-            st.update({"last": newest, "synced": synced})
+                # 고친 횟수 +1(다른 기기가 meta 하나만 읽고 바뀐 걸 알 수 있게)
+                body["writes"].append({"update": {"name": f"{FS_ROOT}/users/{uid}/meta/sync", "fields": {}},
+                                       "updateMask": {"fieldPaths": []},
+                                       "updateTransforms": [{"fieldPath": c, "increment": {"integerValue": "1"}} for c in cols_w]})
+                r = self.http("POST", f"{FS_URL}:commit", body, token=token, timeout=30)
+                res = ((r.get("writeResults") or [{}])[-1] or {}).get("transformResults") or []
+                for c, v in zip(cols_w, res):
+                    n = int(dec(v) or 0)
+                    if n == seen.get(c, 0) + 1:
+                        seen[c] = n        # 그사이 다른 기기가 안 고쳤음 → 다음 확인 때 다시 조회할 필요 없음
+            if not newest and (meta is not None or st.get("last")):
+                newest = EPOCH             # 서버가 비어 있어도 '처음 맞춤'은 끝난 것으로
+            st.update({"last": newest, "synced": synced, "seen": seen})
             self._write("sync.json", st)
             self._status = {"state": "ok", "at": _dt.datetime.now().strftime("%H:%M"), "error": None,
                             "uploaded": uploaded if first else self._status.get("uploaded")}
         except CloudError as e:
+            with self._inbox_lock:
+                self._inbox[:0] = inbox    # 못 맞춘 알림 문서는 다음에 다시
             self._status = dict(self._status, state="offline" if e.code == "offline" else "error", error=str(e))
         except Exception as e:   # 예상 못 한 오류도 화면에 알림
+            with self._inbox_lock:
+                self._inbox[:0] = inbox
             self._status = dict(self._status, state="error", error=str(e))
         self._emit()
         if changed:

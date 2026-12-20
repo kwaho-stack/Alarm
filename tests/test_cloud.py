@@ -18,12 +18,28 @@ class FakeFirestore:
         self.docs = {}      # "events|id" → {"fields":…, "updateTime":…}
         self.clock = 1000
         self.reads = 0
+        self.queries = []   # 조회한 모음 이름(순서대로)
+        self.meta = None    # users/u1/meta/sync 고친 횟수(없으면 None)
+        self.commits = 0
 
     def now(self):
         self.clock += 1
         return _dt.datetime.fromtimestamp(self.clock, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
+    def bump(self, col):
+        """다른 기기가 올리면서 고친 횟수 +1."""
+        self.meta = dict(self.meta or {})
+        self.meta[col] = self.meta.get(col, 0) + 1
+
+    def doc(self, col, did, data, deleted=False):
+        """실시간 알림에 실려 오는 문서 모양."""
+        fields = {k: cloud.enc(v) for k, v in data.items()}
+        fields.update({"id": cloud.enc(did), "deleted": cloud.enc(deleted), "updatedAt": {"timestampValue": self.now()}})
+        return {"name": f"projects/p/databases/(default)/documents/users/u1/{col}/{did}", "fields": fields}
+
     def put(self, col, did, data, deleted=False):
+        """다른 기기가 올림(고친 횟수도 +1)."""
+        self.bump(col)
         fields = {k: cloud.enc(v) for k, v in data.items()}
         fields["id"] = cloud.enc(did)
         fields["deleted"] = cloud.enc(deleted)
@@ -39,9 +55,15 @@ class FakeFirestore:
         if url.startswith(cloud.TOKEN_URL):
             return {"id_token": "idt", "refresh_token": body["refresh_token"], "expires_in": "3600", "user_id": "u1"}
         assert token == "idt"
+        if method == "GET" and url.endswith("/meta/sync"):
+            self.reads += 1
+            if self.meta is None:
+                raise cloud.CloudError("not found", 404)
+            return {"name": "x/meta/sync", "fields": {k: cloud.enc(v) for k, v in self.meta.items()}}
         if url.endswith(":runQuery"):
             q = body["structuredQuery"]
             col = q["from"][0]["collectionId"]
+            self.queries.append(col)
             since = q.get("where", {}).get("fieldFilter", {}).get("value", {}).get("timestampValue")
             out = []
             for k, d in self.docs.items():
@@ -51,13 +73,24 @@ class FakeFirestore:
             return out or [{"readTime": self.now()}]
         if url.endswith(":commit"):
             t = self.now()
+            self.commits += 1
+            results = []
             for w in body["writes"]:
                 name = w["update"]["name"]
                 col, did = name.split("/")[-2:]
+                if col == "meta":
+                    tr = []
+                    for x in w["updateTransforms"]:
+                        self.meta = dict(self.meta or {})
+                        self.meta[x["fieldPath"]] = self.meta.get(x["fieldPath"], 0) + int(x["increment"]["integerValue"])
+                        tr.append({"integerValue": str(self.meta[x["fieldPath"]])})
+                    results.append({"updateTime": t, "transformResults": tr})
+                    continue
                 fields = dict(w["update"]["fields"])
                 fields["updatedAt"] = {"timestampValue": t}
                 self.docs[col + "|" + did] = {"name": name, "fields": fields, "updateTime": t}
-            return {"commitTime": t}
+                results.append({"updateTime": t, "transformResults": [{"timestampValue": t}]})
+            return {"commitTime": t, "writeResults": results}
         raise AssertionError(url)
 
 
@@ -145,6 +178,74 @@ class CloudTest(unittest.TestCase):
         m = out["items"][0]
         self.assertEqual((m["title"], len(m["body"]), m["pin"], m["at"]), ("가 나", scheduler.MEMO_BODY, 3, 0))
         self.assertEqual(scheduler.clean_memos(None), {"items": []})
+
+    def test_poll_reads_only_meta_when_nothing_changed(self):
+        scheduler.save_events({"2026-12-01": [{"id": "a", "title": "가"}]})
+        self.c.sync(first=True)
+        self.assertEqual(self.fs.meta, {"events": 1})                # 올리면서 고친 횟수 +1
+        self.fs.queries.clear(); r0 = self.fs.reads
+        for _ in range(5):
+            self.c.sync()                                            # 실시간이 막힌 곳의 확인
+        self.assertEqual(self.fs.queries, [])                        # 처음 맞춘 뒤로는 조회 없이
+        self.assertEqual(self.fs.reads - r0, 5)                      # meta 한 번씩만
+        # 다른 기기가 메모를 고치면 메모만 조회
+        self.fs.put("memos", "m1", {"title": "", "body": "폰에서", "pin": 0, "at": 1})
+        self.fs.queries.clear()
+        self.c.sync()
+        self.assertEqual(self.fs.queries, ["memos"])
+        self.assertEqual(scheduler.load_memos()["items"][0]["body"], "폰에서")
+        self.fs.queries.clear()
+        self.c.sync()
+        self.assertEqual(self.fs.queries, [])
+
+    def test_own_upload_does_not_trigger_requery(self):
+        self.c.sync(first=True)
+        self.c.sync()                                                # 첫 확인(전부) 끝냄
+        self.c.load_for_ui("events")
+        self.c.save_from_ui("events", {"2026-12-03": [{"id": "b", "title": "나"}]})
+        self.c.sync()
+        self.fs.queries.clear()
+        self.c.sync()
+        self.assertEqual(self.fs.queries, [])                        # 내가 올린 건 다시 조회 안 함
+        # 다른 기기와 동시에 고친 경우(횟수가 2 이상 뜀) → 다음 확인 때 조회
+        self.fs.put("events", "c", {"base": "2026-12-04", "title": "다른 PC"})
+        self.c.load_for_ui("events")
+        self.c.save_from_ui("events", {"2026-12-03": [{"id": "b", "title": "나2"}]})
+        self.c.sync()
+        self.assertIn("events", self.fs.queries)
+        self.assertEqual(scheduler.load_events()["2026-12-04"][0]["title"], "다른 PC")
+
+    def test_live_docs_applied_without_query(self):
+        self.c.sync(first=True)
+        self.c.live, self.c._need_full = True, False
+        self.fs.queries.clear(); r0 = self.fs.reads
+        st = {"aid": 0, "current": {2, 4, 6}, "targets": {2, 4, 6}, "pending": False}
+        doc = self.fs.doc("events", "z", {"base": "2026-12-09", "title": "폰 일정"})
+        got = cloud.listen_events([[1, [{"documentChange": {"document": doc, "targetIds": [2]}}]]], st)
+        self.assertEqual(got, "changed")
+        self.c._take(st)
+        self.c.sync()
+        self.assertEqual((self.fs.queries, self.fs.reads - r0), ([], 0))   # 조회 · 읽기 없음
+        self.assertEqual(scheduler.load_events()["2026-12-09"][0]["title"], "폰 일정")
+        self.assertEqual(self.fs.commits, 0)                         # 받은 것은 다시 안 올림
+        # 끊기면 다음 확인은 전부 훑음
+        self.c.live = True
+        self.c._drop_live()
+        self.c.sync()
+        self.assertEqual(self.fs.queries, ["events", "lunar", "memos"])
+
+    def test_memo_save_waits_before_upload(self):
+        self.c.load_for_ui("memos")
+        self.c.save_from_ui("memos", {"items": [{"id": "m1", "title": "가", "body": "", "pin": 0, "at": 1}]})
+        self.assertFalse(self.c._kick.is_set())                      # 곧바로 올리지 않음
+        self.assertIsNotNone(self.c._soft_due)
+        self.assertLessEqual(self.c._soft_due - cloud.time.time(), cloud.MEMO_DELAY + 0.1)
+        self.c.save_from_ui("events", {})
+        self.assertTrue(self.c._kick.is_set())                       # 일정은 곧바로
+        self.c.flush()
+        self.c.flush(timeout=5)                                      # 끝낼 때: 바로 올리고 기다림
+        self.assertIsNone(self.c._soft_due)
+        self.assertEqual(self.fs.get("memos", "m1")["title"], "가")
 
     def test_ui_save_merges_with_synced_change(self):
         scheduler.save_events({"2026-12-01": [{"id": "a", "title": "가"}]})
