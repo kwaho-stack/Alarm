@@ -325,6 +325,62 @@ def save_events(data):
         return False
 
 
+# ---------------------------------------------------------------- 메모장
+MEMO_MAX = 500           # 메모 개수
+MEMO_TITLE = 100         # 제목 글자 수
+MEMO_BODY = 20000        # 본문 글자 수(Firestore 문서 하나에 넉넉히 들어감)
+
+
+def _memos_path():
+    return os.path.join(data_dir(), "memos.json")
+
+
+def _int0(v):
+    try:
+        return max(0, int(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def clean_memos(data):
+    """메모 검증: {items:[{id, title(100자), body(20000자), pin(고정한 때 ms, 0=안 함), at(고친 때 ms)}] 최대 500}.
+    제목·본문이 다 비어 있으면 버림. 같은 id 는 처음 것만."""
+    if not isinstance(data, dict):
+        data = {}
+    items, ids = [], set()
+    for m in (data.get("items") or [])[:MEMO_MAX]:
+        if not isinstance(m, dict):
+            continue
+        mid = str(m.get("id") or "")[:24]
+        title = str(m.get("title") or "").replace("\r", "").replace("\n", " ")[:MEMO_TITLE]
+        body = str(m.get("body") or "").replace("\r\n", "\n").replace("\r", "\n")[:MEMO_BODY]
+        if not mid or mid in ids or not (title.strip() or body.strip()):
+            continue
+        ids.add(mid)
+        items.append({"id": mid, "title": title, "body": body, "pin": _int0(m.get("pin")), "at": _int0(m.get("at"))})
+    return {"items": items}
+
+
+def load_memos():
+    try:
+        with open(_memos_path(), "r", encoding="utf-8") as f:
+            return clean_memos(json.load(f))
+    except Exception:
+        return clean_memos({})
+
+
+def save_memos(data):
+    path = _memos_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean_memos(data), f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
 # ---------------------------------------------------------------- 할 일 목록
 def _todos_path():
     return os.path.join(data_dir(), "todos.json")

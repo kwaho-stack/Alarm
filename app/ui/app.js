@@ -128,8 +128,10 @@
       $("#panel-keylock").hidden = b.dataset.tab !== "keylock";
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
       $("#panel-todo").hidden = b.dataset.tab !== "todo";
+      $("#panel-memo").hidden = b.dataset.tab !== "memo";
       if (b.dataset.tab === "calendar") renderCal(); else closePop();
       if (window.Todo) { if (b.dataset.tab === "todo") window.Todo.show(); else window.Todo.hide(); }
+      if (window.Memo) { if (b.dataset.tab === "memo") window.Memo.show(); else window.Memo.hide(); }
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -391,6 +393,7 @@
   function applyCloud(info) {
     if (!info) return;
     setAccount(info.account);
+    if (window.Memo) window.Memo.setAccount(!!info.account);
     const lg = info.login || {};
     const err = $("#login-err");
     if (lg.state === "done" && info.account && !$("#login-step-wait").hidden) {
@@ -430,6 +433,7 @@
   window.onCloudChanged = () => {
     calLoaded = false; lunLoaded = false;
     if (!$("#panel-calendar").hidden) renderCal(); else loadEvents();
+    if (window.Memo) window.Memo.reload();
   };
   function wireLogin() {
     const call = async (name) => { const a = api(); if (!a || !a[name]) return null; try { return await a[name](); } catch (e) { return null; } };
@@ -1518,6 +1522,7 @@
       window.Todo.onChange = () => { if (!$("#panel-calendar").hidden) renderCal(); };
       window.Todo.init(preview ? null : api(), preview);
     }
+    if (window.Memo) window.Memo.init(preview ? null : api(), preview);
     $("#keylock-unavail").hidden = desktop;
     setInterval(refresh, 30000);
   }

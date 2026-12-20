@@ -116,6 +116,36 @@ class CloudTest(unittest.TestCase):
         self.c.sync()
         self.assertTrue(self.fs.get("lunar", "l1")["deleted"])
 
+    def test_memos_sync_both_ways(self):
+        self.c.load_for_ui("memos")
+        self.c.save_from_ui("memos", {"items": [{"id": "m1", "title": "회의록", "body": "1. 예산\n2. 인사", "pin": 0, "at": 5}]})
+        self.fs.put("memos", "m2", {"title": "", "body": "다른 PC 메모", "pin": 7, "at": 9})
+        st = self.c.sync(first=True)
+        self.assertEqual(st["sync"]["state"], "ok", st)
+        self.assertEqual(self.fs.get("memos", "m1")["body"], "1. 예산\n2. 인사")      # 올리기
+        got = {m["id"]: m for m in scheduler.load_memos()["items"]}
+        self.assertEqual(got["m2"]["body"], "다른 PC 메모")                          # 받기
+        self.assertEqual(got["m2"]["pin"], 7)
+        self.assertEqual(self.changes, 1)
+        # 이 PC 에서 지우면 서버엔 지움 표시, 서버에서 고치면 이 PC 에 반영
+        self.c.load_for_ui("memos")
+        self.c.save_from_ui("memos", {"items": [got["m2"]]})
+        self.fs.put("memos", "m2", {"title": "제목", "body": "고침", "pin": 0, "at": 20})
+        self.c.sync()
+        self.assertTrue(self.fs.get("memos", "m1")["deleted"])
+        self.assertEqual(scheduler.load_memos()["items"], [{"id": "m2", "title": "제목", "body": "고침", "pin": 0, "at": 20}])
+        # 일정 파일은 건드리지 않음
+        self.assertEqual(scheduler.load_events(), {})
+
+    def test_clean_memos(self):
+        out = scheduler.clean_memos({"items": [
+            {"id": "a", "title": "가\n나", "body": "x" * 30000, "pin": "3", "at": -1},
+            {"id": "a", "title": "중복"}, {"id": "b", "title": " ", "body": "\n"}, {"title": "id 없음"}, "x"]})
+        self.assertEqual(len(out["items"]), 1)
+        m = out["items"][0]
+        self.assertEqual((m["title"], len(m["body"]), m["pin"], m["at"]), ("가 나", scheduler.MEMO_BODY, 3, 0))
+        self.assertEqual(scheduler.clean_memos(None), {"items": []})
+
     def test_ui_save_merges_with_synced_change(self):
         scheduler.save_events({"2026-12-01": [{"id": "a", "title": "가"}]})
         self.c.sync(first=True)
@@ -188,7 +218,8 @@ class LiveTest(unittest.TestCase):
 
     def test_targets_query_since(self):
         t = cloud.listen_targets("U1", "2026-12-08T00:00:00Z")
-        self.assertEqual([m["addTarget"]["targetId"] for m in t], [2, 4])
+        self.assertEqual([m["addTarget"]["targetId"] for m in t], [2, 4, 6])
+        self.assertEqual(t[2]["addTarget"]["query"]["structuredQuery"]["from"][0]["collectionId"], "memos")
         self.assertEqual(t[1]["addTarget"]["query"]["parent"], cloud.FS_ROOT + "/users/U1")
         self.assertEqual(t[1]["addTarget"]["query"]["structuredQuery"]["from"][0]["collectionId"], "lunar")
         self.assertEqual(t[0]["addTarget"]["query"]["structuredQuery"]["where"]["fieldFilter"]["op"], "GREATER_THAN")

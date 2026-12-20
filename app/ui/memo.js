@@ -1,0 +1,357 @@
+/* 메모장 — 왼쪽 메모 목록(고정됨 · 오늘 · 지난 7일 · 이전) + 오른쪽 편집(제목 · 본문, 적으면 바로 자동 저장).
+   데스크톱은 %LOCALAPPDATA%\OTAlarm\memos.json(로그인하면 계정과 동기화 → 다른 PC 에서도 그대로),
+   미리보기(브라우저)는 브라우저 저장소. */
+(function () {
+  "use strict";
+
+  const $ = (s) => document.querySelector(s);
+  const pad = (n) => String(n).padStart(2, "0");
+  const DAYS = "일월화수목금토";
+  const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ESC_MAP[c]);
+  const newId = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const TITLE_MAX = 100, BODY_MAX = 20000;
+
+  // ---------- 상태 ----------
+  let api = null, preview = true, loaded = false, wired = false;
+  let D = { items: [] };          // [{id, title, body, pin, at}]
+  let curId = null;               // 열어 둔 메모
+  let q = "";                     // 검색어
+  let signed = false;             // 로그인했는지(저장 위치 안내)
+  let delArm = 0;                 // 삭제: 한 번 더 누르면(타이머 번호)
+  let saveT = null, savedT = null;
+
+  const memoOf = (id) => D.items.find((m) => m.id === id) || null;
+  const isEmpty = (m) => !m.title.trim() && !m.body.trim();
+  const firstLine = (m) => (m.body.split("\n").find((l) => l.trim()) || "").trim();
+  const nameOf = (m) => m.title.trim() || firstLine(m) || "새 메모";
+  // 목록 두 번째 줄: 제목이 있으면 본문 첫 줄부터, 없으면(첫 줄이 이름) 그다음 줄부터
+  function previewOf(m) {
+    const lines = m.body.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!m.title.trim()) lines.shift();
+    return lines.join("  ").slice(0, 120) || "추가 내용 없음";
+  }
+
+  function norm(r) {
+    const seen = new Set();
+    const items = ((r && r.items) || []).filter((m) => m && m.id && !seen.has(m.id) && seen.add(m.id)).map((m) => ({
+      id: String(m.id), title: String(m.title || "").slice(0, TITLE_MAX), body: String(m.body || "").slice(0, BODY_MAX),
+      pin: +m.pin || 0, at: +m.at || 0,
+    }));
+    return { items };
+  }
+
+  // ---------- 저장 ----------
+  async function load() {
+    let r = null;
+    if (preview || !api) { try { r = JSON.parse(localStorage.getItem("otalarm.memos") || "null"); } catch (e) { r = null; } }
+    else { try { r = await api.memos_load(); } catch (e) { r = null; } }
+    loaded = true;
+    return norm(r || {});
+  }
+  function save() {
+    clearTimeout(saveT);
+    setSaved("saving");
+    saveT = setTimeout(saveNow, 450);
+  }
+  async function saveNow() {
+    clearTimeout(saveT); saveT = null;
+    const out = { items: D.items.filter((m) => !isEmpty(m)) };
+    let ok = true;
+    if (preview || !api) { try { localStorage.setItem("otalarm.memos", JSON.stringify(out)); } catch (e) { ok = false; } }
+    else { try { ok = !!(await api.memos_save(out)); } catch (e) { ok = false; } }
+    setSaved(ok ? "ok" : "err");
+  }
+  function setSaved(st) {
+    const el = $("#mm-saved");
+    if (!el) return;
+    clearTimeout(savedT);
+    el.className = "mm-saved is-" + st;
+    if (st === "saving") el.innerHTML = '<i></i>저장 중';
+    else if (st === "err") el.innerHTML = '<i></i>저장하지 못했어요';
+    else el.innerHTML = '<i></i>' + (signed ? "계정에 저장됨" : "이 PC에 저장됨");
+    el.title = st === "ok" ? (signed ? "로그인한 다른 PC 에서도 그대로 보여요" : "로그인하면 다른 PC 에서도 볼 수 있어요") : "";
+  }
+
+  // ---------- 날짜 ----------
+  const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  function shortWhen(t) {
+    if (!t) return "";
+    const d = new Date(t), now = Date.now();
+    const days = Math.round((dayStart(now) - dayStart(t)) / 86400000);
+    if (days <= 0) { const h = d.getHours(); return (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + pad(d.getMinutes()); }
+    if (days === 1) return "어제";
+    if (days < 7) return DAYS[d.getDay()] + "요일";
+    if (d.getFullYear() === new Date(now).getFullYear()) return (d.getMonth() + 1) + "." + d.getDate();
+    return String(d.getFullYear()).slice(2) + "." + (d.getMonth() + 1) + "." + d.getDate();
+  }
+  function longWhen(t) {
+    if (!t) return "";
+    const d = new Date(t), h = d.getHours();
+    return (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "년 ") + (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ") " +
+      (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + pad(d.getMinutes());
+  }
+  function groupOf(m) {
+    if (m.pin) return "고정됨";
+    const days = Math.round((dayStart(Date.now()) - dayStart(m.at || 0)) / 86400000);
+    if (days <= 0) return "오늘";
+    if (days < 7) return "지난 7일";
+    if (days < 31) return "지난 30일";
+    return "그 이전";
+  }
+
+  // ---------- 그리기 ----------
+  const hl = (text) => {
+    const t = esc(text);
+    if (!q) return t;
+    const k = esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return t.replace(new RegExp(k, "gi"), (s) => "<mark>" + s + "</mark>");
+  };
+  function sorted() {
+    return D.items.slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at - a.at));
+  }
+  function visibleItems() {
+    const k = q.toLowerCase();
+    return sorted().filter((m) => m.id === curId && isEmpty(m) ? !q : (!q || (m.title + "\n" + m.body).toLowerCase().includes(k)));
+  }
+  const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7" /></svg>';
+
+  function renderList() {
+    const box = $("#mm-list");
+    const items = visibleItems();
+    let html = "", last = "";
+    items.forEach((m) => {
+      const g = groupOf(m);
+      if (g !== last) { html += '<div class="mm-grp">' + g + "</div>"; last = g; }
+      html += '<button type="button" class="mm-it' + (m.id === curId ? " is-on" : "") + '" data-id="' + esc(m.id) + '">' +
+        '<span class="mm-it__t">' + (m.pin ? '<span class="mm-it__pin">' + PIN_SVG + "</span>" : "") + hl(nameOf(m)) + "</span>" +
+        '<span class="mm-it__m"><time>' + esc(shortWhen(m.at)) + '</time><span class="mm-it__p">' + hl(previewOf(m)) + "</span></span></button>";
+    });
+    if (!items.length && q) html = '<div class="mm-none"><b>‘' + esc(q) + '’</b><br>검색 결과가 없어요</div>';
+    box.innerHTML = html;
+    const n = D.items.filter((m) => !isEmpty(m)).length;
+    $("#mm-sub").textContent = n ? n + "개" : "";
+  }
+
+  function renderEditor(focus) {
+    const m = memoOf(curId);
+    const has = D.items.some((x) => !isEmpty(x) || x.id === curId);
+    $("#mm-body").classList.toggle("is-empty", !has);
+    $("#mm-empty").hidden = has;
+    $("#mm-list").hidden = !has;
+    $("#mm-ed").hidden = !has || !m;
+    if (!m) return;
+    if ($("#mm-title").value !== m.title) $("#mm-title").value = m.title;
+    if ($("#mm-text").value !== m.body) $("#mm-text").value = m.body;
+    $("#mm-pin").classList.toggle("is-on", !!m.pin);
+    $("#mm-pin").title = m.pin ? "고정 풀기" : "맨 위에 고정";
+    disarm();
+    renderMeta(m);
+    if (focus === "title") $("#mm-title").focus();
+    else if (focus === "body") { const t = $("#mm-text"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  }
+  function renderMeta(m) {
+    $("#mm-when").textContent = isEmpty(m) ? "새 메모" : longWhen(m.at);
+    const n = m.body.length;
+    $("#mm-count").textContent = n ? n.toLocaleString() + "자" : "";
+  }
+  function render(focus) {
+    if (curId && !memoOf(curId)) curId = null;
+    if (!curId) { const f = visibleItems()[0]; curId = f ? f.id : null; }
+    renderList();
+    renderEditor(focus);
+  }
+
+  // ---------- 조작 ----------
+  function dropEmpty(exceptId) {
+    const before = D.items.length;
+    D.items = D.items.filter((m) => m.id === exceptId || !isEmpty(m));
+    return before !== D.items.length;
+  }
+  function select(id, focus) {
+    if (id === curId) return;
+    dropEmpty(id);
+    curId = id;
+    render(focus);
+  }
+  function create() {
+    q = ""; $("#mm-q").value = "";
+    dropEmpty(null);
+    const m = { id: newId(), title: "", body: "", pin: 0, at: Date.now() };
+    D.items.push(m);
+    curId = m.id;
+    render("title");
+    const it = document.querySelector('.mm-it[data-id="' + m.id + '"]');
+    if (it) it.scrollIntoView({ block: "nearest" });
+  }
+  function edit(field, value) {
+    const m = memoOf(curId);
+    if (!m) return;
+    m[field] = value;
+    m.at = Date.now();
+    renderList();
+    renderMeta(m);
+    save();
+  }
+  function disarm() {
+    clearTimeout(delArm); delArm = 0;
+    const b = $("#mm-del");
+    if (b) { b.classList.remove("is-armed"); b.querySelector("span").textContent = ""; }
+  }
+  function remove() {
+    const m = memoOf(curId);
+    if (!m) return;
+    const b = $("#mm-del");
+    if (!delArm && !isEmpty(m)) {
+      b.classList.add("is-armed"); b.querySelector("span").textContent = "한 번 더 눌러 삭제";
+      delArm = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    const list = visibleItems();
+    const i = list.findIndex((x) => x.id === m.id);
+    const next = list[i + 1] || list[i - 1] || null;
+    D.items = D.items.filter((x) => x.id !== m.id);
+    curId = next ? next.id : null;
+    render();
+    saveNow();
+  }
+  function togglePin() {
+    const m = memoOf(curId);
+    if (!m) return;
+    m.pin = m.pin ? 0 : Date.now();
+    render();
+    if (!isEmpty(m)) save();
+  }
+  async function copy() {
+    const m = memoOf(curId);
+    if (!m) return;
+    const text = (m.title.trim() ? m.title.trim() + "\n\n" : "") + m.body;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      try { const t = $("#mm-text"); const s = t.selectionStart, e2 = t.selectionEnd; t.value = text; t.select(); ok = document.execCommand("copy"); t.value = m.body; t.setSelectionRange(s, e2); } catch (x) { ok = false; }
+    }
+    const b = $("#mm-copy");
+    b.classList.toggle("is-done", ok);
+    b.title = ok ? "복사했어요" : "복사하지 못했어요";
+    setTimeout(() => { b.classList.remove("is-done"); b.title = "내용 복사"; }, 1400);
+  }
+
+  // 목록 글머리(- · • · 1.)는 Enter 치면 다음 줄에도 이어서, 글머리만 있는 줄에서 Enter 면 글머리 지움
+  function bulletEnter(e) {
+    const t = e.target;
+    if (t.selectionStart !== t.selectionEnd) return false;
+    const pos = t.selectionStart, v = t.value;
+    const ls = v.lastIndexOf("\n", pos - 1) + 1;
+    const line = v.slice(ls, pos);
+    const m = line.match(/^(\s*)([-•*·□※]|\d{1,3}[.)])\s/);
+    if (!m) return false;
+    e.preventDefault();
+    if (line.trim() === m[0].trim()) {               // 빈 글머리 줄 → 글머리 지우고 끝
+      t.setRangeText("", ls, pos, "end");
+    } else {
+      let mark = m[2];
+      const num = mark.match(/^(\d+)([.)])$/);
+      if (num) mark = (+num[1] + 1) + num[2];
+      t.setRangeText("\n" + m[1] + mark + " ", pos, pos, "end");
+    }
+    edit("body", t.value);
+    return true;
+  }
+
+  function wire() {
+    if (wired) return;
+    wired = true;
+    $("#mm-new").addEventListener("click", create);
+    $("#mm-empty-new").addEventListener("click", create);
+    $("#mm-list").addEventListener("click", (e) => {
+      const b = e.target.closest(".mm-it");
+      if (b) select(b.dataset.id);
+    });
+    $("#mm-q").addEventListener("input", (e) => {
+      q = e.target.value.trim();
+      const v = visibleItems();
+      if (q && v.length && !v.some((m) => m.id === curId)) { dropEmpty(null); curId = v[0].id; renderEditor(); }
+      renderList();
+    });
+    $("#mm-q").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.target.value = ""; q = ""; renderList(); }
+      else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (memoOf(curId)) $("#mm-text").focus(); }
+    });
+    $("#mm-title").addEventListener("input", (e) => edit("title", e.target.value.replace(/\n/g, " ")));
+    $("#mm-title").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || (e.key === "ArrowDown" && !e.isComposing)) {
+        if (e.isComposing) return;
+        e.preventDefault();
+        const t = $("#mm-text"); t.focus(); t.setSelectionRange(0, 0);
+      }
+    });
+    $("#mm-text").addEventListener("input", (e) => edit("body", e.target.value));
+    $("#mm-text").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { bulletEnter(e); return; }
+      if (e.key === "Tab") {   // 들여쓰기
+        e.preventDefault();
+        e.target.setRangeText("  ", e.target.selectionStart, e.target.selectionEnd, "end");
+        edit("body", e.target.value);
+      }
+    });
+    $("#mm-pin").addEventListener("click", togglePin);
+    $("#mm-copy").addEventListener("click", copy);
+    $("#mm-del").addEventListener("click", remove);
+    document.addEventListener("keydown", (e) => {
+      if ($("#panel-memo").hidden) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key === "n" || e.key === "N")) { e.preventDefault(); create(); }
+      else if (mod && (e.key === "f" || e.key === "F")) { e.preventDefault(); $("#mm-q").focus(); $("#mm-q").select(); }
+      else if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); saveNow(); }
+      else if (!e.target.closest("input, textarea") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        const v = visibleItems(); if (!v.length) return;
+        e.preventDefault();
+        const i = v.findIndex((m) => m.id === curId);
+        const n = v[Math.max(0, Math.min(v.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+        if (n) { select(n.id); const it = document.querySelector('.mm-it[data-id="' + n.id + '"]'); if (it) it.scrollIntoView({ block: "nearest" }); }
+      }
+    });
+    // 창을 닫거나 숨기기 직전에 남은 저장
+    window.addEventListener("beforeunload", () => { if (saveT) saveNow(); });
+    // 날짜가 바뀌면(자정) '오늘 · 어제' 표시 다시
+    setInterval(() => { if (!$("#panel-memo").hidden) renderList(); }, 60000);
+  }
+
+  // ---------- 바깥(app.js)에서 쓰는 것 ----------
+  const Memo = {
+    async init(apiObj, isPreview) {
+      api = apiObj; preview = !!isPreview;
+      wire();
+      D = await load();
+      render();
+      setSaved("ok");
+    },
+    async show() {
+      if (!loaded) { D = await load(); }
+      render();
+      if (!D.items.length) $("#mm-empty-new").focus();
+    },
+    hide() { dropEmpty(null); if (saveT) saveNow(); disarm(); },
+    setAccount(on) {
+      if (signed === !!on) return;
+      signed = !!on;
+      const el = $("#mm-saved");
+      if (el && el.classList.contains("is-ok")) setSaved("ok");
+    },
+    // 다른 PC 에서 바뀐 메모가 들어옴 → 다시 불러옴(지금 적고 있는 메모는 적던 그대로 둠)
+    async reload() {
+      if (!loaded) return;
+      if (saveT) await saveNow();
+      const fresh = await load();
+      const typing = document.activeElement && (document.activeElement.id === "mm-title" || document.activeElement.id === "mm-text");
+      const mine = memoOf(curId);
+      if (typing && mine && !fresh.items.some((m) => m.id === mine.id)) fresh.items.push(mine);
+      D = fresh;
+      if ($("#panel-memo").hidden) return;
+      renderList();
+      if (!typing) renderEditor();
+    },
+  };
+  window.Memo = Memo;
+})();

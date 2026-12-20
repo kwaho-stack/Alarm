@@ -18,6 +18,7 @@
 동기화(웹과 같은 저장 구조)
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
+  users/{uid}/memos/{id}  = {title, body, pin, at, deleted, updatedAt}      (메모장 — PC 끼리)
   1) 받기: 마지막으로 받은 뒤 바뀐 문서만(updatedAt 기준) → 이 PC 파일에 반영(지움 = deleted)
   2) 올리기: 마지막으로 서버와 맞춘 내용(synced)과 다른 것만 올림, 없어진 것은 deleted 로
   같은 일정을 양쪽에서 동시에 고친 경우는 서버(나중에 받은 쪽)가 이김.
@@ -58,6 +59,8 @@ LOGIN_TIMEOUT = 300      # 초: 브라우저 로그인 기다리는 최대 시�
 OVERLAP = 10             # 초: 받아 오기 구간을 조금 겹쳐 놓치는 문서가 없게
 EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid", "etime", "memo")   # gid: 구글 일정 번호 · etime: 끝 시간 · memo: 메모(셋 다 있을 때만)
 LUN_KEYS = ("title", "color", "lm", "ld", "yearly", "ly")
+MEMO_KEYS = ("title", "body", "pin", "at")
+KINDS = ("events", "lunar", "memos")   # 동기화하는 모음(Firestore 컬렉션 이름과 같음)
 
 
 # ---------------------------------------------------------------- 키 암호화(Windows DPAPI)
@@ -188,6 +191,36 @@ def flat_lunar(items):
 
 def unflat_lunar(flat):
     return scheduler.clean_lunar([dict({"id": i}, **c) for i, c in flat.items()])
+
+
+def canon_memo(m):
+    c = scheduler.clean_memos({"items": [dict(m, id=m.get("id") or "x")]})["items"]
+    if not c:
+        return None
+    return {k: c[0][k] for k in MEMO_KEYS}
+
+
+def flat_memos(data):
+    out = {}
+    for m in (data or {}).get("items") or []:
+        c = canon_memo(m) if isinstance(m, dict) else None
+        if c and m.get("id"):
+            out[str(m["id"])] = c
+    return out
+
+
+def unflat_memos(flat):
+    return scheduler.clean_memos({"items": [dict({"id": i}, **c) for i, c in flat.items()]})
+
+
+# 모음별 읽기 · 쓰기 · 평평하게
+_LOAD = {"events": lambda: scheduler.load_events(), "lunar": lambda: scheduler.load_lunar(),
+         "memos": lambda: scheduler.load_memos()}
+_SAVE = {"events": lambda d: scheduler.save_events(d), "lunar": lambda d: scheduler.save_lunar(d),
+         "memos": lambda d: scheduler.save_memos(d)}
+_FLAT = {"events": flat_events, "lunar": flat_lunar, "memos": flat_memos}
+_UNFLAT = {"events": unflat_events, "lunar": unflat_lunar, "memos": unflat_memos}
+_CANON = {"events": lambda f: canon_event(f.get("base") or "", f), "lunar": canon_lunar, "memos": canon_memo}
 
 
 def merge_user_edit(base, new, cur):
@@ -386,9 +419,9 @@ def listen_events(arrays, state):
 
 
 def listen_targets(uid, since):
-    """이 계정의 events · lunar 에서 since 이후 바뀐 문서만 지켜보는 요청 두 개."""
+    """이 계정의 events · lunar · memos 에서 since 이후 바뀐 문서만 지켜보는 요청(모음마다 하나)."""
     out = []
-    for i, col in enumerate(("events", "lunar")):
+    for i, col in enumerate(KINDS):
         q = {"from": [{"collectionId": col}]}
         if since:
             q["where"] = {"fieldFilter": {"field": {"fieldPath": "updatedAt"}, "op": "GREATER_THAN",
@@ -574,26 +607,22 @@ class Cloud:
     # ---- 화면이 일정을 불러가고 저장할 때(그사이 받아 온 내용과 합침)
     def load_for_ui(self, kind):
         with self.lock:
-            if kind == "events":
-                data = scheduler.load_events()
-                self._base[kind] = (self.rev, flat_events(data))
-            else:
-                data = scheduler.load_lunar()
-                self._base[kind] = (self.rev, flat_lunar(data))
+            data = _LOAD[kind]()
+            self._base[kind] = (self.rev, _FLAT[kind](data))
             return data
 
     def save_from_ui(self, kind, data):
         with self.lock:
-            flat_new = flat_events(data) if kind == "events" else flat_lunar(data)
+            flat_new = _FLAT[kind](data)
             rev, base = self._base.get(kind, (self.rev, None))
             if base is not None and rev != self.rev:
-                cur = flat_events(scheduler.load_events()) if kind == "events" else flat_lunar(scheduler.load_lunar())
+                cur = _FLAT[kind](_LOAD[kind]())
                 flat_new = merge_user_edit(base, flat_new, cur)
-                data = unflat_events(flat_new) if kind == "events" else unflat_lunar(flat_new)
+                data = _UNFLAT[kind](flat_new)
                 merged = True
             else:
                 merged = False
-            ok = scheduler.save_events(data) if kind == "events" else scheduler.save_lunar(data)
+            ok = _SAVE[kind](data)
             self._base[kind] = (self.rev, flat_new)
         if merged:
             self._safe_change()
@@ -735,14 +764,14 @@ class Cloud:
             since = None
             if st.get("last"):
                 since = (_ts(st["last"]) - _dt.timedelta(seconds=OVERLAP)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-            remote = {c: self._query(uid, c, since, token) for c in ("events", "lunar")}
+            remote = {c: self._query(uid, c, since, token) for c in KINDS}
             # 1) 받기 → 이 PC 파일에 반영
             newest = st.get("last")
             with self.lock:
-                ev_flat = flat_events(scheduler.load_events())
-                lun_flat = flat_lunar(scheduler.load_lunar())
+                flats = {k: _FLAT[k](_LOAD[k]()) for k in KINDS}
+                dirty = set()
                 for col, docs in remote.items():
-                    cur = ev_flat if col == "events" else lun_flat
+                    cur = flats[col]
                     for d in docs:
                         did, f = doc_data(d)
                         up = f.get("updatedAt") or d.get("updateTime")
@@ -756,8 +785,9 @@ class Cloud:
                             if did in cur:
                                 cur.pop(did)
                                 changed = True
+                                dirty.add(col)
                             continue
-                        c = canon_event(f.get("base") or "", f) if col == "events" else canon_lunar(f)
+                        c = _CANON[col](f)
                         if not c:
                             continue
                         if synced.get(key) == _js(c):
@@ -766,13 +796,15 @@ class Cloud:
                         if cur.get(did) != c:
                             cur[did] = c
                             changed = True
+                            dirty.add(col)
                 if changed:
-                    scheduler.save_events(unflat_events(ev_flat))
-                    scheduler.save_lunar(unflat_lunar(lun_flat))
+                    for k in dirty:
+                        _SAVE[k](_UNFLAT[k](flats[k]))
                     self.rev += 1
                 # 2) 올리기: 서버와 맞춘 내용(synced)과 다른 것만
-                now = {"events|" + k: v for k, v in ev_flat.items()}
-                now.update({"lunar|" + k: v for k, v in lun_flat.items()})
+                now = {}
+                for k in KINDS:
+                    now.update({k + "|" + i: v for i, v in flats[k].items()})
             writes, uploaded = [], 0
             for key, c in now.items():
                 j = _js(c)

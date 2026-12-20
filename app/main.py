@@ -679,6 +679,17 @@ class JsApi:
             return False
         return self._app.cloud.save_from_ui("lunar", items)
 
+    def memos_load(self):
+        """메모장 {items:[{id, title, body, pin, at}]} (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
+        if not self._app.activated:
+            return scheduler.clean_memos({})
+        return self._app.cloud.load_for_ui("memos")
+
+    def memos_save(self, data):
+        if not self._app.activated:
+            return False
+        return self._app.cloud.save_from_ui("memos", data)
+
     def todos_load(self):
         """할 일 목록 {lists, items, cur, sort} (이 컴퓨터에만 저장)."""
         if not self._app.activated:
