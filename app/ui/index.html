@@ -314,8 +314,10 @@
     <!-- 메모장: 왼쪽 목록(고정됨 · 오늘 · 지난 7일 …) + 오른쪽 편집 · 적으면 바로 자동 저장(로그인하면 계정과 동기화) -->
     <section class="mm-panel" id="panel-memo" hidden>
       <div class="mm-head">
-        <h2 class="td-title">메모장</h2>
-        <span class="td-sub" id="mm-sub"></span>
+        <div class="mm-seg" id="mm-seg" role="tablist" aria-label="메모 보기">
+          <button type="button" role="tab" data-f="all" class="is-on">전체 <i id="mm-n-all">0</i></button>
+          <button type="button" role="tab" data-f="pin">고정됨 <i id="mm-n-pin">0</i></button>
+        </div>
         <label class="mm-search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
           <input id="mm-q" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="메모 검색" />

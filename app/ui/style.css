@@ -78,20 +78,20 @@ button { font-family: inherit; cursor: pointer; }
 /* ----- 맨 윗줄(직접 그린 제목줄) — 글씨 시작 = 사이드바 '인사랑 스케줄러' 시작(22px) ----- */
 /* 박스(610px) 양옆 여백 = (창 너비 - 세로선까지 205px - 610px) / 2  → 1076px일 때 130.5px, 960px일 때 72.5px */
 /* 창이 좁아 여백이 38px(왼쪽 탭 선택 박스 끝 ~ 세로줄 거리)보다 작아질 때부터는 여백 38px 고정, 박스가 줄어듦 */
-:root { --side: max(38px, calc((100vw - var(--sbw) - 639px) / 2)); }
+:root { --side: max(calc(38px - var(--pull)), calc((100vw - var(--sbw) - 639px + var(--pull)) / 2)); }
 /* 초과근무 기록 알람·키 비활성화 탭: 박스가 창 폭 따라 늘어남(최대 960px), 그 뒤로는 남는 공간을 좌우 여백으로 */
-.app[data-tab="alarm"], .app[data-tab="keylock"], .app[data-tab="todo"] { --side: max(38px, calc((100vw - var(--sbw) - 29px - 960px) / 2)); }
-/* 캘린더 탭: 좌우 여백 18px(세로줄 당긴 20만큼 양쪽 다 줄임), 캘린더가 창 폭만큼 계속 늘어남 */
+.app[data-tab="alarm"], .app[data-tab="keylock"], .app[data-tab="todo"] { --side: max(calc(38px - var(--pull)), calc((100vw - var(--sbw) - 29px + var(--pull) - 960px) / 2)); }
+/* 창이 좁을 때 좌우 여백 = 캘린더와 같이 18px(세로줄 당긴 20만큼 줄임) · 넓으면 세로줄~창 끝 사이 가운데(탭마다 최대 폭 그대로) */
+/* 캘린더 탭: 좌우 여백 18px, 캘린더가 창 폭만큼 계속 늘어남 */
 /* 메모장 탭: 목록 + 편집 두 칸이라 조금 넓게(최대 1100px) */
-.app[data-tab="memo"] { --side: max(38px, calc((100vw - var(--sbw) - 29px - 1100px) / 2)); }
+.app[data-tab="memo"] { --side: max(calc(38px - var(--pull)), calc((100vw - var(--sbw) - 29px + var(--pull) - 1100px) / 2)); }
 .app[data-tab="calendar"] { --side: calc(38px - var(--pull)); }
-.app[data-tab="calendar"] .titlebar__name { flex-basis: calc(var(--sbw) + 29px - var(--pull) + var(--side)); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
 }
 .titlebar__name {
-  flex: 0 0 calc(var(--sbw) + 29px + var(--side)); align-self: stretch; display: flex; align-items: center;
+  flex: 0 0 calc(var(--sbw) + 29px - var(--pull) + var(--side)); align-self: stretch; display: flex; align-items: center;
   padding-left: 22px; font-size: 12px; font-weight: 500; color: var(--ink); cursor: default;
   transition: padding-left 0.28s var(--ease);
 }
@@ -333,7 +333,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 세로줄(205px) ~ 박스 = 박스 ~ 창 오른쪽 끝 = 130.5px (박스 폭 610 유지) */
-.home { padding: 20px var(--side) 0 calc(29px + var(--side)); }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
+.home { padding: 20px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -736,7 +736,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__del { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--surface-2); color: #e5647a; font-size: 13px; font-weight: 600; }
 .calpop__del:hover { background: #fdeef1; }
 
-.keylock-panel { padding: 13.5px var(--side) 0 calc(29px + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
+.keylock-panel { padding: 13.5px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
@@ -934,7 +934,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 
 /* ===== 할 일 ===== */
 /* 좌우 폭 = 초과근무 기록 알람 화면과 같음(--side 규칙). 위: '할 일' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선, 아래: 입력칸 ~ 창 아랫선 22px */
-.td-panel { position: relative; padding: 17px var(--side) 0 calc(29px + var(--side)); height: calc(100vh - 40px); min-height: 420px; display: flex; flex-direction: column; }
+.td-panel { position: relative; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px; display: flex; flex-direction: column; }
 .td-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
 .td-title { margin: 0 0 0 -2px; font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
 .td-sub { font-size: 14px; font-weight: 600; color: var(--ink-soft); margin-bottom: 4px; }
@@ -1144,10 +1144,18 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 
 /* ================================================================ 메모장
    왼쪽 목록(옅은 회색 판 위) + 오른쪽 흰 종이(편집). 적으면 바로 자동 저장. */
-.mm-panel { position: relative; padding: 17px var(--side) 0 calc(29px + var(--side)); height: calc(100vh - 40px); min-height: 420px;
+.mm-panel { position: relative; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px;
   display: flex; flex-direction: column; box-sizing: border-box; }
-.mm-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
-.mm-search { margin-left: auto; display: flex; align-items: center; gap: 7px; width: 210px; height: 36px; padding: 0 12px; box-sizing: border-box;
+/* 위: 전체 · 고정됨 탭(큰 '메모장' 글씨 대신 — 맨 윗줄에 이미 '메모장') + 검색 + 새 메모 */
+.mm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.mm-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); flex: none; }
+.mm-seg button { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-soft); cursor: pointer; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.mm-seg button:hover { color: var(--ink); }
+.mm-seg button i { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.mm-seg button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(28, 27, 51, 0.1); }
+.mm-seg button.is-on i { color: var(--accent); }
+.mm-search { margin-left: auto; display: flex; align-items: center; gap: 7px; width: clamp(150px, 26vw, 240px); height: 36px; padding: 0 12px; box-sizing: border-box;
   border-radius: 10px; background: var(--surface-2); color: var(--ink-soft); transition: box-shadow 0.15s var(--ease), background 0.15s var(--ease); cursor: text; }
 .mm-search:focus-within { background: #fff; box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px rgba(139, 109, 255, 0.12); }
 .mm-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -1164,7 +1172,8 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .mm-body.is-empty { align-items: center; justify-content: center; }
 
 /* 목록 */
-.mm-list { flex: 0 0 272px; min-width: 0; overflow-y: auto; padding: 2px 2px 8px; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.12) transparent; }
+/* 목록: 창이 좁아지면 목록이 먼저 줄고(최소 184px) 편집 칸이 넓게 */
+.mm-list { flex: 0 0 clamp(184px, 34%, 272px); min-width: 0; overflow-y: auto; padding: 2px 2px 8px; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.12) transparent; }
 .mm-grp { padding: 12px 12px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink-faint); }
 .mm-grp:first-child { padding-top: 6px; }
 .mm-it { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 11px 13px 12px; margin: 0 0 2px; border: 0; border-radius: 13px;
@@ -1224,8 +1233,8 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .mm-empty b { font-size: 17px; font-weight: 800; color: var(--ink); }
 .mm-empty p { margin: 8px 0 20px; font-size: 13.5px; line-height: 22px; color: var(--ink-soft); }
 
-@media (max-width: 860px) {
-  .mm-list { flex-basis: 220px; }
-  .mm-search { width: 160px; }
-  .mm-ed { padding: 12px 20px 10px; }
+@media (max-width: 900px) {
+  .mm-it { padding: 10px 11px 11px; }
+  .mm-it__m time { display: none; }   /* 좁으면 날짜 대신 미리보기 글을 더 */
+  .mm-ed { padding: 12px 22px 10px; }
 }

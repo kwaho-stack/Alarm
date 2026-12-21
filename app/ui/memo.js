@@ -115,9 +115,23 @@
   function sorted() {
     return D.items.slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at - a.at));
   }
+  let filter = "all";   // 위 탭: 전체 · 고정됨
   function visibleItems() {
     const k = q.toLowerCase();
-    return sorted().filter((m) => m.id === curId && isEmpty(m) ? !q : (!q || (m.title + "\n" + m.body).toLowerCase().includes(k)));
+    return sorted().filter((m) => (filter !== "pin" || m.pin || (m.id === curId && !q)) &&
+      (m.id === curId && isEmpty(m) ? !q : (!q || (m.title + "\n" + m.body).toLowerCase().includes(k))));
+  }
+  function setFilter(f) {
+    if (f === filter) return;
+    flush();
+    filter = f;
+    document.querySelectorAll("#mm-seg button").forEach((b) => {
+      const on = b.dataset.f === f;
+      b.classList.toggle("is-on", on); b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const v = visibleItems().filter((m) => f !== "pin" || m.pin);
+    if (!v.some((m) => m.id === curId)) { dropEmpty(null); curId = v.length ? v[0].id : curId; }
+    render();
   }
   const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7" /></svg>';
 
@@ -133,9 +147,12 @@
         '<span class="mm-it__m"><time>' + esc(shortWhen(m.at)) + '</time><span class="mm-it__p">' + hl(previewOf(m)) + "</span></span></button>";
     });
     if (!items.length && q) html = '<div class="mm-none"><b>‘' + esc(q) + '’</b><br>검색 결과가 없어요</div>';
+    else if (!items.length && filter === "pin") html = '<div class="mm-none"><b>고정한 메모가 없어요</b><br>메모 위 핀 버튼을 누르면 여기에 모여요</div>';
     box.innerHTML = html;
-    const n = D.items.filter((m) => !isEmpty(m)).length;
-    $("#mm-sub").textContent = n ? n + "개" : "";
+    const real = D.items.filter((m) => !isEmpty(m));
+    $("#mm-n-all").textContent = real.length;
+    $("#mm-n-pin").textContent = real.filter((m) => m.pin).length;
+    $("#mm-seg").hidden = !real.length && filter === "all";
   }
 
   function renderEditor(focus) {
@@ -182,6 +199,7 @@
   }
   function create() {
     q = ""; $("#mm-q").value = "";
+    if (filter !== "all") setFilter("all");
     dropEmpty(null);
     const m = { id: newId(), title: "", body: "", pin: 0, at: Date.now() };
     D.items.push(m);
@@ -302,6 +320,7 @@
       }
     });
     $("#mm-pin").addEventListener("click", togglePin);
+    document.querySelectorAll("#mm-seg button").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.f)));
     $("#mm-copy").addEventListener("click", copy);
     $("#mm-del").addEventListener("click", remove);
     document.addEventListener("keydown", (e) => {
