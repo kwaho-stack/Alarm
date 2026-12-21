@@ -177,7 +177,7 @@
     const t0 = today();
     const left = D.items.filter((i) => !i.done);
     const now = left.filter((i) => i.start && i.start <= t0).length;
-    $("#td-sub").textContent = "남은 할 일 " + left.length + "개" + (now ? " · 오늘 " + now + "개" : "");
+    $("#td-sub").textContent = "남은 " + left.length + "개" + (now ? " · 오늘 " + now + "개" : "");
     $("#td-sort span").textContent = D.sort === "due" ? "마감 순" : "추가한 순";
   }
 
