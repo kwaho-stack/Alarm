@@ -256,6 +256,99 @@
     });
   }
 
+  // ---------- 이전 버전 막기(서버 설정) ----------
+  const blk = { timer: null, busy: false, mode: "" };
+  function showBlock(p) {
+    const mode = p.mode;
+    blk.mode = mode;
+    $("#block").hidden = false;
+    $("#lock").hidden = true;
+    $("#polwarn").hidden = true;
+    const card = $("#block .block__card"), btn = $("#block-btn");
+    card.classList.toggle("is-ban", mode === "ban");
+    $("#block-ic").innerHTML = mode === "ban"
+      ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></svg>'
+      : mode === "stale"
+        ? '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 20h14" /></svg>';
+    $("#block-err").textContent = "";
+    $("#block-prog").hidden = true;
+    const msg = $("#block-msg");
+    msg.textContent = p.msg || ""; msg.hidden = !p.msg;
+    $("#block-cur").textContent = "지금 " + (p.current || "");
+    $("#block-need").textContent = (p.need || "") + " 이상";
+    $("#block-ver").hidden = mode !== "update" || !p.need;
+    btn.hidden = false; btn.disabled = false;
+    if (mode === "ban") {
+      $("#block-title").textContent = "사용할 수 없는 버전입니다";
+      $("#block-hint").textContent = "이 버전은 더 이상 쓸 수 없어요. 프로그램을 받은 곳에 문의해 주세요.";
+      $("#block-note").textContent = "지금 버전 " + (p.current || "");
+      btn.textContent = "끝내기";
+    } else if (mode === "stale") {
+      $("#block-title").textContent = "버전 확인이 필요해요";
+      $("#block-hint").textContent = "일주일 넘게 버전을 확인하지 못했어요. 인터넷에 연결한 뒤 다시 확인해 주세요. 일정과 메모는 그대로 있어요.";
+      $("#block-note").textContent = "";
+      btn.textContent = "다시 확인";
+    } else {
+      $("#block-title").textContent = "새 버전으로 업데이트해 주세요";
+      $("#block-hint").textContent = "지금 버전은 더 이상 쓸 수 없어요. 업데이트해도 일정과 메모는 그대로 남아 있어요.";
+      $("#block-note").textContent = "업데이트가 끝나면 자동으로 다시 켜져요";
+      btn.textContent = "지금 업데이트";
+    }
+  }
+  function showPolWarn(p) {
+    const w = $("#polwarn");
+    if (!p || p.mode !== "warn") { w.hidden = true; return; }
+    $("#polwarn-text").textContent = "버전 확인을 못 한 지 오래됐어요 · " + (p.days_left || 1) + "일 안에 인터넷에 연결해 주세요";
+    w.hidden = false;
+  }
+  async function blockAction() {
+    const btn = $("#block-btn"), err = $("#block-err");
+    if (blk.busy) return;
+    if (blk.mode === "ban") { try { await api().close_window(); } catch (x) { /* 무시 */ } return; }
+    if (blk.mode === "stale") {
+      blk.busy = true; btn.disabled = true; btn.textContent = "확인 중…"; err.textContent = "";
+      let p = null;
+      try { p = await api().policy_recheck(); } catch (x) { p = null; }
+      blk.busy = false; btn.disabled = false;
+      if (p && !["update", "ban", "stale"].includes(p.mode)) { location.reload(); return; }
+      if (p && p.mode !== "stale") { showBlock(p); return; }
+      btn.textContent = "다시 확인"; err.textContent = "아직 확인하지 못했어요. 인터넷 연결을 확인해 주세요";
+      return;
+    }
+    blk.busy = true; btn.disabled = true; err.textContent = "";
+    $("#block-title").textContent = "새 버전을 받고 있어요";
+    $("#block-hint").textContent = "잠시만 기다려 주세요. 다 받으면 자동으로 다시 켜져요.";
+    $("#block-ver").hidden = true; $("#block-msg").hidden = true;
+    $("#block-prog").hidden = false; btn.hidden = true; $("#block-note").textContent = "";
+    const fail = (m) => {
+      clearInterval(blk.timer); blk.busy = false;
+      $("#block-prog").hidden = true; btn.hidden = false; btn.disabled = false; btn.textContent = "다시 시도";
+      err.textContent = m || "업데이트하지 못했어요";
+    };
+    let r = null;
+    try { r = await api().update_start(); } catch (x) { r = null; }
+    if (!r || !r.ok) { fail(r && r.error); return; }
+    clearInterval(blk.timer);
+    blk.timer = setInterval(async () => {
+      let p = null;
+      try { p = await api().update_progress(); } catch (x) { return; }
+      if (!p) return;
+      const pct = p.state === "applying" ? 100 : (p.pct || 0);
+      $("#block-bar").style.width = pct + "%";
+      $("#block-pct").textContent = pct + "%";
+      $("#block-st").textContent = p.state === "applying" ? "다시 시작하는 중" : "내려받는 중";
+      if (p.state === "latest") fail("받을 새 버전이 아직 없어요. 잠시 뒤 다시 시도해 주세요");
+      else if (p.state === "error") fail(p.error);
+    }, 300);
+  }
+  window.onPolicy = (p) => {
+    if (!p) return;
+    if (["update", "ban", "stale"].includes(p.mode)) { if (!blk.busy) showBlock(p); return; }
+    if (!$("#block").hidden) { location.reload(); return; }   // 풀림 → 처음부터 다시
+    showPolWarn(p);
+  };
+
   // ---------- 최초 1회 비밀번호 ----------
   function waitForUnlock() {
     return new Promise((resolve) => {
@@ -1504,7 +1597,18 @@
       // 창 도우미가 없으면(크기 고정 창) 최대화 버튼 숨김
       try { if (!(await api().can_maximize())) $("#tb-max").hidden = true; } catch (x) { /* 무시 */ }
       try {
+        $("#block-btn").addEventListener("click", blockAction);
+        $("#polwarn-btn").addEventListener("click", async () => {
+          let p = null;
+          try { p = await api().policy_recheck(); } catch (x) { p = null; }
+          if (p) window.onPolicy(p);
+        });
         let st = await api().get_state();
+        if (st && st.blocked) {
+          showBlock(st.blocked);
+          return;                          // 막힌 버전: 아무것도 열지 않음
+        }
+        try { showPolWarn(await api().policy_state()); } catch (x) { /* 무시 */ }
         if (st && st.locked) {
           await waitForUnlock();          // 최초 1회 비밀번호
           st = await api().get_state();

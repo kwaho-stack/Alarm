@@ -76,12 +76,12 @@ object Updater {
         )
     }
 
-    private class Conn(val c: HttpURLConnection) : AutoCloseable {
+    internal class Conn(val c: HttpURLConnection) : AutoCloseable {
         val inputStream get() = c.inputStream
         override fun close() = c.disconnect()
     }
 
-    private fun get(url: String): Conn {
+    internal fun get(url: String): Conn {
         var u = URL(url)
         repeat(5) {   // GitHub 릴리스 파일은 다른 주소로 넘겨줌
             val c = (u.openConnection() as HttpURLConnection).apply {

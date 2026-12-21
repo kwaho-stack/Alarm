@@ -429,6 +429,22 @@
     </form>
   </div>
 
+  <!-- 이전 버전 막기(서버 설정 policy.json) — 비밀번호 화면보다 위 -->
+  <div class="lock block" id="block" hidden>
+    <div class="lock__card block__card">
+      <div class="block__ic" id="block-ic"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 20h14" /></svg></div>
+      <h1 class="lock__title" id="block-title">새 버전으로 업데이트해 주세요</h1>
+      <p class="lock__hint" id="block-hint">지금 버전은 더 이상 쓸 수 없어요. 업데이트해도 일정과 메모는 그대로 남아 있어요.</p>
+      <p class="block__msg" id="block-msg" hidden></p>
+      <div class="block__ver" id="block-ver" hidden><s id="block-cur"></s><span class="block__ar">→</span><b id="block-need"></b></div>
+      <div class="block__prog" id="block-prog" hidden><div class="block__bar"><i id="block-bar"></i></div><div class="block__pct"><span id="block-st">내려받는 중</span><span id="block-pct">0%</span></div></div>
+      <p class="lock__err" id="block-err" aria-live="polite"></p>
+      <button class="btn btn--primary lock__btn" id="block-btn" type="button">지금 업데이트</button>
+      <p class="block__note" id="block-note">업데이트가 끝나면 자동으로 다시 켜져요</p>
+    </div>
+  </div>
+  <div class="polwarn" id="polwarn" hidden><span class="polwarn__dot"></span><span id="polwarn-text"></span><button type="button" id="polwarn-btn">다시 확인</button></div>
+
   <div class="settings" id="settings" hidden>
     <div class="settings__card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings__head">

@@ -487,6 +487,7 @@ class Cloud:
         self._inbox = []                                 # 실시간 연결로 받은 문서(다음 동기화 때 반영)
         self._inbox_lock = threading.Lock()
         self._need_full = True                           # 실시간이 끊긴 뒤 첫 확인은 모든 모음을 훑음
+        self.halted = False                              # 이전 버전 막기(policy)로 멈춤 → 서버에 안 씀
         self._soft_due = None                            # 메모: 이때 서버에 올림
         self._soft_first = None
         self.http = _http                                # 통신(테스트에서 가짜로 바꿔 끼움)
@@ -690,7 +691,7 @@ class Cloud:
                     time.sleep(1.5)  # 연달아 저장하면 한 번에 올림
                 self._kick.clear()
                 self._soft_due = self._soft_first = None
-                if self.account():
+                if self.account() and not self.halted:
                     try:
                         self.sync()
                     except Exception:
@@ -722,7 +723,7 @@ class Cloud:
             self.request_sync()
             return
         self._soft_due = self._soft_first = None
-        if self.account():
+        if self.account() and not self.halted:
             t = threading.Thread(target=lambda: _quiet(self.sync), daemon=True)
             t.start()
             t.join(timeout)
@@ -731,9 +732,9 @@ class Cloud:
     def _listen_loop(self):
         wait = 2
         while True:
-            acc = self.account()
+            acc = self.account() if not self.halted else None
             last = (self._read("sync.json", {}) or {}).get("last") if acc else None
-            if not acc or not last:          # 로그인 전 · 첫 동기화 전에는 기다림
+            if not acc or not last:          # 로그인 전 · 첫 동기화 전 · 막힌 버전은 기다림
                 self._drop_live()
                 time.sleep(5)
                 continue
@@ -840,6 +841,8 @@ class Cloud:
 
     def sync(self, first=False):
         """받기 → 올리기. 결과 상태를 돌려줌."""
+        if self.halted:
+            return self.info()
         with self._sync_lock:
             return self._sync(first)
 

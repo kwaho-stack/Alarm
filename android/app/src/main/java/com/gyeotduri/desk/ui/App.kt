@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
@@ -87,6 +88,12 @@ fun GyeotApp(startTab: Int = 0) {
             }
             // 메모를 쓰는 동안엔 탭 바를 숨김(자판 위로 글 쓸 자리를 넓게)
             if (!(tab == 2 && MemoUi.open != null)) TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+            // 이전 버전 막기: 오래 확인 못 함 → 위쪽 알림 · 막힌 버전 → 화면 전체를 덮음
+            val pol = com.gyeotduri.desk.update.Policy.state
+            if (pol.mode == com.gyeotduri.desk.core.PMode.WARN) {
+                PolicyBanner(pol, Modifier.align(Alignment.TopCenter).padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp))
+            }
+            if (pol.blocked) BlockScreen(pol)
         }
     }
 }

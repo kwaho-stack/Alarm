@@ -1,0 +1,54 @@
+name: Publish policy
+
+# policy/policy.json(이전 버전 막기 설정)을 고쳐 푸시하면 고정 릴리스 'policy' 에 올림.
+# 프로그램 · 앱은 github.com/<repo>/releases/download/policy/policy.json 을 읽음.
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "policy/policy.json"
+      - ".github/workflows/publish-policy.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 형식 확인
+        run: |
+          python3 - <<'PY'
+          import json, re
+          d = json.load(open("policy/policy.json", encoding="utf-8"))
+          assert isinstance(d, dict), "객체여야 함"
+          ok = re.compile(r"^v?\d+(\.\d+)*$")
+          for k, v in d.items():
+              if k == "msg":
+                  assert isinstance(v, str), "msg 는 글자"
+                  continue
+              assert k in ("win", "mac", "android"), f"모르는 칸: {k}"
+              assert isinstance(v, dict), f"{k} 는 객체"
+              for f in ("min", "ban"):
+                  s = str(v.get(f) or "")
+                  assert not s or ok.match(s), f"{k}.{f} 버전 형식이 아님: {s}"
+          print(json.dumps(d, ensure_ascii=False))
+          PY
+
+      - name: 릴리스 'policy' 에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view policy --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create policy --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "이전 버전 막기 설정 (policy.json)" \
+              --notes "프로그램 · 앱이 켤 때와 3시간마다 읽는 설정 파일입니다. 저장소의 policy/policy.json 을 고쳐 푸시하면 덮어씁니다." \
+              --prerelease --latest=false
+          fi
+          gh release upload policy policy/policy.json --repo "$GITHUB_REPOSITORY" --clobber
+          curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/policy/policy.json"

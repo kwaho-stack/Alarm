@@ -41,6 +41,7 @@ import auth  # noqa: E402
 import cloud  # noqa: E402
 import gcal  # noqa: E402
 import keylock  # noqa: E402
+import policy  # noqa: E402
 import scheduler  # noqa: E402
 import updater  # noqa: E402
 from icon import make_icon  # noqa: E402
@@ -401,10 +402,30 @@ class App:
         self.cloud = cloud.Cloud(on_change=self._cloud_changed, on_status=self._cloud_status)
         # 구글 캘린더 일정 가져오기(누를 때 한 번 복사)
         self.gcal = gcal.GImport(self.cloud, on_status=self._gcal_status, on_change=self._gcal_changed)
+        # 이전 버전 막기: 서버 설정(policy.json)에서 이 버전을 막으면 화면을 덮고 알림·동기화를 멈춤
+        self.policy = policy.Guard(on_change=self._policy_changed)
+        if self.policy.state.get("mode") == policy.BAN:
+            self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
+
+    @property
+    def blocked(self):
+        return self.policy.blocked()
+
+    def _policy_changed(self, state):
+        if self.policy.blocked():
+            self.cloud.halted = True                # 막힌 버전은 계정 서버에 더 쓰지 않음
+            if state.get("mode") == policy.BAN:
+                self.activated = False
+            self.show()
+        else:
+            self.cloud.halted = False
+            if self.activated and not self._services_started:
+                self.start_services()               # 막혔다가 풀림(인터넷 다시 연결 등)
+        self._js("window.onPolicy && window.onPolicy(" + json.dumps(state, ensure_ascii=False) + ")")
 
     def start_services(self):
         """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
-        if self._services_started:
+        if self._services_started or self.blocked:
             return
         self._services_started = True
         try:
@@ -453,6 +474,8 @@ class App:
         threading.Thread(target=_loop, name="event-reminder", daemon=True).start()
 
     def event_tick(self, now=None):
+        if self.blocked:
+            return []
         now = now or _dt.datetime.now()
         events = scheduler.load_events()
         with self._ev_lock:
@@ -504,6 +527,8 @@ class App:
         return False
 
     def unlock(self, password):
+        if self.blocked:
+            return False
         if self.activated:
             return True
         if not auth.activate(password):
@@ -525,11 +550,11 @@ class App:
         bring_to_front(w)
 
     def on_closing(self):
-        if IS_MAC and not self.quitting and self.activated:
+        if IS_MAC and not self.quitting and self.activated and not self.blocked:
             # 맥 빨간 단추: 끄지 않고 Dock 으로 내림(알람은 계속). 끝내기는 ⌘Q
             _safe(self.window.minimize)
             return False
-        if self.quitting or self.tray is None or not self.activated:
+        if self.quitting or self.tray is None or not self.activated or self.blocked:
             return True
         try:
             self.window.hide()
@@ -597,6 +622,8 @@ class App:
 
     def fire(self, at):
         """알람: 윈도우 알림 + 초과근무 페이지 열기."""
+        if self.blocked:
+            return
         self.notify(scheduler.TITLE, scheduler.MESSAGE)
         try:
             webbrowser.open(scheduler.URL)
@@ -646,6 +673,8 @@ class JsApi:
         return {"ok": self._app.unlock(password)}
 
     def get_state(self):
+        if self._app.blocked:
+            return {"blocked": self._app.policy.state}
         if not self._app.activated:
             return {"locked": True}
         try:
@@ -812,9 +841,19 @@ class JsApi:
         return r
 
     def update_start(self):
-        if not self._app.activated:
+        st = self._app.policy.state.get("mode")
+        if st == policy.BAN:
+            return {"ok": False, "error": "사용할 수 없는 버전입니다"}
+        if not self._app.activated and st != policy.UPDATE:
             return {"ok": False, "error": "locked"}
         return self._app.updater.start()
+
+    def policy_state(self):
+        return self._app.policy.state
+
+    def policy_recheck(self):
+        """'다시 확인' 버튼(인터넷 연결 뒤)."""
+        return self._app.policy.check()
 
     def update_progress(self):
         return self._app.updater.progress()
@@ -900,7 +939,7 @@ class JsApi:
 
     def close_window(self):
         # 맥: 트레이가 없으니 X 는 Dock 으로 내리기(알람은 계속). 끝내기는 ⌘Q
-        if IS_MAC and self._app.activated:
+        if IS_MAC and self._app.activated and not self._app.blocked:
             _safe(self._app.window.minimize)
             return True
         # X 와 같음: 인증 후에는 트레이로, 인증 전이면 종료
@@ -1245,6 +1284,19 @@ def selftest(out_path):
     check("update-check", _update_check)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
 
+    def _policy():
+        # 차단 설정 판단 + 받기(첫 설정 올리기 전이면 404 — 그래도 HTTPS 연결까지는 된 것)
+        assert policy.evaluate({"win": {"ban": "1.0.5", "min": "1.0.9"}}, "win", "1.0.5")[0] == policy.BAN
+        assert policy.evaluate({"win": {"ban": "1.0.5", "min": "1.0.9"}}, "win", "1.0.7")[0] == policy.UPDATE
+        try:
+            return "fetched " + json.dumps(policy.fetch(timeout=20), ensure_ascii=False)[:120]
+        except Exception as e:  # noqa: BLE001
+            import urllib.error
+            if isinstance(e, urllib.error.HTTPError):
+                return f"HTTP {e.code}"
+            raise
+    check("policy", _policy)
+
     def _cloud():
         # 로그인 키 암호화(DPAPI) · Firestore 값 변환 · 로그인 받는 127.0.0.1 서버가 exe 에서도 되는지
         assert cloud._unprotect(cloud._protect(b"selftest")) == b"selftest"
@@ -1308,7 +1360,7 @@ def main():
 
     app = App()
     # 인증 전이면 자동 실행(--background)이라도 비밀번호 화면을 띄운다
-    background = "--background" in sys.argv and app.activated
+    background = "--background" in sys.argv and app.activated and not app.blocked
 
     window = webview.create_window(
         APP_TITLE,
@@ -1330,6 +1382,7 @@ def main():
     window.events.loaded += lambda: style_window(window)
     window.events.loaded += lambda: drop_resource_hooks(window)
 
+    app.policy.start()       # 켤 때 + 3시간마다 이 버전을 막았는지 확인
     if app.activated:
         app.start_services()
     _start_single_listener(app.show)

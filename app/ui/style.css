@@ -784,6 +784,37 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .lock__btn { height: 44px; padding: 0 16px; font-size: 15px; font-weight: 700; }
 .lock__btn[disabled] { opacity: 0.6; pointer-events: none; }
 
+/* 이전 버전 막기 */
+.block { z-index: 110; }
+.block__card { width: 360px; padding: 32px 30px 24px; }
+.block__ic { width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); display: grid; place-items: center; margin-bottom: 16px; }
+.block__ic svg { width: 24px; height: 24px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.block__card.is-ban .block__ic { background: #ffeef0; }
+.block__card.is-ban .block__ic svg { stroke: #e5484d; }
+.block__msg { margin: -6px 0 16px; padding: 2px 0 2px 10px; border-left: 3px solid var(--accent); font-size: 13px; line-height: 1.5; color: #37383c; word-break: keep-all; }
+.block__ver { display: flex; align-items: center; gap: 10px; background: var(--fill-normal); border-radius: 12px; padding: 11px 14px; font-size: 13px; font-weight: 600; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.block__ver s { color: var(--ink-soft); text-decoration: none; }
+.block__ver b { color: var(--accent); }
+.block__ar { color: var(--ink-faint); }
+.block__prog { margin: 4px 0 0; }
+.block__bar { height: 8px; border-radius: 4px; background: var(--fill-normal); overflow: hidden; margin-bottom: 8px; }
+.block__bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width 0.3s var(--ease); }
+.block__pct { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.block__note { margin: 12px 0 0; font-size: 12px; color: var(--ink-soft); text-align: center; }
+.block__note:empty { display: none; }
+.block .lock__err:empty { min-height: 0; margin: 6px 0; }
+.block__card.is-ban .lock__btn { background: var(--fill-strong); color: var(--ink); box-shadow: none; }
+.polwarn {
+  position: fixed; top: 48px; left: 50%; transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px);
+  background: #fff7e6; border-radius: 12px; padding: 9px 10px 9px 14px;
+  font-size: 12.5px; font-weight: 600; color: #7a5200; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(122, 82, 0, 0.12);
+}
+.polwarn__dot { width: 7px; height: 7px; border-radius: 50%; background: #f5a524; flex: none; }
+.polwarn button { border: 0; background: transparent; color: #b07600; font-weight: 700; font-size: 12.5px; padding: 2px 4px; }
+.polwarn button:hover { color: #7a5200; }
+
 /* ===== 두 번째 박스: 인사랑 열기 버튼(원래 크기) ===== */
 .alarm__open { display: block; width: 100%; height: 30px; padding: 0 16px; line-height: 30px;   /* 높이 = 로그인 버튼 */
   font-size: 15px; font-weight: 700; margin-bottom: 20px; }

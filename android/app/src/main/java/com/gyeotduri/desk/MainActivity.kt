@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import com.gyeotduri.desk.alarm.Alarms
 import com.gyeotduri.desk.data.Cloud
 import com.gyeotduri.desk.data.Store
+import com.gyeotduri.desk.update.Policy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,12 +32,15 @@ class MainActivity : ComponentActivity() {
         )
         Store.init(this)
         Cloud.init(this)
+        Policy.init(this)          // 이전 버전 막기(막혔으면 동기화도 멈춤)
         Alarms.schedule(this)
         // 일정이 바뀌면 홈 화면 위젯도 다시 그림
         Store.onChange = { CalWidget.refreshAll(applicationContext) }
         CalWidget.refreshAll(applicationContext)
         // 화면에 있는 동안 클라우드 동기화(1분마다 + 고칠 때마다)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { Cloud.loop() } }
+        // 화면에 돌아올 때마다 + 3시간마다 이 버전을 막았는지 확인
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { Policy.loop() } }
         setContent { GyeotApp() }
         if (savedInstanceState == null) fromWidget(intent)
     }

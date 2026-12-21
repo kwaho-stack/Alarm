@@ -105,6 +105,8 @@ object Cloud {
     /** true = 곧바로 맞춰 달라(일정 저장 · 실시간 알림) · false = 메모 올릴 때를 다시 계산. */
     private val signals = Channel<Boolean>(Channel.UNLIMITED)
     @Volatile private var live = false
+    /** 이전 버전 막기(update/Policy)로 막힌 버전 → 계정 서버에 쓰지도 받지도 않음. */
+    @Volatile var halted = false
     @Volatile private var needFull = true            // 실시간이 끊긴 뒤 첫 확인은 모든 모음을 훑음
     @Volatile private var softDue: Long? = null      // 메모: 이때 서버에 올림
     @Volatile private var softFirst: Long? = null
@@ -316,7 +318,7 @@ object Cloud {
         var wait = 2_000L
         try {
             while (true) {
-                val acc = account
+                val acc = if (halted) null else account
                 val since = if (acc == null) null else withContext(Dispatchers.IO) { SyncState.parse(read("sync.json"), acc.uid).last }
                 if (acc == null || since == null) { dropLive(); delay(5_000); continue }   // 로그인 전 · 첫 동기화 전
                 val ok = runCatching { listenOnce(acc.uid, since) }.getOrDefault(false)
@@ -354,6 +356,7 @@ object Cloud {
     }
 
     suspend fun syncNow() = lock.withLock {
+        if (halted) return@withLock
         val acc = account ?: return@withLock
         sync = Sync.Busy
         val got = synchronized(inbox) { ArrayList(inbox).also { inbox.clear() } }

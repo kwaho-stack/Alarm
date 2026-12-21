@@ -20,9 +20,11 @@ import uuid
 
 import scheduler
 
-_SALT = bytes.fromhex("132ccc5090eedb62b4593c3c0d971c9f")
+_SALT = bytes.fromhex("33176b83cb66e83a6e9f1ac4fa4f28d5")
 _ITER = 600_000
-_HASH = bytes.fromhex("8bdcadc8b1d5594ec5b117fe1160900c79a690566750ece6d978027aa0d13ffc")
+_HASH = bytes.fromhex("fca49f38e638fea5db64d19aa4d665c8ab215fa232a8d786ba315af811ce623e")
+# 인증 기록(activation.json) 서명 키 — 비밀번호를 바꿔도 이미 인증한 PC 는 그대로 쓰도록 따로 고정
+_KEY = bytes.fromhex("8bdcadc8b1d5594ec5b117fe1160900c79a690566750ece6d978027aa0d13ffc")
 
 
 def verify(password):
@@ -50,7 +52,7 @@ def machine_id():
 
 
 def _token():
-    return hmac.new(_HASH, ("activated:" + machine_id()).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(_KEY, ("activated:" + machine_id()).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _path(directory=None):
