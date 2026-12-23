@@ -229,12 +229,12 @@
       <div class="dlg__body">
         <div class="dlg__cards" id="calpop-list"></div>
         <div class="dlg__sec" id="calpop-sec">새 일정</div>
+        <!-- 입력칸: 2×2 칸. 같은 줄 칸끼리 높이가 같음(제목 칸 = 시간 칸, 메모 칸 = 알림·반복 칸) -->
         <div class="dlg__grid">
-          <div class="dlg__col">
-            <div class="fcard">
-              <!-- 제목은 한 줄(길면 다음 줄로, Enter는 저장) -->
-              <textarea class="dlg__title" id="calpop-title" rows="1" maxlength="40" placeholder="일정 제목" autocomplete="off"></textarea>
-              <div class="calpop__colors dlg__colors" id="calpop-colors">
+          <div class="fcard fcard--title">
+            <!-- 제목은 두 줄(길면 다음 줄로, Enter는 저장) -->
+            <textarea class="dlg__title" id="calpop-title" rows="2" maxlength="40" placeholder="일정 제목" autocomplete="off"></textarea>
+            <div class="calpop__colors dlg__colors" id="calpop-colors">
             <button type="button" class="calpop__color cal-c is-on" data-color="" aria-label="보라"></button>
             <button type="button" class="calpop__color cal-c cal-c--green" data-color="green" aria-label="초록"></button>
             <button type="button" class="calpop__color cal-c cal-c--amber" data-color="amber" aria-label="주황"></button>
@@ -244,36 +244,34 @@
             <button type="button" class="calpop__color cal-c cal-c--teal" data-color="teal" aria-label="청록"></button>
             <button type="button" class="calpop__color cal-c cal-c--prism" data-color="prism" aria-label="프리즘(여러 색)"></button>
           </div>
-            </div>
-            <!-- 메모: 오른쪽 칸들 바닥까지 늘어남 -->
-            <div class="fcard fcard--memo">
-              <label class="dlg__k" for="calpop-memo">메모</label>
-              <textarea class="dlg__memo" id="calpop-memo" maxlength="1000" placeholder="메모 추가" autocomplete="off"></textarea>
-            </div>
           </div>
-          <div class="dlg__col">
-            <div class="fcard">
-              <div class="frow"><span class="frow__k">하루 종일</span><label class="toggle frow__v"><input type="checkbox" id="calpop-allday" /><span class="toggle__track"></span></label></div>
-              <!-- 시간은 24시간제(숫자만 쳐도 14:30 모양). 하루 종일이면 흐리게, 누르면 하루 종일이 꺼짐 -->
-              <div class="frow" id="calpop-tseg"><span class="frow__k">일정 시작</span><span class="frow__v"><span class="frow__d" id="calpop-from-t"></span><input class="dlg__time" id="calpop-time" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off" aria-label="시작 시간(24시간제)" /></span></div>
-              <!-- 끝나는 날을 누르면 창이 잠시 사라지고 캘린더에서 고름(×는 하루짜리로) -->
-              <div class="frow" id="calpop-span"><span class="frow__k">일정 끝</span><span class="frow__v"><button type="button" class="frow__d dlg__to is-ph" id="calpop-to-b"><span id="calpop-to-t"></span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span></button><input class="dlg__time" id="calpop-etime" type="text" inputmode="numeric" maxlength="5" placeholder="끝" autocomplete="off" aria-label="끝 시간(24시간제, 비워 두면 없음)" /></span></div>
+          <div class="fcard fcard--time">
+            <div class="frow"><span class="frow__k">하루 종일</span><label class="toggle frow__v"><input type="checkbox" id="calpop-allday" /><span class="toggle__track"></span></label></div>
+            <!-- 시간은 24시간제(숫자만 쳐도 14:30 모양). 하루 종일이면 흐리게, 누르면 하루 종일이 꺼짐 -->
+            <div class="frow" id="calpop-tseg"><span class="frow__k">일정 시작</span><span class="frow__v"><span class="frow__d" id="calpop-from-t"></span><input class="dlg__box dlg__time" id="calpop-time" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off" aria-label="시작 시간(24시간제)" /></span></div>
+            <!-- 끝나는 날을 누르면 창이 잠시 사라지고 캘린더에서 고름(×는 하루짜리로) -->
+            <div class="frow" id="calpop-span"><span class="frow__k">일정 끝</span><span class="frow__v"><button type="button" class="frow__d dlg__to is-ph" id="calpop-to-b"><span id="calpop-to-t"></span><span class="mdate__x" id="calpop-to-x" role="button" aria-label="끝나는 날 지우기" hidden>×</span></button><input class="dlg__box dlg__time" id="calpop-etime" type="text" inputmode="numeric" maxlength="5" placeholder="끝" autocomplete="off" aria-label="끝 시간(24시간제, 비워 두면 없음)" /></span></div>
+          </div>
+          <!-- 메모: 옆 알림·반복 칸 바닥까지 늘어남 -->
+          <div class="fcard fcard--memo">
+            <label class="dlg__k" for="calpop-memo">메모</label>
+            <textarea class="dlg__memo" id="calpop-memo" maxlength="1000" placeholder="메모 추가" autocomplete="off"></textarea>
+          </div>
+          <div class="fcard fcard--opt">
+            <div class="frow" id="calpop-alarm-row"><span class="frow__k">알림</span>
+              <span class="dlg__selw frow__v"><select class="dlg__box dlg__sel" id="calpop-before" aria-label="알림">
+                <option value="">없음</option><option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option>
+                <option value="30">30분 전</option><option value="60">1시간 전</option>
+              </select></span>
             </div>
-            <div class="fcard">
-              <div class="frow" id="calpop-alarm-row"><span class="frow__k">알림</span>
-                <span class="dlg__selw frow__v"><select class="dlg__sel" id="calpop-before" aria-label="알림">
-                  <option value="">없음</option><option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option>
-                  <option value="30">30분 전</option><option value="60">1시간 전</option>
+            <!-- 일정 반복: 알림과 같은 목록. 매주면 아래에 요일이 펼쳐짐 -->
+            <div class="dlg__rep" id="calpop-multi">
+              <div class="frow"><span class="frow__k">일정 반복</span>
+                <span class="dlg__selw frow__v"><select class="dlg__box dlg__sel" id="calpop-rep" aria-label="일정 반복">
+                  <option value="">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매월</option><option value="yearly">매년</option>
                 </select></span>
               </div>
-              <!-- 일정 반복: 누르면 아래로 펼쳐짐 -->
-              <div class="dlg__rep" id="calpop-multi">
-                <button type="button" class="frow frow--btn" id="calpop-multi-tog"><span class="frow__k">일정 반복</span><span class="frow__v" id="calpop-multi-val">반복 안 함</span><svg class="frow__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
-                <div class="fold"><div class="fold__in"><div class="dlg__repin">
-                  <div class="mrep" id="calpop-rep"><button type="button" data-v="">반복 안 함</button><button type="button" data-v="weekly">매주</button><button type="button" data-v="monthly">매월</button><button type="button" data-v="yearly">매년</button></div>
-                  <div class="fold" id="calpop-days-fold"><div class="fold__in"><div class="mdays" id="calpop-days"><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div></div></div>
-                </div></div></div>
-              </div>
+              <div class="fold" id="calpop-days-fold"><div class="fold__in"><div class="mdays" id="calpop-days"><button type="button" data-d="1">월</button><button type="button" data-d="2">화</button><button type="button" data-d="3">수</button><button type="button" data-d="4">목</button><button type="button" data-d="5">금</button><button type="button" data-d="6">토</button><button type="button" data-d="0">일</button></div></div></div>
             </div>
           </div>
         </div>
