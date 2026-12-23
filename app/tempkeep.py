@@ -269,6 +269,7 @@ class Keeper:
             self.watching = [w.root for w in self._stops]
         else:
             self.watching = roots
+        self.began = self.clock()                 # 이 뒤에 생긴 문서는 모두 알림으로 옴
         self._worker = threading.Thread(target=self._loop, args=(gen, roots), name="tempkeep", daemon=True)
         self._worker.start()
 
@@ -353,8 +354,17 @@ class Keeper:
     def seed(self, roots=None):
         """이미 임시 폴더에 있던 문서들을 기준으로 기억(사본은 안 만듦)."""
         for p, sig in self._walk(self.roots() if roots is None else roots):
+            if self.began and self._made(p) >= self.began - 0.05:
+                continue                          # 훑는 사이 새로 생김: 받는 중일 수 있어 알림 쪽에 맡김
             self.known.setdefault(_key(p), {"p": p, "at": sig[1] / 1e9, "sig": sig, "h": None, "first": 0.0, "doc": None, "seed": True})
         self.seeded = True
+
+    @staticmethod
+    def _made(path):
+        try:
+            return os.stat(path).st_ctime         # 윈도우: 만든 시각
+        except OSError:
+            return 0.0
 
     def _loop(self, gen, roots):
         _background_io(True)

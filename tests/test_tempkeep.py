@@ -148,6 +148,19 @@ class TempKeepTest(unittest.TestCase):
         self.step(p, b"after!", wait=0)
         self.assertEqual([read(c) for c in self.copies()], [b"after!"])
 
+    def test_created_while_seeding(self):
+        """켜자마자 훑는 사이 새로 열린 문서를 '저장'으로 잘못 보지 않음"""
+        p = os.path.join(self.root, "받는 중.hwp")
+        self.k.began = time.time() - 1
+        self.k.seeded = False
+        put(p, b"half")
+        self.k.event(p, 1)
+        self.k.seed()
+        self.step(p, b"whole file")
+        self.assertEqual(self.copies(), [])
+        self.step(p, b"edited later")
+        self.assertEqual([read(c) for c in self.copies()], [b"edited later"])
+
     def test_locked_then_free(self):
         p = os.path.join(self.root, "문서.hwp")
         self.step(p, b"orig", action=1)
