@@ -1,0 +1,1062 @@
+"""
+파일 찾기 — 이 컴퓨터의 파일·폴더 이름 목록(색인)을 만들어 두고, 글자를 칠 때마다 바로 찾는다(Everything 방식).
+
+- 처음 한 번: 드라이브(윈도우는 고정 디스크, 맥은 홈·응용 프로그램)를 훑어 이름 목록을 만든다.
+  관리자 권한이 필요 없는 방식(폴더 훑기). 만드는 동안에도 찾을 수 있다.
+- 목록은 이 컴퓨터 안(data_dir/fileindex.dat)에만 저장하고 밖으로 보내지 않는다.
+- 그 뒤로는 저장해 둔 목록을 바로 쓰고, 윈도우는 바뀐 폴더만 따라가며 고친다(ReadDirectoryChangesW).
+  저장해 둔 목록이 오래됐으면 켤 때 뒤에서 낮은 우선순위로 다시 훑어 빠진 것을 맞춘다.
+
+메모리(Everything 처럼 빽빽하게): 파일마다 파이썬 객체를 만들지 않는다.
+  이름 = 큰 바이트 덩어리 하나(UTF-8, 이름마다 \\n 으로 끝남) + 소문자 사본(찾기용, 길이 같음)
+  폴더 = 전체 경로 대신 '부모 번호'만 → 경로는 화면에 보일 때 거슬러 올라가 만든다
+  크기·날짜·부모·표시 = 숫자 배열
+  → 파일 100만 개에 대략 수십 MB.
+
+찾기: 소문자 덩어리에서 bytes.find(C 속도)로 후보를 찾고 조건을 확인한다.
+  띄어쓰기 = 모두 포함 · | = 또는 · !낱말 = 빼기 · "띄어 쓴 구절" · * ? = 이름 전체 패턴
+  \\ 나 / 가 든 낱말 = 위치(경로)에서 · ext:hwp;pdf · folder: · file: · size:>10mb · dm:today · path: · regex:
+"""
+
+import array
+import bisect
+import datetime as _dt
+import fnmatch
+import marshal
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+IS_WIN = sys.platform.startswith("win")
+IS_MAC = sys.platform == "darwin"
+VERSION = 2
+ENC = "surrogatepass"      # 윈도우 파일 이름엔 짝 없는 UTF-16 글자가 있을 수 있음
+
+# 종류 칸 — 문서에 한컴(한글·한셀·한쇼) 파일 포함
+CAT_EXT = {
+    "doc": set("hwp hwpx hwt hml hwtx cell nxl nxt show hpt hcdt txt pdf doc docx docm dot dotx rtf odt ods odp "
+               "xls xlsx xlsm xlsb xlt xltx csv ppt pptx pptm pps ppsx pot potx md xml htm html mht mhtml "
+               "epub xps oxps json ini log".split()),
+    "img": set("jpg jpeg jpe png gif bmp tif tiff webp heic heif ico svg psd ai raw cr2 nef dng wmf emf".split()),
+    "zip": set("zip 7z rar alz egg tar gz tgz bz2 xz cab iso lzh lha arj jar".split()),
+    "exe": set("exe msi bat cmd com lnk ps1 vbs scr app".split()),
+    "media": set("mp3 wav wma m4a aac flac ogg mid midi mp4 avi mkv mov wmv flv webm m4v mpg mpeg ts 3gp".split()),
+}
+CATS = ("folder", "doc", "img", "zip", "exe", "media")
+EXT_CAT = {x: c for c, xs in CAT_EXT.items() for x in xs}
+EXT_CAT_B = {x.encode(): c for x, c in EXT_CAT.items()}
+
+# 훑지 않는 폴더(이름) · 경로 끝부분
+SKIP_NAMES = {"$recycle.bin", "system volume information", "$windows.~bt", "$windows.~ws", "$winreagent",
+              "config.msi", "msocache", "recovery", "$sysreset", "windows.old"}
+SKIP_TAILS = ("\\windows\\winsxs", "\\windows\\installer", "\\windows\\servicing", "\\windows\\softwaredistribution")
+
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+LINK_TAGS = (0xA0000003, 0xA000000C)   # 정션(마운트 지점) · 심볼릭 링크 — OneDrive 같은 클라우드 파일(다른 태그)은 그대로 훑음
+F_ALIVE, F_DIR = 1, 2
+RESCAN_AGE = 6 * 3600   # 저장해 둔 목록이 이보다 오래됐으면 켤 때 뒤에서 다시 훑음
+
+
+def ext_of(name):
+    i = name.rfind(".")
+    return name[i + 1:].lower() if 0 < i < len(name) - 1 else ""
+
+
+def _ext_b(low):
+    i = low.rfind(b".")
+    return low[i + 1:] if 0 < i < len(low) - 1 else b""
+
+
+def cat_of(name, is_dir):
+    if is_dir:
+        return "folder"
+    return EXT_CAT.get(ext_of(name), "")
+
+
+def _enc(name):
+    """이름 → (원래 UTF-8, 소문자 UTF-8). 두 길이는 항상 같게(소문자로 길이가 바뀌는 드문 글자는 영문만 소문자로)."""
+    b = name.encode("utf-8", ENC)
+    lo = name.lower().encode("utf-8", ENC)
+    if len(lo) != len(b):
+        lo = b.lower()
+    return b, lo
+
+
+def _lower_blob(nb):
+    """원래 이름 덩어리 → 소문자 덩어리(같은 길이). 대부분 한 번에, 길이가 바뀌는 글자가 있으면 이름마다."""
+    s = nb.decode("utf-8", ENC)
+    lo = s.lower().encode("utf-8", ENC)
+    if len(lo) == len(nb):
+        return bytearray(lo)
+    out = bytearray()
+    for part in bytes(nb).split(b"\n")[:-1]:
+        out += _enc(part.decode("utf-8", ENC))[1] + b"\n"
+    return out
+
+
+
+
+def default_roots():
+    """찾을 곳: 윈도우 = 고정 디스크(C:\\ D:\\ …), 맥 = 홈·응용 프로그램."""
+    if IS_WIN:
+        import ctypes
+        k = ctypes.windll.kernel32
+        mask = k.GetLogicalDrives()
+        out = []
+        for i in range(26):
+            if mask & (1 << i):
+                r = chr(65 + i) + ":\\"
+                if k.GetDriveTypeW(r) == 3:      # DRIVE_FIXED
+                    out.append(r)
+        return out or ["C:\\"]
+    if IS_MAC:
+        return [os.path.expanduser("~"), "/Applications"]
+    return [os.path.expanduser("~")]
+
+
+def _skip_dir(name, full):
+    n = name.lower()
+    if n in SKIP_NAMES:
+        return True
+    if IS_WIN:
+        f = full.lower()
+        return any(f.endswith(t) for t in SKIP_TAILS)
+    # 맥·리눅스: 숨김 폴더와 ~/Library(캐시 덩어리)는 뺌
+    return name.startswith(".") or full == os.path.join(os.path.expanduser("~"), "Library")
+
+
+
+class _Data:
+    """색인 내용. 항목 번호(k)는 바뀌지 않음(지우면 alive 만 끔) → 찾는 동안 목록이 바뀌어도 안전.
+    폴더 번호(di)는 항목과 따로: 맨 위(드라이브)는 항목이 없고 경로 글자를 직접 가짐."""
+
+    def __init__(self):
+        self.nb = bytearray()             # 원래 이름(UTF-8)을 \n 으로 끝내 이어 붙임
+        self.lb = bytearray()             # 소문자(찾기용) — nb 와 길이·위치 같음
+        self.offs = array.array("I")      # k → 이름 시작 위치
+        self.parent = array.array("i")    # k → 부모 폴더 번호
+        self.flags = bytearray()          # k → F_ALIVE | F_DIR
+        self.size = array.array("q")
+        self.mtime = array.array("I")
+        self.idir = array.array("i")      # k → (폴더면) 자기 폴더 번호, 아니면 -1
+        self.ditem = array.array("i")     # 폴더 번호 → 그 폴더 항목(k), 맨 위는 -1
+        self.droot = array.array("H")     # 폴더 번호 → 몇 번째 맨 위(드라이브) 아래인지
+        self.dkid = []                    # 폴더 번호 → 안의 항목 번호들(array)
+        self.tops = []                    # 맨 위 경로들(예: "C:\\")
+        self.topdi = []                   # 맨 위 경로의 폴더 번호
+        self.dead = 0
+        self._fd = {}                     # 경로(소문자) → 폴더 번호 (바뀐 폴더 찾기용 작은 캐시)
+
+    @property
+    def n(self):
+        return len(self.flags)
+
+    # ---- 읽기
+    def _end(self, k):
+        return self.offs[k + 1] - 1 if k + 1 < len(self.offs) else len(self.nb) - 1
+
+    def name(self, k):
+        return self.nb[self.offs[k]:self._end(k)].decode("utf-8", ENC)
+
+    def low(self, k):
+        return bytes(self.lb[self.offs[k]:self._end(k)])
+
+    def dir_path(self, di):
+        parts = []
+        while True:
+            k = self.ditem[di]
+            if k < 0:
+                break
+            parts.append(self.name(k))
+            di = self.parent[k]
+        base = self.tops[self.droot[di]]
+        return os.path.join(base, *reversed(parts)) if parts else base
+
+    def path_of(self, k):
+        return os.path.join(self.dir_path(self.parent[k]), self.name(k))
+
+    def alive_dir(self, di):
+        k = self.ditem[di]
+        return k < 0 or bool(self.flags[k] & F_ALIVE)
+
+    def find_dir(self, path):
+        """경로 → 폴더 번호(모르면 None). 맨 위부터 한 칸씩 안의 이름을 비교해 내려감."""
+        norm = os.path.normpath(path)
+        key = norm.lower()
+        di = self._fd.get(key)
+        if di is not None and di < len(self.ditem) and self.alive_dir(di):
+            return di
+        best = -1
+        for i, t in enumerate(self.tops):
+            tl = os.path.normpath(t).lower()
+            if (key == tl or key.startswith(tl.rstrip("\\/") + os.sep)) and (best < 0 or len(tl) > len(self.tops[best])):
+                best = i
+        if best < 0:
+            return None
+        rest = norm[len(os.path.normpath(self.tops[best]).rstrip("\\/")):].strip("\\/")
+        di = self.topdi[best]
+        for comp in [c for c in re.split(r"[\\/]+", rest) if c] if rest else []:
+            lc = _enc(comp)[1]
+            nxt = None
+            for k in self.dkid[di]:
+                if self.flags[k] == F_ALIVE | F_DIR and self.low(k) == lc:
+                    nxt = self.idir[k]
+                    break
+            if nxt is None:
+                return None
+            di = nxt
+        if len(self._fd) > 4000:
+            self._fd.clear()
+        self._fd[key] = di
+        return di
+
+    def has_top(self, path):
+        return os.path.normpath(path).lower() in [os.path.normpath(t).lower() for t in self.tops]
+
+    # ---- 추가·삭제
+    def add_top(self, path):
+        di = len(self.ditem)
+        self.ditem.append(-1)
+        self.droot.append(len(self.tops))
+        self.dkid.append(array.array("i"))
+        self.tops.append(path)
+        self.topdi.append(di)
+        return di
+
+    def add(self, name, pdi, is_dir, size, mtime):
+        k = len(self.flags)
+        b, lo = _enc(name.replace("\n", " "))
+        self.offs.append(len(self.nb))
+        self.nb += b + b"\n"
+        self.lb += lo + b"\n"
+        self.parent.append(pdi)
+        self.flags.append(F_ALIVE | (F_DIR if is_dir else 0))
+        self.size.append(max(0, int(size)) if not is_dir else -1)
+        self.mtime.append(min(max(0, int(mtime)), 0xFFFFFFFF))
+        if is_dir:
+            di = len(self.ditem)
+            self.ditem.append(k)
+            self.droot.append(self.droot[pdi])
+            self.dkid.append(array.array("i"))
+            self.idir.append(di)
+        else:
+            self.idir.append(-1)
+        self.dkid[pdi].append(k)
+        return k
+
+    def kill(self, k):
+        stack = [k]
+        while stack:
+            k = stack.pop()
+            if not self.flags[k] & F_ALIVE:
+                continue
+            self.flags[k] &= ~F_ALIVE
+            self.dead += 1
+            di = self.idir[k]
+            if di >= 0:
+                stack.extend(self.dkid[di])
+                self.dkid[di] = array.array("i")
+        self._fd.clear()
+
+    # ---- 저장·읽기
+    def dump(self):
+        return marshal.dumps((VERSION, bytes(self.nb), self.offs.tobytes(), self.parent.tobytes(), bytes(self.flags),
+                              self.size.tobytes(), self.mtime.tobytes(), self.idir.tobytes(), self.ditem.tobytes(),
+                              self.droot.tobytes(), list(self.tops), list(self.topdi)))
+
+    @classmethod
+    def load(cls, raw):
+        t = marshal.loads(raw)
+        if not isinstance(t, tuple) or t[0] != VERSION:
+            raise ValueError("version")
+        _, nb, offs, parent, flags, size, mtime, idir, ditem, droot, tops, topdi = t
+        d = cls()
+        d.nb = bytearray(nb)
+        d.offs.frombytes(offs)
+        d.parent.frombytes(parent)
+        d.flags = bytearray(flags)
+        d.size.frombytes(size)
+        d.mtime.frombytes(mtime)
+        d.idir.frombytes(idir)
+        d.ditem.frombytes(ditem)
+        d.droot.frombytes(droot)
+        d.tops, d.topdi = list(tops), list(topdi)
+        n = len(d.flags)
+        if not (len(d.offs) == len(d.parent) == len(d.size) == len(d.mtime) == len(d.idir) == n) or len(d.ditem) != len(d.droot):
+            raise ValueError("broken")
+        if d.nb.count(b"\n") != n:
+            raise ValueError("broken names")
+        d.lb = _lower_blob(d.nb)
+        d.dkid = [array.array("i") for _ in range(len(d.ditem))]
+        dkid, par, fl = d.dkid, d.parent, d.flags
+        dead = 0
+        for k in range(n):
+            if fl[k] & F_ALIVE:
+                dkid[par[k]].append(k)
+            else:
+                dead += 1
+        d.dead = dead
+        return d
+
+
+# ---------------------------------------------------------------- 검색 문법(Everything 과 비슷하게)
+_SIZE_WORDS = {"empty": (0, 0), "tiny": (0, 10 << 10), "small": (10 << 10, 100 << 10), "medium": (100 << 10, 1 << 20),
+               "large": (1 << 20, 16 << 20), "huge": (16 << 20, 128 << 20), "gigantic": (128 << 20, 1 << 62)}
+_UNIT = {"": 1, "b": 1, "k": 1 << 10, "kb": 1 << 10, "m": 1 << 20, "mb": 1 << 20, "g": 1 << 30, "gb": 1 << 30, "t": 1 << 40, "tb": 1 << 40}
+
+
+def _size_val(s):
+    m = re.fullmatch(r"([\d.]+)\s*([kmgt]?b?)", s.strip())
+    if not m:
+        raise ValueError(s)
+    return int(float(m.group(1)) * _UNIT[m.group(2)])
+
+
+def _cmp_range(v, lo_fn):
+    """'>10mb' '<=5' '1mb..5mb' '=3' 'large' → (작은 값, 큰 값) 포함 범위."""
+    v = v.strip().lower()
+    if ".." in v:
+        a, b = v.split("..", 1)
+        return lo_fn(a)[0], lo_fn(b)[1]
+    for op in (">=", "<=", ">", "<", "="):
+        if v.startswith(op):
+            lo, hi = lo_fn(v[len(op):])
+            return {">=": (lo, 1 << 62), "<=": (-1 << 62, hi), ">": (hi + 1, 1 << 62), "<": (-1 << 62, lo - 1), "=": (lo, hi)}[op]
+    return lo_fn(v)
+
+
+def _size_range(v):
+    def one(s):
+        s = s.strip()
+        if s in _SIZE_WORDS:
+            return _SIZE_WORDS[s]
+        x = _size_val(s)
+        return x, x
+    return _cmp_range(v, one)
+
+
+def _date_range(v, now=None):
+    now = now or _dt.datetime.now()
+    today = _dt.datetime(now.year, now.month, now.day)
+
+    def ts(d):
+        return int(time.mktime(d.timetuple()))
+
+    def one(s):
+        s = s.strip()
+        mon = lambda y, m: _dt.datetime(y + (m - 1) // 12, (m - 1) % 12 + 1, 1)  # noqa: E731
+        if s == "today":
+            a, b = today, today + _dt.timedelta(days=1)
+        elif s == "yesterday":
+            a, b = today - _dt.timedelta(days=1), today
+        elif s in ("thisweek", "lastweek"):
+            a = today - _dt.timedelta(days=today.weekday()) - _dt.timedelta(days=7 if s == "lastweek" else 0)
+            b = a + _dt.timedelta(days=7)
+        elif s in ("thismonth", "lastmonth"):
+            m = today.month - (1 if s == "lastmonth" else 0)
+            a, b = mon(today.year, m), mon(today.year, m + 1)
+        elif s in ("thisyear", "lastyear"):
+            y = today.year - (1 if s == "lastyear" else 0)
+            a, b = _dt.datetime(y, 1, 1), _dt.datetime(y + 1, 1, 1)
+        else:
+            m = re.fullmatch(r"last(\d+)(day|week|month|year)s?", s)
+            if m:
+                n, u = int(m.group(1)), m.group(2)
+                days = {"day": 1, "week": 7, "month": 30, "year": 365}[u] * n
+                a, b = today - _dt.timedelta(days=days - 1), today + _dt.timedelta(days=1)
+            else:
+                p = [int(x) for x in re.split(r"[-./]", s) if x]
+                if len(p) == 1:
+                    a, b = _dt.datetime(p[0], 1, 1), _dt.datetime(p[0] + 1, 1, 1)
+                elif len(p) == 2:
+                    a, b = mon(p[0], p[1]), mon(p[0], p[1] + 1)
+                elif len(p) == 3:
+                    a = _dt.datetime(p[0], p[1], p[2])
+                    b = a + _dt.timedelta(days=1)
+                else:
+                    raise ValueError(s)
+        return ts(a), ts(b) - 1
+    return _cmp_range(v, one)
+
+
+def _split_query(q):
+    """따옴표 안은 한 낱말로. '|'(따옴표 밖)는 '또는' 경계 → [[낱말, …], …]"""
+    branches, cur, tok, inq = [], [], "", False
+    for ch in q:
+        if ch == '"':
+            inq = not inq
+            tok += ch
+        elif not inq and ch.isspace():
+            if tok:
+                cur.append(tok)
+            tok = ""
+        elif not inq and ch == "|":
+            if tok:
+                cur.append(tok)
+            tok = ""
+            branches.append(cur)
+            cur = []
+        else:
+            tok += ch
+    if tok:
+        cur.append(tok)
+    branches.append(cur)
+    return [b for b in branches if b]
+
+
+class _Term:
+    """낱말 하나 = 조건 하나. kind: name·wild·regex·path·ext·folder·file·size·dm"""
+    __slots__ = ("kind", "neg", "b", "s", "rx", "lo", "hi", "exts")
+
+    def __init__(self, kind, neg=False):
+        self.kind, self.neg = kind, neg
+        self.b = b""
+        self.s = ""
+        self.rx = None
+        self.lo = self.hi = 0
+        self.exts = ()
+
+
+def _parse_term(tok):
+    neg = False
+    while tok.startswith("!") and len(tok) > 1:
+        neg = not neg
+        tok = tok[1:]
+    low = tok.lower()
+    m = re.match(r"(ext|folder|file|size|dm|datemodified|path|regex):(.*)$", low, re.S)
+    if m:
+        fn, arg = m.group(1), tok[m.end(1) + 1:]
+        argl = arg.lower().strip('"')
+        if fn == "ext":
+            t = _Term("ext", neg)
+            t.exts = tuple(x.strip(". ").encode("utf-8", ENC) for x in re.split(r"[;,]", argl) if x.strip(". "))
+            return [t] if t.exts else []
+        if fn in ("folder", "file"):
+            out = [_Term(fn, neg)]
+            if argl:
+                out += _parse_term(("!" if neg else "") + arg)
+            return out
+        if fn == "size":
+            t = _Term("size", neg)
+            t.lo, t.hi = _size_range(argl)
+            return [t]
+        if fn in ("dm", "datemodified"):
+            t = _Term("dm", neg)
+            t.lo, t.hi = _date_range(argl)
+            return [t]
+        if fn == "path":
+            t = _Term("path", neg)
+            t.s = argl.replace("/", "\\") if IS_WIN else argl
+            return [t] if t.s else []
+        if fn == "regex":
+            t = _Term("regex", neg)
+            t.rx = re.compile(arg.strip('"'), re.I)
+            return [t]
+    quoted = len(low) >= 2 and low[0] == '"' and low[-1] == '"'
+    if quoted:
+        low = low[1:-1]
+    elif '"' in low:
+        low = low.replace('"', "")
+    if not low:
+        return []
+    if not quoted and ("\\" in low or "/" in low):
+        t = _Term("path", neg)
+        t.s = low.replace("/", "\\") if IS_WIN else low
+        return [t]
+    if not quoted and ("*" in low or "?" in low):
+        t = _Term("wild", neg)
+        t.rx = re.compile(fnmatch.translate(low), re.S)
+        lits = [x for x in re.split(r"[*?]+", low) if x]
+        t.b = max(lits, key=len).encode("utf-8", ENC) if lits else b""
+        return [t]
+    t = _Term("name", neg)
+    t.b = low.encode("utf-8", ENC)
+    return [t]
+
+
+def parse_query(q):
+    """검색어 → [[_Term, …], …] (바깥 = 또는, 안 = 모두). 잘못된 문법은 보통 낱말로."""
+    out = []
+    for br in _split_query(q or ""):
+        terms = []
+        for tok in br:
+            try:
+                terms += _parse_term(tok)
+            except (ValueError, re.error, OverflowError):
+                t = _Term("name")
+                t.b = tok.lower().encode("utf-8", ENC)
+                terms.append(t)
+        if terms:
+            out.append(terms)
+    return out
+
+
+class Index:
+    def __init__(self, path=None, roots=None):
+        self.path = path
+        self.roots = list(roots) if roots else None
+        self.lock = threading.RLock()
+        self.d = _Data()
+        self.state = "off"            # off → loading → scanning → ready
+        self.ver = 0                  # 내용이 바뀔 때마다 +1(화면이 다시 찾을지 판단)
+        self.scan_info = {}           # 훑는 중: {root, n, done, total}
+        self.updated = 0.0
+        self._started = False
+        self._pending = set()         # 바뀐 폴더(소문자 아닌 원래 경로)
+        self._pend_lock = threading.Lock()
+        self._scan_gen = 0
+        self._watch_handles = []
+        self._last = []               # 마지막 찾기 결과(항목 번호)
+        self._last_gen = 0
+        self._dirty_save = False
+        self._rescanning = False
+        self._touched = set()         # 다시 훑는 동안 바뀐 폴더(새 목록으로 바꾼 뒤 다시 읽음)
+
+    # ------------------------------------------------------------ 시작
+    def start(self):
+        """화면에서 '파일 찾기'를 처음 열 때 한 번: 저장해 둔 목록을 읽고(없으면 새로 훑기), 감시 시작."""
+        with self.lock:
+            if self._started:
+                return
+            self._started = True
+            self.state = "loading"
+        threading.Thread(target=self._boot, name="ff-boot", daemon=True).start()
+
+    def _boot(self):
+        if self.roots is None:
+            try:
+                self.roots = default_roots()
+            except Exception:
+                self.roots = [os.path.expanduser("~")]
+        loaded = False
+        if self.path and os.path.exists(self.path):
+            try:
+                with open(self.path, "rb") as f:
+                    d = _Data.load(f.read())
+                with self.lock:
+                    self.d = d
+                    self.ver += 1
+                    self.updated = os.path.getmtime(self.path)
+                loaded = True
+            except Exception:
+                loaded = False
+        if IS_WIN:
+            for r in self.roots:
+                threading.Thread(target=self._watch, args=(r,), name="ff-watch", daemon=True).start()
+        threading.Thread(target=self._apply_loop, name="ff-apply", daemon=True).start()
+        if loaded:
+            with self.lock:
+                self.state = "ready"
+            if time.time() - self.updated > RESCAN_AGE:
+                time.sleep(20)             # 켜자마자 디스크를 긁지 않게 잠깐 쉬고, 꺼져 있던 동안 바뀐 것 맞추기
+                self.rescan(background=True)
+        else:
+            self.rescan(background=False)
+
+    # ------------------------------------------------------------ 훑기
+    def rescan(self, background=True):
+        """전체 다시 훑기. 처음(목록 없음)엔 바로 살아 있는 목록에 넣어 훑는 중에도 찾게 하고,
+        목록이 이미 있으면 새 목록을 따로 만든 뒤 한 번에 바꾼다."""
+        with self.lock:
+            self._scan_gen += 1
+            gen = self._scan_gen
+            first = self.d.n == 0
+            if first:
+                self.state = "scanning"
+        if background:
+            _background_io(True)
+        try:
+            target = self.d if first else _Data()
+            with self._pend_lock:
+                self._pending.clear()
+                self._touched.clear()
+                self._rescanning = not first
+            total = len(self.roots)
+            for i, r in enumerate(self.roots):
+                self.scan_info = {"root": r, "n": target.n, "done": i, "total": total, "part": 0.0}
+                self._scan_root(target, r, gen, live=first)
+                if gen != self._scan_gen:
+                    return
+            with self.lock:
+                if not first:
+                    self.d = target
+                self.state = "ready"
+            with self._pend_lock:
+                self._rescanning = False
+                self._pending |= self._touched
+                self._touched.clear()
+            with self.lock:
+                self.ver += 1
+                self.updated = time.time()
+                self.scan_info = {}
+            self._save()
+        finally:
+            with self._pend_lock:
+                self._rescanning = False
+            if background:
+                _background_io(False)
+
+    def _scan_root(self, d, root, gen, live):
+        if not os.path.isdir(root):
+            return
+        with self.lock if live else _Nop():
+            if d.has_top(root):
+                return
+            rdi = d.add_top(root)
+        try:
+            top = sum(1 for e in os.scandir(root) if _is_dir(e))
+        except OSError:
+            top = 0
+        seen_top = 0
+        stack = [(rdi, root)]
+        batch = 0
+        while stack:
+            if gen != self._scan_gen:
+                return
+            di, path = stack.pop()
+            rows = _list_dir(path)
+            if rows is None:
+                continue
+            sub = []
+            with self.lock if live else _Nop():
+                for name, isd, size, mt, full in rows:
+                    k = d.add(name, di, isd, size, mt)
+                    if isd:
+                        sub.append((d.idir[k], full))
+                batch += len(rows)
+                if live and batch >= 20000:
+                    self.ver += 1
+                    batch = 0
+            stack.extend(reversed(sub))
+            if os.path.dirname(path) == root:
+                seen_top += 1
+                if top:
+                    self.scan_info["part"] = min(1.0, seen_top / top)
+            self.scan_info["n"] = d.n - d.dead
+        if live:
+            with self.lock:
+                self.ver += 1
+
+    # ------------------------------------------------------------ 바뀐 폴더 고치기
+    def rescan_async(self):
+        """화면의 '다시 훑기' 단추."""
+        if self.state == "ready" and not self._rescanning:
+            self._rescanning = True        # 바로 표시(겹쳐 누르기 막기)
+            threading.Thread(target=self.rescan, args=(True,), name="ff-rescan", daemon=True).start()
+
+    def touch(self, path):
+        """path(폴더)가 바뀌었다고 알림 → 잠시 뒤 그 폴더만 다시 읽음."""
+        with self._pend_lock:
+            self._pending.add(path)
+            if self._rescanning:
+                self._touched.add(path)
+
+    def _apply_loop(self):
+        while True:
+            time.sleep(2)
+            with self._pend_lock:
+                todo = list(self._pending)
+                self._pending.clear()
+            if not todo:
+                if self._dirty_save:
+                    self._dirty_save = False
+                    self._save()
+                continue
+            changed = False
+            for p in todo[:5000]:
+                try:
+                    changed |= self.refresh_dir(p)
+                except Exception:
+                    pass
+            if changed:
+                with self.lock:
+                    self.ver += 1
+                    d = self.d
+                    bloated = d.dead > max(200000, d.n // 3)
+                self._dirty_save = True
+                if bloated:                  # 지운 항목이 많이 쌓임(캐시 폴더 등) → 새로 훑어 목록 줄이기
+                    self.rescan_async()
+
+    def refresh_dir(self, path):
+        """폴더 하나를 다시 읽어 목록과 맞춘다(없어진 것 지우기, 새것 넣기, 크기·날짜 고치기)."""
+        d = self.d
+        with self.lock:
+            di = d.find_dir(path)
+        if di is None:
+            # 모르는 폴더(새로 생김) → 아는 윗폴더를 다시 읽으면 함께 들어감
+            parent = os.path.dirname(path.rstrip("\\/"))
+            if not parent or parent == path:
+                return False
+            return self.refresh_dir(parent)
+        if not os.path.isdir(path):
+            parent = os.path.dirname(path.rstrip("\\/"))
+            return self.refresh_dir(parent) if parent and parent != path else False
+        rows = _list_dir(path)
+        if rows is None:
+            return False
+        ents = [(n, isd, size, mt) for n, isd, size, mt, _ in rows]
+        changed = False
+        new_dirs = []
+        with self.lock:
+            if d is not self.d:
+                return False
+            have = {}
+            for k in d.dkid[di]:
+                if d.flags[k] & F_ALIVE:
+                    have[d.name(k).lower()] = k
+            for name, isd, size, mt in ents:
+                k = have.pop(name.lower(), None)
+                if k is not None and bool(d.flags[k] & F_DIR) == isd and d.name(k) == name:
+                    if not isd and (d.size[k] != size or d.mtime[k] != int(mt)):
+                        d.size[k] = max(0, int(size))
+                        d.mtime[k] = min(max(0, int(mt)), 0xFFFFFFFF)
+                        changed = True
+                    continue
+                if k is not None:
+                    d.kill(k)
+                k = d.add(name, di, isd, size, mt)
+                if isd:
+                    new_dirs.append((d.idir[k], os.path.join(path, name)))
+                changed = True
+            for k in have.values():
+                d.kill(k)
+                changed = True
+            d.dkid[di] = array.array("i", [k for k in d.dkid[di] if d.flags[k] & F_ALIVE])
+        # 새로 생긴(또는 옮겨 온) 폴더는 안까지 훑음
+        for sdi, full in new_dirs:
+            self._scan_sub(d, sdi, full)
+        return changed
+
+    def _scan_sub(self, d, di, path):
+        stack = [(di, path)]
+        while stack:
+            di, path = stack.pop()
+            rows = _list_dir(path)
+            if rows is None:
+                continue
+            with self.lock:
+                if d is not self.d:
+                    return
+                for name, isd, size, mt, full in rows:
+                    k = d.add(name, di, isd, size, mt)
+                    if isd:
+                        stack.append((d.idir[k], full))
+
+    # ------------------------------------------------------------ 윈도우: 바뀐 것 따라가기
+    def _watch(self, root):
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                  wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k.ReadDirectoryChangesW.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, wintypes.BOOL,
+                                            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+        h = k.CreateFileW(root, 0x0001, 0x7, None, 3, 0x02000000, None)   # FILE_LIST_DIRECTORY, 모두 공유, OPEN_EXISTING, BACKUP_SEMANTICS
+        if not h or h == wintypes.HANDLE(-1).value:
+            return
+        self._watch_handles.append(h)
+        size = 256 * 1024
+        buf = ctypes.create_string_buffer(size)
+        got = wintypes.DWORD()
+        flt = 0x1 | 0x2 | 0x8 | 0x10        # 파일 이름·폴더 이름·크기·고친 시각
+        while True:
+            ok = k.ReadDirectoryChangesW(h, buf, size, True, flt, ctypes.byref(got), None, None)
+            if not ok:
+                return
+            n = got.value
+            if n == 0:                       # 너무 많이 바뀜(버퍼 넘침) → 전체 다시 훑기
+                self.rescan_async()
+                continue
+            raw = buf.raw[:n]
+            off = 0
+            dirs = set()
+            while True:
+                nxt, action, ln = int.from_bytes(raw[off:off + 4], "little"), \
+                    int.from_bytes(raw[off + 4:off + 8], "little"), int.from_bytes(raw[off + 8:off + 12], "little")
+                rel = raw[off + 12:off + 12 + ln].decode("utf-16-le", "replace")
+                full = os.path.join(root, rel)
+                dirs.add(os.path.dirname(full))
+                if action in (2, 4):         # 지움·이름 바뀌기 전: 그 자리가 폴더였을 수 있음
+                    dirs.add(full)
+                if not nxt:
+                    break
+                off += nxt
+            for p in dirs:
+                if self.path and p.lower() == os.path.dirname(self.path).lower():
+                    continue                 # 우리 목록 파일 저장은 무시
+                self.touch(p)
+
+    # ------------------------------------------------------------ 저장
+    def _save(self):
+        if not self.path:
+            return
+        try:
+            with self.lock:
+                raw = self.d.dump()
+            tmp = self.path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(raw)
+            os.replace(tmp, self.path)
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------ 찾기
+    def status(self):
+        with self.lock:
+            d = self.d
+            n = d.n - d.dead
+            info = dict(self.scan_info) if self.state == "scanning" else {}
+            return {"state": self.state, "count": n, "ver": self.ver, "updated": self.updated, "rescanning": self._rescanning,
+                    "roots": list(self.roots or []), "scan": info}
+
+    def search(self, q, cat="", root="", sort="mtime", desc=True, cap=200000):
+        t0 = time.perf_counter()
+        counts = dict.fromkeys(("all",) + CATS, 0)
+        branches = parse_query(q)
+        if not branches:
+            with self.lock:
+                self._last = []
+                self._last_gen += 1
+            return {"gen": self._last_gen, "total": 0, "counts": counts, "more": False, "ms": 0}
+        hits = []
+        more = False
+        with self.lock:
+            d = self.d
+            ri = None
+            if root:
+                rl = os.path.normpath(root).lower()
+                ri = next((i for i, t in enumerate(d.tops) if os.path.normpath(t).lower() == rl), -1)
+            seen = set() if len(branches) > 1 else None
+            dcache = {}
+            flags, droot, parent = d.flags, d.droot, d.parent
+            nhit = 0
+            for terms in branches:
+                for k, low in _cands(d, terms):
+                    if not flags[k] & F_ALIVE or (seen is not None and k in seen):
+                        continue
+                    if ri is not None and droot[parent[k]] != ri:
+                        continue
+                    if low is None:
+                        low = d.low(k)
+                    if not _match(d, k, low, terms, dcache):
+                        continue
+                    if seen is not None:
+                        seen.add(k)
+                    c = "folder" if flags[k] & F_DIR else EXT_CAT_B.get(_ext_b(low), "")
+                    counts["all"] += 1
+                    if c:
+                        counts[c] += 1
+                    if not cat or c == cat:
+                        hits.append(k)
+                    nhit += 1
+                    if nhit >= cap:
+                        more = True
+                        break
+                if more:
+                    break
+            hits = self._sort(d, hits, sort, desc, dcache)
+            self._last = hits
+            self._last_gen += 1
+            gen = self._last_gen
+        return {"gen": gen, "total": len(hits), "counts": counts, "more": more,
+                "ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    def _sort(self, d, hits, sort, desc, dcache):
+        def dpath(di):
+            p = dcache.get(di)
+            if p is None:
+                p = dcache[di] = d.dir_path(di).lower()
+            return p
+        if sort == "name":
+            key = d.low
+        elif sort == "path":
+            key = lambda k: (dpath(d.parent[k]), d.low(k))  # noqa: E731
+        elif sort == "size":
+            key = d.size.__getitem__
+        else:
+            key = d.mtime.__getitem__
+        try:
+            hits.sort(key=key, reverse=bool(desc))
+        except Exception:
+            pass
+        if sort == "name":                     # 이름 순일 때 폴더 먼저(탐색기처럼)
+            hits.sort(key=lambda k: 0 if d.flags[k] & F_DIR else 1)
+        return hits
+
+    def rows(self, gen, start, count):
+        with self.lock:
+            if gen != self._last_gen:
+                return None
+            d = self.d
+            out = []
+            dp = {}
+            for k in self._last[max(0, start):max(0, start) + max(0, min(count, 500))]:
+                isd = bool(d.flags[k] & F_DIR)
+                di = d.parent[k]
+                if di not in dp:
+                    dp[di] = d.dir_path(di)
+                out.append({"k": k, "n": d.name(k), "p": dp[di], "d": isd,
+                            "s": -1 if isd else d.size[k], "m": d.mtime[k], "a": bool(d.flags[k] & F_ALIVE)})
+            return out
+
+    def path(self, k):
+        with self.lock:
+            d = self.d
+            if 0 <= k < d.n:
+                return d.path_of(k)
+        return ""
+
+
+def _cands(d, terms):
+    """찾을 후보 (항목 번호, 소문자 이름 또는 None). 가장 긴 글자를 소문자 덩어리에서 bytes.find 로 찾음(C 속도).
+    글자가 없으면 ext: 로(.hwp\n), 그것도 없으면 전부 하나씩."""
+    lits = [t.b for t in terms if not t.neg and t.kind in ("name", "wild") and t.b]
+    lb, offs, n = d.lb, d.offs, d.n
+    find, rfind = lb.find, lb.rfind
+    if lits:
+        anchors = [max(lits, key=len)]
+    else:
+        ext = next((t for t in terms if t.kind == "ext" and not t.neg), None)
+        if ext is None:
+            for k in range(n):
+                yield k, None
+            return
+        anchors = [b"." + x + b"\n" for x in ext.exts]
+    for lit in anchors:
+        pos = find(lit)
+        while pos >= 0:
+            s = rfind(b"\n", 0, pos) + 1
+            e = find(b"\n", pos)
+            if e < 0:
+                break
+            yield bisect.bisect_right(offs, s, 0, n) - 1, bytes(lb[s:e])
+            pos = find(lit, e + 1)        # 같은 이름 안의 다음 일치는 건너뜀
+
+
+def _match(d, k, low, terms, dcache):
+    isd = d.flags[k] & F_DIR
+    for t in terms:
+        kd = t.kind
+        if kd == "name":
+            r = t.b in low
+        elif kd == "wild":
+            r = t.rx.match(low.decode("utf-8", ENC)) is not None
+        elif kd == "ext":
+            r = not isd and _ext_b(low) in t.exts
+        elif kd == "folder":
+            r = bool(isd)
+        elif kd == "file":
+            r = not isd
+        elif kd == "size":
+            r = not isd and t.lo <= d.size[k] <= t.hi
+        elif kd == "dm":
+            r = t.lo <= d.mtime[k] <= t.hi
+        elif kd == "regex":
+            r = t.rx.search(d.name(k)) is not None
+        else:                                   # path
+            di = d.parent[k]
+            p = dcache.get(di)
+            if p is None:
+                p = dcache[di] = d.dir_path(di).lower()
+            r = t.s in os.path.join(p, low.decode("utf-8", ENC))
+        if r == t.neg:
+            return False
+    return True
+
+
+class _Nop:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _list_dir(path):
+    """폴더 하나 읽기 → [(이름, 폴더인지, 크기, 고친 시각, 폴더면 전체 경로)] (못 읽으면 None)."""
+    try:
+        it = os.scandir(path)
+    except OSError:
+        return None
+    rows = []
+    with it:
+        for e in it:
+            try:
+                isd = _is_dir(e)
+                full = os.path.join(path, e.name) if isd else None
+                if isd and (_skip_dir(e.name, full) or _is_link(e)):
+                    continue
+                st = e.stat(follow_symlinks=False)
+                rows.append((e.name, isd, 0 if isd else st.st_size, st.st_mtime, full))
+            except OSError:
+                continue
+    return rows
+
+
+def _is_dir(e):
+    try:
+        return e.is_dir(follow_symlinks=False)
+    except OSError:
+        return False
+
+
+def _is_link(e):
+    """바로가기 폴더(정션·심볼릭 링크)는 따라가지 않음(같은 파일이 두 번·끝없이 나오는 것 방지)."""
+    try:
+        if e.is_symlink():
+            return True
+        if IS_WIN:
+            st = e.stat(follow_symlinks=False)
+            if st.st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+                return getattr(st, "st_reparse_tag", LINK_TAGS[0]) in LINK_TAGS
+    except OSError:
+        return True
+    return False
+
+
+def _background_io(on):
+    """윈도우: 뒤에서 다시 훑을 때는 디스크·CPU 를 낮은 우선순위로(다른 프로그램 방해 안 하게)."""
+    if not IS_WIN:
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.SetThreadPriority(k.GetCurrentThread(), 0x00010000 if on else 0x00020000)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- 열기 · 폴더 열기
+def open_path(p):
+    if not p or not os.path.exists(p):
+        return False
+    try:
+        if IS_WIN:
+            os.startfile(p)          # noqa: S606 — 사용자가 고른 파일을 기본 프로그램으로
+        elif IS_MAC:
+            subprocess.Popen(["open", p])
+        else:
+            subprocess.Popen(["xdg-open", p])
+        return True
+    except Exception:
+        return False
+
+
+def reveal_path(p):
+    """탐색기(파인더)에서 그 파일을 골라 둔 채로 폴더 열기."""
+    if not p or not os.path.exists(p):
+        return False
+    try:
+        if IS_WIN:
+            subprocess.Popen('explorer /select,"%s"' % p)
+        elif IS_MAC:
+            subprocess.Popen(["open", "-R", p])
+        else:
+            subprocess.Popen(["xdg-open", os.path.dirname(p)])
+        return True
+    except Exception:
+        return False

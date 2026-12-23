@@ -275,6 +275,32 @@ namespace OTAlarmNative
             });
         }
 
+        // 파일 찾기: 목록 줄을 끌어 탐색기·바탕 화면·다른 프로그램에 놓기(탐색기에서 끄는 것과 같음:
+        // 같은 드라이브면 옮기기, 다른 드라이브면 복사, Ctrl=복사 · Shift=옮기기 · Alt=바로 가기)
+        public void DragFiles(string[] paths)
+        {
+            form.BeginInvoke((MethodInvoker)delegate
+            {
+                if ((Control.MouseButtons & MouseButtons.Left) == 0 || paths == null || paths.Length == 0) return;
+                try
+                {
+                    DataObject data = new DataObject(DataFormats.FileDrop, paths);
+                    form.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                }
+                catch (Exception) { }
+            });
+        }
+
+        // 파일 찾기: 윈도우 탐색기 오른쪽 클릭 메뉴(연결 프로그램·보내기·압축·속성 …)를 마우스 자리에 띄움
+        public void ShellMenu(string[] paths)
+        {
+            form.BeginInvoke((MethodInvoker)delegate
+            {
+                try { FileShell.ShowMenu(Handle, paths, Cursor.Position); }
+                catch (Exception) { }
+            });
+        }
+
         // 가운데 버튼: 최대화 ↔ 원래 크기(윈도우 기본 명령이라 애니메이션 포함)
         public void ToggleMaximize()
         {
@@ -399,6 +425,7 @@ namespace OTAlarmNative
 
         protected override void WndProc(ref Message m)
         {
+            if (FileShell.MenuMsg(ref m)) return;
             if (m.Msg == WM_WINDOWPOSCHANGED)
             {
                 bool normal = !IsIconic(Handle) && !IsZoomed(Handle);
@@ -448,6 +475,200 @@ namespace OTAlarmNative
                 Marshal.StructureToPtr(ss, m.LParam, false);
             }
             base.WndProc(ref m);
+        }
+    }
+
+    // ---------------- 파일 찾기: 실제 아이콘 · 탐색기 메뉴 ----------------
+    public static class FileShell
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct SHFILEINFO
+        {
+            public IntPtr hIcon; public int iIcon; public uint dwAttributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct CMINVOKECOMMANDINFO
+        {
+            public int cbSize; public int fMask; public IntPtr hwnd; public IntPtr lpVerb;
+            public IntPtr lpParameters; public IntPtr lpDirectory; public int nShow; public int dwHotKey; public IntPtr hIcon;
+        }
+        [ComImport, Guid("000214E6-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellFolder
+        {
+            [PreserveSig] int ParseDisplayName(IntPtr hwnd, IntPtr pbc, [MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr eaten, out IntPtr pidl, IntPtr attrs);
+            [PreserveSig] int EnumObjects(IntPtr hwnd, int flags, out IntPtr ppenum);
+            [PreserveSig] int BindToObject(IntPtr pidl, IntPtr pbc, ref Guid riid, out IntPtr ppv);
+            [PreserveSig] int BindToStorage(IntPtr pidl, IntPtr pbc, ref Guid riid, out IntPtr ppv);
+            [PreserveSig] int CompareIDs(IntPtr lParam, IntPtr pidl1, IntPtr pidl2);
+            [PreserveSig] int CreateViewObject(IntPtr hwnd, ref Guid riid, out IntPtr ppv);
+            [PreserveSig] int GetAttributesOf(uint cidl, IntPtr apidl, ref uint rgfInOut);
+            [PreserveSig] int GetUIObjectOf(IntPtr hwnd, uint cidl, [MarshalAs(UnmanagedType.LPArray)] IntPtr[] apidl, ref Guid riid, IntPtr rgfReserved, out IntPtr ppv);
+        }
+        // IContextMenu3 (IContextMenu · IContextMenu2 의 메서드를 순서대로 포함)
+        [ComImport, Guid("BCFCE0A0-EC17-11D0-8D10-00A0C90F2719"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IContextMenu3
+        {
+            [PreserveSig] int QueryContextMenu(IntPtr hmenu, uint index, uint idFirst, uint idLast, uint flags);
+            [PreserveSig] int InvokeCommand(ref CMINVOKECOMMANDINFO info);
+            [PreserveSig] int GetCommandString(UIntPtr idCmd, uint type, IntPtr reserved, IntPtr name, uint cch);
+            [PreserveSig] int HandleMenuMsg(int msg, IntPtr w, IntPtr l);
+            [PreserveSig] int HandleMenuMsg2(int msg, IntPtr w, IntPtr l, out IntPtr result);
+        }
+        [ComImport, Guid("000214E4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IContextMenu
+        {
+            [PreserveSig] int QueryContextMenu(IntPtr hmenu, uint index, uint idFirst, uint idLast, uint flags);
+            [PreserveSig] int InvokeCommand(ref CMINVOKECOMMANDINFO info);
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path, uint attr, ref SHFILEINFO info, uint size, uint flags);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHParseDisplayName(string name, IntPtr bc, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+        [DllImport("shell32.dll")] static extern int SHBindToParent(IntPtr pidl, ref Guid riid, out IntPtr ppv, out IntPtr ppidlLast);
+        [DllImport("shell32.dll")] static extern void ILFree(IntPtr pidl);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr CreatePopupMenu();
+        [DllImport("user32.dll")] static extern bool DestroyMenu(IntPtr h);
+        [DllImport("user32.dll")] static extern int TrackPopupMenuEx(IntPtr hmenu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpm);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+
+        const uint SHGFI_ICON = 0x100, SHGFI_SMALLICON = 0x1, SHGFI_USEFILEATTRIBUTES = 0x10;
+        const uint FILE_ATTRIBUTE_DIRECTORY = 0x10, FILE_ATTRIBUTE_NORMAL = 0x80;
+        const int WM_INITMENUPOPUP = 0x117, WM_DRAWITEM = 0x2B, WM_MEASUREITEM = 0x2C, WM_MENUCHAR = 0x120, WM_MENUSELECT = 0x11F;
+
+        static IContextMenu3 active;   // 탐색기 메뉴가 떠 있는 동안만
+
+        // 아이콘을 PNG(base64)로. spec: "f" = 폴더, "e.hwp" = 그 확장자(디스크 안 읽음), "pC:\\…\\a.exe" = 그 파일 자체의 아이콘
+        // 셸 함수는 STA 스레드에서 불러야 해서 따로 스레드를 띄워 처리(5초 넘으면 있는 것만)
+        public static string[] Icons(string[] specs, bool small)
+        {
+            string[] result = new string[specs == null ? 0 : specs.Length];
+            if (result.Length == 0) return result;
+            Thread t = new Thread(delegate ()
+            {
+                for (int i = 0; i < specs.Length; i++)
+                {
+                    try { result[i] = One(specs[i], small); }
+                    catch (Exception) { result[i] = ""; }
+                }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            t.Join(5000);
+            for (int i = 0; i < result.Length; i++) if (result[i] == null) result[i] = "";
+            return result;
+        }
+
+        static string One(string spec, bool small)
+        {
+            if (string.IsNullOrEmpty(spec)) return "";
+            SHFILEINFO fi = new SHFILEINFO();
+            uint flags = SHGFI_ICON | (small ? SHGFI_SMALLICON : 0u);
+            uint attr = 0;
+            string p;
+            char kind = spec[0];
+            string rest = spec.Substring(1);
+            if (kind == 'p') p = rest;
+            else
+            {
+                flags |= SHGFI_USEFILEATTRIBUTES;
+                if (kind == 'f') { p = "folder"; attr = FILE_ATTRIBUTE_DIRECTORY; }
+                else { p = "file" + rest; attr = FILE_ATTRIBUTE_NORMAL; }
+            }
+            IntPtr r = SHGetFileInfo(p, attr, ref fi, (uint)Marshal.SizeOf(typeof(SHFILEINFO)), flags);
+            if (r == IntPtr.Zero || fi.hIcon == IntPtr.Zero) return "";
+            try
+            {
+                using (Icon ic = Icon.FromHandle(fi.hIcon))
+                using (Bitmap bmp = ic.ToBitmap())
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    return Convert.ToBase64String(ms.ToArray());
+                }
+            }
+            finally { DestroyIcon(fi.hIcon); }
+        }
+
+        // 탐색기 오른쪽 클릭 메뉴. 같은 폴더 안의 것만 한꺼번에(다르면 첫 번째 폴더의 것만). UI 스레드에서 부름
+        public static void ShowMenu(IntPtr hwnd, string[] paths, Point pt)
+        {
+            if (paths == null || paths.Length == 0) return;
+            IntPtr[] full = new IntPtr[paths.Length];
+            IntPtr parentPtr = IntPtr.Zero, cmPtr = IntPtr.Zero, hmenu = IntPtr.Zero;
+            IShellFolder parent = null;
+            object cmObj = null;
+            try
+            {
+                string dir0 = null;
+                System.Collections.Generic.List<IntPtr> last = new System.Collections.Generic.List<IntPtr>();
+                Guid iidSf = typeof(IShellFolder).GUID;
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    string dir = Path.GetDirectoryName(paths[i]);
+                    if (dir0 != null && !string.Equals(dir, dir0, StringComparison.OrdinalIgnoreCase)) continue;
+                    uint outAttr;
+                    if (SHParseDisplayName(paths[i], IntPtr.Zero, out full[i], 0, out outAttr) != 0 || full[i] == IntPtr.Zero) continue;
+                    IntPtr ppv, child;
+                    if (SHBindToParent(full[i], ref iidSf, out ppv, out child) != 0) continue;
+                    if (dir0 == null) { dir0 = dir; parentPtr = ppv; parent = (IShellFolder)Marshal.GetObjectForIUnknown(ppv); }
+                    else Marshal.Release(ppv);
+                    last.Add(child);
+                }
+                if (parent == null || last.Count == 0) return;
+                Guid iidCm = typeof(IContextMenu).GUID;
+                if (parent.GetUIObjectOf(hwnd, (uint)last.Count, last.ToArray(), ref iidCm, IntPtr.Zero, out cmPtr) != 0 || cmPtr == IntPtr.Zero) return;
+                cmObj = Marshal.GetObjectForIUnknown(cmPtr);
+                IContextMenu cm = (IContextMenu)cmObj;
+                active = cmObj as IContextMenu3;
+                hmenu = CreatePopupMenu();
+                uint cmf = 0x0;                                   // CMF_NORMAL
+                if ((Control.ModifierKeys & Keys.Shift) != 0) cmf |= 0x100;   // CMF_EXTENDEDVERBS(Shift = 더 많은 항목)
+                cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, cmf);
+                SetForegroundWindow(hwnd);
+                int cmd = TrackPopupMenuEx(hmenu, 0x100 | 0x2, pt.X, pt.Y, hwnd, IntPtr.Zero);   // TPM_RETURNCMD | TPM_RIGHTBUTTON
+                active = null;
+                if (cmd > 0)
+                {
+                    CMINVOKECOMMANDINFO ci = new CMINVOKECOMMANDINFO();
+                    ci.cbSize = Marshal.SizeOf(typeof(CMINVOKECOMMANDINFO));
+                    ci.hwnd = hwnd;
+                    ci.lpVerb = (IntPtr)(cmd - 1);
+                    ci.nShow = 1;                                  // SW_SHOWNORMAL
+                    cm.InvokeCommand(ref ci);
+                }
+            }
+            finally
+            {
+                active = null;
+                if (hmenu != IntPtr.Zero) DestroyMenu(hmenu);
+                if (cmObj != null) Marshal.ReleaseComObject(cmObj);
+                if (cmPtr != IntPtr.Zero) Marshal.Release(cmPtr);
+                if (parent != null) Marshal.ReleaseComObject(parent);
+                if (parentPtr != IntPtr.Zero) Marshal.Release(parentPtr);
+                for (int i = 0; i < full.Length; i++) if (full[i] != IntPtr.Zero) ILFree(full[i]);
+            }
+        }
+
+        // 메뉴가 떠 있는 동안 '보내기'·'연결 프로그램' 같은 하위 메뉴를 채우는 메시지를 넘겨줌
+        public static bool MenuMsg(ref Message m)
+        {
+            IContextMenu3 cm = active;
+            if (cm == null) return false;
+            if (m.Msg != WM_INITMENUPOPUP && m.Msg != WM_DRAWITEM && m.Msg != WM_MEASUREITEM && m.Msg != WM_MENUCHAR && m.Msg != WM_MENUSELECT) return false;
+            try
+            {
+                IntPtr res;
+                if (cm.HandleMenuMsg2(m.Msg, m.WParam, m.LParam, out res) == 0)
+                {
+                    m.Result = m.Msg == WM_INITMENUPOPUP ? IntPtr.Zero : res;
+                    return m.Msg != WM_MENUSELECT;
+                }
+            }
+            catch (Exception) { }
+            return false;
         }
     }
 }

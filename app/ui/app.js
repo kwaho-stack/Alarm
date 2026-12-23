@@ -130,9 +130,11 @@
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
       $("#panel-todo").hidden = b.dataset.tab !== "todo";
       $("#panel-memo").hidden = b.dataset.tab !== "memo";
+      $("#panel-files").hidden = b.dataset.tab !== "files";
       if (b.dataset.tab === "calendar") renderCal(); else closePop();
       if (window.Todo) { if (b.dataset.tab === "todo") window.Todo.show(); else window.Todo.hide(); }
       if (window.Memo) { if (b.dataset.tab === "memo") window.Memo.show(); else window.Memo.hide(); }
+      if (window.Files) { if (b.dataset.tab === "files") window.Files.show(); else window.Files.hide(); }
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -1613,6 +1615,7 @@
       window.Todo.init(preview ? null : api(), preview);
     }
     if (window.Memo) window.Memo.init(preview ? null : api(), preview);
+    if (window.Files) window.Files.init(preview ? null : api(), preview);
     $("#keylock-unavail").hidden = desktop;
     setInterval(refresh, 30000);
   }

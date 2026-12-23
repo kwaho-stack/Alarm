@@ -86,6 +86,8 @@ button { font-family: inherit; cursor: pointer; }
 /* 메모장 탭: 목록 + 편집 두 칸이라 조금 넓게(최대 1100px) */
 .app[data-tab="memo"] { --side: max(calc(38px - var(--pull)), calc((100vw - var(--sbw) - 29px + var(--pull) - 1100px) / 2)); }
 .app[data-tab="calendar"] { --side: calc(38px - var(--pull)); }
+/* 파일 찾기 탭: 캘린더처럼 표가 창 폭만큼 계속 늘어남 */
+.app[data-tab="files"] { --side: calc(38px - var(--pull)); }
 .titlebar {
   position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 200;   /* 32 → 40: 글씨 위 여백 */
   display: flex; align-items: center; background: #ffffff; user-select: none;
@@ -1347,3 +1349,93 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .dlg__grid { grid-template-columns: minmax(0, 1fr); }
   .fcard--memo { order: 1; min-height: 110px; }
 }
+
+
+/* ===== 파일 찾기(파일관리) — 검색창 · 종류 칸 · 결과 표(줄 29px, 칸 너비 끌어서 조절) ===== */
+.fs-panel { position: relative; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px;
+  display: flex; flex-direction: column; box-sizing: border-box;
+  --c1: 360px; --c2: minmax(0, 1fr); --c3: 84px; --c4: 140px; }
+.fs-top { display: flex; align-items: center; gap: 10px; }
+.fs-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px 0 16px; border-radius: 14px; background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(112, 115, 124, .22); transition: box-shadow .15s; cursor: text; }
+.fs-search:focus-within { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px rgba(139, 109, 255, .12); }
+.fs-search svg { width: 19px; height: 19px; fill: none; stroke: var(--ink-faint); stroke-width: 2.2; stroke-linecap: round; flex: none; }
+.fs-search:focus-within svg { stroke: var(--accent); }
+.fs-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); }
+.fs-search input::placeholder { font-weight: 500; font-size: 15px; color: var(--ink-faint); }
+.fs-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #ececf0; display: grid; place-items: center; color: var(--ink-soft); font-size: 12px; cursor: pointer; padding: 0; }
+.fs-x:hover { background: #e2e2e8; }
+.fs-drvw { position: relative; flex: none; }
+.fs-drvw::after { content: ""; position: absolute; right: 15px; top: 50%; width: 6px; height: 6px; border: solid #9a9aa2; border-width: 0 1.8px 1.8px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.fs-drv { appearance: none; -webkit-appearance: none; height: 46px; padding: 0 36px 0 14px; border: 0; border-radius: 14px; background: var(--surface-2); font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer; outline: 0; }
+.fs-drv:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.fs-bar { display: flex; align-items: center; gap: 8px; margin: 12px 0 10px; min-width: 0; }
+.fs-seg { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.fs-seg::-webkit-scrollbar { display: none; }
+.fs-seg button { flex: none; height: 28px; padding: 0 11px; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; gap: 5px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; cursor: pointer; }
+.fs-seg button:hover { color: var(--ink); }
+.fs-seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.fs-seg button b { font-weight: 600; color: var(--ink-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.fs-cnt { margin-left: auto; padding-left: 8px; font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fs-cnt b { color: var(--ink); font-weight: 700; }
+.fs-table { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgba(112, 115, 124, .16); overflow: hidden; }
+.fs-row { display: grid; grid-template-columns: min(var(--c1), 46%) var(--c2) var(--c3) var(--c4); align-items: center; height: 29px; padding: 0 12px; font-size: 12.5px; color: var(--ink); box-sizing: border-box; }
+.fs-row > span { padding: 0 10px; box-sizing: border-box; min-width: 0; }
+.fs-head { flex: none; position: relative; height: 32px; background: #fafafb; font-size: 12px; font-weight: 600; color: var(--ink-soft); border-bottom: 1px solid #ececf0; user-select: none; }
+.fs-head > span { position: relative; height: 100%; display: flex; align-items: center; cursor: pointer; white-space: nowrap; }
+.fs-head > span:hover { color: var(--ink); }
+.fs-head > span.r { justify-content: flex-end; }
+.fs-head > span.srt { color: var(--accent); }
+.fs-head > span.srt::after { content: "↓"; margin-left: 2px; }
+.fs-head > span.srt.asc::after { content: "↑"; }
+.fs-grip { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 1; }
+.fs-grip::after { content: ""; position: absolute; left: 2.5px; top: 5px; bottom: 5px; width: 5px; border-radius: 3px; background: transparent; transition: background .12s; }
+.fs-grip:hover::after, .fs-grip.on::after { background: var(--accent); }
+.fs-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: 0; }
+.fs-spacer { width: 1px; }
+.fs-body .fs-row { position: absolute; left: 0; right: 0; cursor: default; user-select: none; }
+.fs-body .fs-row.odd { background: #fbfbfc; }
+.fs-body .fs-row:hover { background: #f5f5f8; }
+.fs-body .fs-row.sel { background: var(--accent-soft); }
+.fs-body:focus .fs-row.cur { box-shadow: inset 0 0 0 1px rgba(139, 109, 255, .45); }
+.fs-row .n { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.fs-row .n > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-row mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; }
+.fs-row .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font-size: 12px; }
+.fs-row .s, .fs-row .d { text-align: right; color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-row.gone .n, .fs-row.gone .p { text-decoration: line-through; opacity: .5; }
+.ft { flex: none; position: relative; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 7px; font-style: normal; font-weight: 800; color: #fff; letter-spacing: -.02em; background: #9a9aa6; overflow: hidden; }
+.ft img { position: absolute; inset: 0; width: 18px; height: 18px; }
+.ft.has-img { background: none; color: transparent; }
+.ft.hwp { background: #2f7cf6; } .ft.xls { background: #1f9d63; } .ft.pdf { background: #e0566e; } .ft.ppt { background: #e07a1f; }
+.ft.doc { background: #4a6fe3; } .ft.img { background: #a26bf0; } .ft.zip { background: #8a8a94; } .ft.exe { background: #3a3a44; }
+.ft.lnk { background: #6b7a99; } .ft.media { background: #e0567f; } .ft.txt { background: #7d8596; }
+.ft.dir { background: none; }
+.ft.dir svg { width: 18px; height: 18px; }
+.ft.has-img svg { display: none; }
+.fs-empty { position: absolute; inset: 32px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 24px; text-align: center; pointer-events: none; }
+.fs-empty[hidden] { display: none; }
+.fs-empty h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+.fs-empty p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-soft); }
+.fs-empty p kbd, .fs-foot kbd { font: inherit; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--ink-soft); }
+.fs-empty .ic { width: 52px; height: 52px; margin-bottom: 8px; border-radius: 17px; background: var(--accent-soft); display: grid; place-items: center; }
+.fs-empty .ic svg { width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.fs-empty .bar { width: min(360px, 80%); height: 8px; margin-top: 12px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.fs-empty .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width .4s; }
+.fs-foot { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; font-size: 12px; color: var(--ink-soft); white-space: nowrap; min-width: 0; }
+.fs-foot > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+.fs-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #22a06b; }
+.fs-dot.busy { background: var(--accent); animation: fs-pulse 1.2s ease-in-out infinite; }
+@keyframes fs-pulse { 50% { opacity: .35; } }
+.fs-link { border: 0; background: none; padding: 0 4px; font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.fs-link:hover { text-decoration: underline; }
+.fs-keys { margin-left: auto; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) { .fs-keys { display: none; } }
+.fs-guide { position: fixed; z-index: 40; width: 2px; background: var(--accent); pointer-events: none; }
+.fs-tip { position: fixed; z-index: 41; padding: 4px 8px; border-radius: 7px; background: #2a2a33; color: #fff; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.fs-resizing, .fs-resizing * { cursor: col-resize !important; }
+.fs-ctx { position: fixed; z-index: 300; min-width: 200px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .05), 0 12px 32px rgba(28, 27, 51, .18); }
+.fs-ctx button { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
+.fs-ctx button:hover, .fs-ctx button:focus-visible { background: var(--surface-2); outline: 0; }
+.fs-ctx button em { font-style: normal; font-size: 11.5px; color: var(--ink-faint); font-weight: 500; }
+.fs-ctx hr { border: 0; border-top: 1px solid #efeff3; margin: 4px 2px; }

@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 import auth  # noqa: E402
 import cloud  # noqa: E402
+import filefind  # noqa: E402
 import gcal  # noqa: E402
 import keylock  # noqa: E402
 import policy  # noqa: E402
@@ -138,6 +139,23 @@ def attach_frame(window):
         return True
     except Exception:
         return False
+
+
+_SHELL = None   # 파일 찾기용 C# 도우미(FileShell: 실제 아이콘 · 탐색기 메뉴) — 윈도우 전용
+
+
+def file_shell():
+    global _SHELL
+    if _SHELL is None and sys.platform.startswith("win"):
+        load_frame_helper()
+        from OTAlarmNative import FileShell
+        _SHELL = FileShell
+    return _SHELL
+
+
+def _net_strings(items):
+    from System import Array, String  # pythonnet
+    return Array[String]([str(x) for x in items])
 
 
 def mac_quit_hook(app):
@@ -406,6 +424,13 @@ class App:
         self.policy = policy.Guard(on_change=self._policy_changed)
         if self.policy.state.get("mode") == policy.BAN:
             self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
+        self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
+
+    def files(self):
+        """파일 찾기 색인. 목록 파일은 이 PC 안(data_dir/fileindex.dat)에만."""
+        if self._files is None:
+            self._files = filefind.Index(path=os.path.join(scheduler.data_dir(), "fileindex.dat"))
+        return self._files
 
     @property
     def blocked(self):
@@ -438,6 +463,11 @@ class App:
         self.start_event_reminders()
         self.cloud.start()
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
+        # 파일 찾기를 써 본 PC 면(목록 파일 있음) 켜고 조금 뒤 목록을 읽고 바뀐 것 따라가기 시작
+        if os.path.exists(os.path.join(scheduler.data_dir(), "fileindex.dat")):
+            t = threading.Timer(30, lambda: _safe(self.files().start))
+            t.daemon = True
+            t.start()
 
     # ------------------------------------------------ 곁두리 계정 → 화면 알림
     def _js(self, code):
@@ -947,6 +977,85 @@ class JsApi:
             self._app.quit()
         return True
 
+    # ---------------- 파일 찾기
+    def _ff_paths(self, keys):
+        ix = self._app.files()
+        out = []
+        for k in (keys or [])[:1000]:
+            try:
+                p = ix.path(int(k))
+            except (TypeError, ValueError):
+                continue
+            if p and os.path.exists(p):
+                out.append(p)
+        return out
+
+    def ff_start(self):
+        if not self._app.activated or self._app.blocked:
+            return {"state": "locked"}
+        ix = self._app.files()
+        ix.start()
+        st = ix.status()
+        st.update({"sep": os.sep, "win": sys.platform.startswith("win"), "drag": _FRAME is not None})
+        return st
+
+    def ff_status(self):
+        return self._app.files().status()
+
+    def ff_search(self, q, cat="", root="", sort="mtime", desc=True):
+        try:
+            return self._app.files().search(str(q or "")[:300], str(cat or ""), str(root or ""), str(sort or "mtime"), bool(desc))
+        except Exception as e:  # noqa: BLE001
+            return {"gen": -1, "total": 0, "counts": {}, "error": str(e)}
+
+    def ff_rows(self, gen, start, count):
+        return self._app.files().rows(int(gen), int(start), int(count))
+
+    def ff_icons(self, specs, small=False):
+        """확장자·파일별 실제 아이콘(PNG). 윈도우만, 실패하면 빈 값 → 화면이 색 네모로 대신 그림."""
+        specs = [str(x) for x in (specs or [])][:200]
+        if not specs:
+            return {}
+        try:
+            sh = file_shell()
+            if sh is None:
+                return {}
+            got = sh.Icons(_net_strings(specs), bool(small))
+            return {sp: ("data:image/png;base64," + b) for sp, b in zip(specs, list(got)) if b}
+        except Exception:
+            return {}
+
+    def ff_open(self, keys):
+        return any([filefind.open_path(p) for p in self._ff_paths(keys)[:20]])
+
+    def ff_reveal(self, keys):
+        ps = self._ff_paths(keys)
+        return filefind.reveal_path(ps[0]) if ps else False
+
+    def ff_drag(self, keys):
+        ps = self._ff_paths(keys)
+        if not ps or _FRAME is None:
+            return False
+        try:
+            _FRAME.DragFiles(_net_strings(ps))
+            return True
+        except Exception:
+            return False
+
+    def ff_menu(self, keys):
+        ps = self._ff_paths(keys)
+        if not ps or _FRAME is None:
+            return False
+        try:
+            _FRAME.ShellMenu(_net_strings(ps))
+            return True
+        except Exception:
+            return False
+
+    def ff_rescan(self):
+        self._app.files().rescan_async()
+        return True
+
     def keylock_set(self, config):
         if not self._app.activated:
             return {"ok": False, "error": "locked"}
@@ -1282,6 +1391,24 @@ def selftest(out_path):
         assert r.get("ok") or "(40" in r.get("error", "") or "(429)" in r.get("error", ""), r
         return {k: r.get(k) for k in ("ok", "latest", "newer", "error") if k in r}
     check("update-check", _update_check)
+
+    def _filefind():
+        # 파일 찾기: 임시 폴더를 훑고 찾기 + (윈도우) 실제 아이콘 한 개 받기
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, "업무"))
+            with open(os.path.join(td, "업무", "주간 보고서.hwpx"), "wb") as f:
+                f.write(b"x")
+            ix = filefind.Index(roots=[td])
+            ix.rescan(background=False)
+            r = ix.search("보고서")
+            assert r["total"] == 1 and r["counts"]["doc"] == 1, r
+        if sys.platform.startswith("win"):
+            got = list(file_shell().Icons(_net_strings(["f", "e.txt", "p" + sys.executable]), False))
+            assert all(len(b) > 100 for b in got), [len(b) for b in got]
+            return "icons " + ",".join(str(len(b)) for b in got)
+        return "ok"
+    check("filefind", _filefind)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
 
     def _policy():
