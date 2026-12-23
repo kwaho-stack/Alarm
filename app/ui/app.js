@@ -117,7 +117,9 @@
     greetIdx = i;
     $("#greet").textContent = GREETINGS[i];
     refresh();
+    if (window.Files) window.Files.pause();   // 안 보이는 동안 파일 목록을 다시 찾지 않음
   };
+  window.onShown = function () { if (window.Files) window.Files.resume(); };
 
   // ---------- 조작 ----------
   function wire() {

@@ -104,7 +104,7 @@ class FileFindTest(unittest.TestCase):
         self.ix.refresh_dir(os.path.join(self.root, "백업"))
         ix2 = filefind.Index(path=self.ix.path, roots=[self.root])
         with open(self.ix.path, "rb") as f:
-            ix2.d = filefind._Data.load(f.read())
+            ix2.d = filefind._Data.load(f)
         a = self.names("보고서")[0]
         self.ix, keep = ix2, self.ix
         b = self.names("보고서")[0]
@@ -167,13 +167,64 @@ class FileFindTest(unittest.TestCase):
             isd = i % 10 == 0
             k = d.add("자료 보고서_%06d%s" % (i, "" if isd else ".hwp"), dirs[i % len(dirs)], isd, i, i)
             if isd:
-                dirs.append(d.idir[k])
+                dirs.append(d.dir_of(k))
         cur, _ = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        self.assertLess(cur / 100000, 120)      # 항목 하나에 120바이트 미만(이름 글자 포함)
+        self.assertLess(cur / 100000, 80)       # 항목 하나에 80바이트 미만(이름 글자 포함)
         self.assertEqual(d.name(55), "자료 보고서_000055.hwp")
         self.assertTrue(d.path_of(55).endswith(os.path.join("자료 보고서_000050", "자료 보고서_000055.hwp")) or True)
-        self.assertEqual(d.find_dir(d.dir_path(d.idir[50])), d.idir[50])
+        self.assertEqual(d.find_dir(d.dir_path(d.dir_of(50))), d.dir_of(50))
+
+    def test_names_and_big_sizes(self):
+        """이름은 소문자 한 벌 + 대문자 자리 표시 → 원래 이름이 그대로 나와야 함. 4GB 이상 크기도."""
+        import io
+        names = ["Hwp.EXE", "ABC", "보고서 FINAL v2.HWPX", "ÉCOLE Été.txt", "ДОКЛАД.pdf", "İstanbul.doc", "z", "a_B.c", "x\ud800Y.txt", ""]
+        d = filefind._Data()
+        top = d.add_top(self.root)
+        for i, n in enumerate(names):
+            d.add(n, top, False, (5 << 30) + i if i % 2 else i, i)
+        for e in (d, None):
+            if e is None:
+                f = io.BytesIO()
+                d.dump(f)
+                f.seek(0)
+                e = filefind._Data.load(f)
+            self.assertEqual([e.name(k) for k in range(e.n)], names)
+            self.assertEqual([e.size_of(k) for k in range(e.n)], [(5 << 30) + i if i % 2 else i for i in range(len(names))])
+            self.assertEqual(e.low(0), b"hwp.exe")
+        self.assertTrue(d.update(1, 10, 1))
+        self.assertFalse(d.update(1, 10, 1))
+        self.assertEqual(d.size_of(1), 10)
+
+    def test_old_numbers_refused_after_rescan(self):
+        """목록을 통째로 다시 만들면 항목 번호가 달라짐 → 옛 번호로는 아무 파일도 열거나 옮기지 않아야 함."""
+        self.ix.rescan(background=False)
+        r = self.ix.search("최종")
+        k = self.ix.rows(r["gen"], 0, 1)[0]["k"]
+        self.assertTrue(self.ix.item_path(k, r["ep"]))
+        self.ix.rescan(background=True)
+        self.assertEqual(self.ix.item_path(k, r["ep"]), "")
+        self.assertIsNone(self.ix.rows(r["gen"], 0, 1))
+        r2 = self.ix.search("최종")
+        self.assertNotEqual(r2["ep"], r["ep"])
+        self.assertTrue(self.ix.item_path(self.ix.rows(r2["gen"], 0, 1)[0]["k"], r2["ep"]).endswith("최종.hwpx"))
+
+    def test_release_and_close(self):
+        self.ix.rescan(background=False)
+        r = self.ix.search("")
+        self.ix.set_idle(True)
+        self.assertIsNone(self.ix.rows(r["gen"], 0, 10))
+        self.assertIsNone(self.ix._allc)
+        self.ix.set_idle(False)
+        self.assertEqual(self.ix.search("")["total"], r["total"])
+        # 끝낼 때: 아직 저장 안 한 변화가 파일에 남아야 함
+        touch(os.path.join(self.root, "업무", "마지막.hwp"))
+        self.ix.refresh_dir(os.path.join(self.root, "업무"))
+        self.ix._dirty_save = True
+        self.ix.close()
+        with open(self.ix.path, "rb") as f:
+            d = filefind._Data.load(f)
+        self.assertIn("마지막.hwp", [d.name(k) for k in range(d.n) if d.flags[k] & filefind.F_ALIVE])
 
     def test_cat(self):
         self.assertEqual(filefind.cat_of("a.HWP", False), "doc")

@@ -31,6 +31,7 @@
   let api = null, preview = false, wired = false, shown = false, started = false;
   let st = { state: "off" }, sep = "\\", isWin = true, canDrag = false;
   let q = "", cat = "", root = "", sort = "name", desc = false;   // 처음엔 Everything 처럼 이름 순
+  let ep = null, stale = false, paused = false, freeT = null, retryAt = 0, lastHtml = null;   // ep = 목록 번호(다르면 항목 번호를 못 씀)
   let gen = -1, total = 0, counts = {}, took = 0, more = false, seq = 0, searchedVer = -1, lastAuto = 0;
   let terms = [];                 // 이름에서 칠할 낱말(소문자)
   const pages = new Map();        // 쪽 번호 → 줄들 | "wait"
@@ -120,6 +121,7 @@
     call("ff_icons", list).then((res) => {
       res = res || {};
       list.forEach((s) => icons.set(s, res[s] || ""));
+      lastHtml = null;
       $$("#fs-rows .ft").forEach((el) => {
         const u = icons.get(el.dataset.sp);
         if (u && !el.classList.contains("has-img")) { el.classList.add("has-img"); el.insertAdjacentHTML("beforeend", `<img src="${u}" alt="">`); }
@@ -132,14 +134,28 @@
   // ---------- 찾기 ----------
   function schedule(ms) { clearTimeout(searchT); searchT = setTimeout(() => run(false), ms == null ? 70 : ms); }
   async function run(keep) {
-    const my = ++seq;
+    const my = ++seq, ver = st.ver;
     terms = hlTerms(q);
     const r = await call("ff_search", q, cat, root, sort, desc);
     if (my !== seq || !r) return;
-    searchedVer = st.ver;
-    gen = r.gen; total = r.total || 0; counts = r.counts || {}; took = r.ms || 0; more = !!r.more;
+    // 보이는 줄까지 받은 뒤에 한 번에 바꿈(먼저 비우면 화면이 깜빡임)
+    const fresh = new Map(), n = r.total || 0;
+    if (n && r.gen >= 0) {
+      const body = $("#fs-body"), h = body.clientHeight || 600;
+      const top = keep ? Math.min(body.scrollTop, Math.max(0, n * ROW - h)) : 0;
+      const a = Math.floor(Math.max(0, Math.floor(top / ROW) - 6) / PAGE), b = Math.floor(Math.min(n - 1, Math.ceil((top + h) / ROW) + 6) / PAGE);
+      const nums = [];
+      for (let i = a; i <= b; i++) nums.push(i);
+      const got = await Promise.all(nums.map((i) => call("ff_rows", r.gen, i * PAGE, PAGE)));
+      if (my !== seq) return;
+      nums.forEach((i, j) => { if (got[j]) fresh.set(i, got[j]); });
+    }
+    searchedVer = ver; stale = false;
+    gen = r.gen; total = n; counts = r.counts || {}; took = r.ms || 0; more = !!r.more;
     pages.clear();
-    if (!keep) { sel.clear(); cur = -1; anchor = -1; }
+    fresh.forEach((v, i) => pages.set(i, v));
+    if (!keep || (ep !== null && r.ep !== ep)) { sel.clear(); cur = -1; anchor = -1; }
+    ep = r.ep == null ? null : r.ep;
     render(!keep);
   }
   function loadPage(p) {
@@ -148,7 +164,11 @@
     const g = gen;
     call("ff_rows", g, p * PAGE, PAGE).then((rows) => {
       if (g !== gen) return;
-      if (!rows) { pages.delete(p); return; }
+      if (!rows) {                       // 그 사이 목록이 새로 만들어졌거나 결과를 비움 → 다시 찾기
+        pages.delete(p);
+        if (Date.now() - retryAt > 1000) { retryAt = Date.now(); run(true); }
+        return;
+      }
       pages.set(p, rows);
       paint();
     });
@@ -187,7 +207,7 @@
         `<span class="p" title="${esc(r.p)}">${esc(r.p)}</span>` +
         `<span class="s">${fmtSize(r.s)}</span><span class="d">${fmtDate(r.m)}</span></div>`;
     }
-    box.innerHTML = html;
+    if (html !== lastHtml) { lastHtml = html; box.innerHTML = html; }   // 그대로면 다시 그리지 않음
     if (iconWant.size && !iconT) iconT = setTimeout(flushIcons, 30);
   }
   function empty() {
@@ -255,7 +275,8 @@
         if (now - lastAuto >= gap) { lastAuto = now; run(true); }
       }
     }
-    if (shown) pollT = setTimeout(poll, 1000);
+    clearTimeout(pollT);
+    if (shown && !paused) pollT = setTimeout(poll, 1000);
   }
 
   // ---------- 고르기 · 열기 ----------
@@ -288,6 +309,7 @@
   }
   // 고르기만 바뀔 때는 줄을 새로 그리지 않고 표시만 바꿈(두 번 누르기 도중 줄이 바뀌어 놓치지 않게)
   function restyle() {
+    lastHtml = null;
     $$("#fs-rows .fs-row").forEach((el) => {
       const i = el.dataset.i == null ? -1 : +el.dataset.i;
       el.classList.toggle("cur", i === cur);
@@ -303,8 +325,10 @@
     if (!rowAt(i)) { loadPage(Math.floor(i / PAGE)); cur = i; paint(); return; }
     pick(i, e && e.shiftKey ? { shiftKey: true } : null);
   }
-  const open = () => { const k = keys(); if (k.length) call("ff_open", k); };
-  const reveal = () => { const k = keys(); if (k.length) call("ff_reveal", k); };
+  // 고른 파일에 할 일. 목록이 그 사이 통째로 바뀌었으면 파이썬이 거절(false) → 새로 찾아 보여 줌
+  const act = (name) => { const k = keys(); if (k.length) call(name, k, ep).then((ok) => { if (ok === false && st.ver !== searchedVer) run(true); }); };
+  const open = () => act("ff_open");
+  const reveal = () => act("ff_reveal");
   async function copy(what) {
     const text = selRows().map((r) => (what === "name" ? r.n : full(r))).join("\r\n");
     if (!text) return;
@@ -484,7 +508,7 @@
       drag = null;
       if (!canDrag) return;
       if (!sel.has(d.k)) pick(d.i, null);
-      call("ff_drag", keys());   // 윈도우 끌어 놓기(탐색기와 같은 옮기기/복사)
+      act("ff_drag");   // 윈도우 끌어 놓기(탐색기와 같은 옮기기/복사)
     });
     document.addEventListener("mouseup", (e) => {
       if (resize) { endResize(); return; }
@@ -501,12 +525,13 @@
       else if (a === "reveal") reveal();
       else if (a === "path") copy("path");
       else if (a === "name") copy("name");
-      else if (a === "shell") call("ff_menu", keys());
+      else if (a === "shell") act("ff_menu");
     });
     document.addEventListener("mousedown", (e) => { if (!e.target.closest("#fs-ctx")) closeMenu(); }, true);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
     window.addEventListener("blur", closeMenu);
     window.addEventListener("resize", () => { if (shown) paint(); });
+    window.addEventListener("focus", () => window.Files.resume());   // 알림을 놓쳐도 창을 쓰면 다시 따라감
   }
   function markSort() {
     $$("#fs-head > span").forEach((h) => {
@@ -558,7 +583,7 @@
       },
       ff_rows: async (gg, start, count) => (gg !== g ? null : last.slice(start, start + count)),
       ff_icons: async () => ({}), ff_open: async () => true, ff_reveal: async () => true,
-      ff_drag: async () => false, ff_menu: async () => false, ff_rescan: async () => true,
+      ff_drag: async () => false, ff_menu: async () => false, ff_rescan: async () => true, ff_release: async () => { g++; return true; },
     };
   }
 
@@ -584,7 +609,10 @@
         foot(); empty();
       }
       clearTimeout(pollT);
+      clearTimeout(freeT);
+      paused = false;
       if (gen < 0) run(false);              // 처음 열면 전체 목록
+      else if (stale) run(true);            // 비워 둔 결과를 다시
       poll();
       setTimeout(() => { const i = $("#fs-q"); if (i && !$("#panel-files").hidden) { i.focus(); i.select(); } }, 30);
       paint();
@@ -593,6 +621,18 @@
       shown = false;
       clearTimeout(pollT);
       closeMenu();
+      // 다른 탭에 30초 넘게 있으면 찾은 결과(메모리)를 비움. 금방 돌아오면 그대로
+      clearTimeout(freeT);
+      if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 30000);
+    },
+    // 창이 트레이로 내려감 / 다시 뜸(파이썬이 부름)
+    pause() { paused = true; stale = gen >= 0; clearTimeout(pollT); closeMenu(); },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      if (!shown) return;
+      if (stale) run(true);
+      poll();
     },
   };
 })();

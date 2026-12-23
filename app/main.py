@@ -346,6 +346,40 @@ def on_ui_thread(window, fn):
         fn()
 
 
+def set_webview_memory(window, low):
+    """화면(WebView2)에 메모리를 아껴 쓰라고/보통으로 쓰라고 알림. '재우기(Suspend)'와 달리
+    화면 코드는 계속 돌아서, 트레이에 있는 동안에도 알람·일정 알림이 그대로 뜬다.
+    오래된 WebView2 는 이 기능이 없음 → 아무 일도 하지 않음."""
+    if not sys.platform.startswith("win"):
+        return False
+    done = []
+
+    def run():
+        try:
+            from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel as Level
+            core = window.native.browser.webview.CoreWebView2
+            if core is not None:
+                core.MemoryUsageTargetLevel = Level.Low if low else Level.Normal
+                done.append(True)
+        except Exception:
+            pass
+    _safe(lambda: on_ui_thread(window, run))
+    return bool(done)
+
+
+def trim_memory():
+    """안 쓰는 메모리를 윈도우에 돌려줌(다시 필요하면 윈도우가 알아서 되돌려 줌)."""
+    import gc
+    gc.collect()
+    if not sys.platform.startswith("win"):
+        return False
+    import ctypes
+    k = ctypes.windll.kernel32
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.K32EmptyWorkingSet.argtypes = [ctypes.c_void_p]
+    return bool(k.K32EmptyWorkingSet(k.GetCurrentProcess()))
+
+
 def bring_to_front(window):
     """트레이 '열기'·두 번째 실행·일정 알림 때 창을 맨 앞으로(잠깐 항상 위 → 해제).
     크기는 그대로: 최소화돼 있으면 최소화 전 상태(보통 크기·최대화)로만 되돌린다."""
@@ -425,6 +459,7 @@ class App:
         if self.policy.state.get("mode") == policy.BAN:
             self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
         self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
+        self._tray_gen = 0                          # 트레이로 내려가거나 다시 뜰 때마다 +1
 
     def files(self):
         """파일 찾기 색인. 목록 파일은 이 PC 안(data_dir/fileindex.dat)에만."""
@@ -568,16 +603,43 @@ class App:
         self.start_services()
         return True
 
+    # ------------------------------------------------ 트레이에 있는 동안 메모리 줄이기
+    def enter_tray(self, delay=10):
+        """창을 내리고 delay 초가 지나도 그대로면: 파일 찾기 결과 비우기 · 화면 메모리 절약 · 안 쓰는 메모리 돌려주기."""
+        self._tray_gen += 1
+        gen = self._tray_gen
+
+        def run():
+            time.sleep(delay)
+            while gen == self._tray_gen and not self.quitting:
+                if self._files is not None and not self._files.idle:
+                    self._files.set_idle(True)
+                set_webview_memory(self.window, True)
+                if gen != self._tray_gen:          # 그 사이 창이 다시 뜸 → 되돌림
+                    self._wake_from_tray()
+                    return
+                _safe(trim_memory)
+                time.sleep(600)
+        threading.Thread(target=run, name="tray-idle", daemon=True).start()
+
+    def _wake_from_tray(self):
+        if self._files is not None:
+            self._files.set_idle(False)
+        set_webview_memory(self.window, False)
+        self._js("window.onShown && window.onShown()")
+
     def show(self):
         w = self.window
         if not w:
             return
+        self._tray_gen += 1
         # pywebview 의 restore() 는 최대화한 창도 '보통 크기'로 바꿔 버려서 쓰지 않는다
         # (사용 중에 일정 알림이 뜨면 창 크기가 바뀌던 원인). 최소화돼 있을 때만 이전 상태로 되돌린다.
         _safe(w.show)
         if IS_MAC:
             _safe(w.restore)   # Dock 에 내려가 있으면 다시 올림
         bring_to_front(w)
+        threading.Thread(target=self._wake_from_tray, daemon=True).start()   # 창 뜨는 것을 기다리게 하지 않음
 
     def on_closing(self):
         if IS_MAC and not self.quitting and self.activated and not self.blocked:
@@ -597,6 +659,7 @@ class App:
             target=lambda: _safe(lambda: w.evaluate_js("window.onHidden && window.onHidden()")),
             daemon=True,
         ).start()
+        self.enter_tray()
         if not self.hint_shown:
             self.hint_shown = True
             self.notify(APP_TITLE, "트레이에서 계속 실행 중입니다.")
@@ -605,6 +668,8 @@ class App:
     def quit(self):
         self.quitting = True
         _safe(lambda: self.cloud.flush(timeout=5))   # 아직 안 올린 메모가 있으면 올리고 끝냄
+        if self._files is not None:
+            _safe(self._files.close)                 # 파일 찾기 목록에서 아직 저장 안 한 것
         try:
             if self.tray:
                 self.tray.stop()
@@ -978,7 +1043,7 @@ class JsApi:
         return True
 
     # ---------------- 파일 찾기
-    def _ff_paths(self, keys, drives=True):
+    def _ff_paths(self, keys, ep=None, drives=True):
         ix = self._app.files()
         out = []
         for k in (keys or [])[:1000]:
@@ -986,7 +1051,7 @@ class JsApi:
                 k = int(k)
                 if k < 0 and not drives:        # 드라이브(C: 등)는 끌어 옮기지 않음
                     continue
-                p = ix.item_path(k)
+                p = ix.item_path(k, ep)
             except (TypeError, ValueError):
                 continue
             if p and os.path.exists(p):
@@ -1028,15 +1093,21 @@ class JsApi:
         except Exception:
             return {}
 
-    def ff_open(self, keys):
-        return any([filefind.open_path(p) for p in self._ff_paths(keys)[:20]])
+    def ff_release(self):
+        """파일 찾기 탭을 떠난 지 조금 지남 → 찾은 결과를 비움."""
+        self._app.files().release()
+        return True
 
-    def ff_reveal(self, keys):
-        ps = self._ff_paths(keys)
+    # ep = 찾았을 때의 목록 번호. 그 뒤 목록을 통째로 다시 만들었으면 아무것도 하지 않음(엉뚱한 파일 방지)
+    def ff_open(self, keys, ep=None):
+        return any([filefind.open_path(p) for p in self._ff_paths(keys, ep)[:20]])
+
+    def ff_reveal(self, keys, ep=None):
+        ps = self._ff_paths(keys, ep)
         return filefind.reveal_path(ps[0]) if ps else False
 
-    def ff_drag(self, keys):
-        ps = self._ff_paths(keys, drives=False)
+    def ff_drag(self, keys, ep=None):
+        ps = self._ff_paths(keys, ep, drives=False)
         if not ps or _FRAME is None:
             return False
         try:
@@ -1045,8 +1116,8 @@ class JsApi:
         except Exception:
             return False
 
-    def ff_menu(self, keys):
-        ps = self._ff_paths(keys)
+    def ff_menu(self, keys, ep=None):
+        ps = self._ff_paths(keys, ep)
         if not ps or _FRAME is None:
             return False
         try:
@@ -1412,6 +1483,17 @@ def selftest(out_path):
             return "icons " + ",".join(str(len(b)) for b in got)
         return "ok"
     check("filefind", _filefind)
+
+    def _memory():
+        # 트레이에서 메모리 줄이기: 함께 넣은 WebView2 에 '메모리 아껴 쓰기'가 있는지 + 돌려주기가 되는지
+        if not sys.platform.startswith("win"):
+            return "skip"
+        from webview.platforms import winforms  # noqa: F401 — WebView2 불러오기
+        from Microsoft.Web.WebView2.Core import CoreWebView2, CoreWebView2MemoryUsageTargetLevel as Level
+        assert hasattr(CoreWebView2, "MemoryUsageTargetLevel"), "no MemoryUsageTargetLevel"
+        assert trim_memory(), "EmptyWorkingSet failed"
+        return f"ok; {Level.Low} / {Level.Normal}"
+    check("memory", _memory)
     check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
 
     def _policy():
@@ -1515,6 +1597,8 @@ def main():
     app.policy.start()       # 켤 때 + 3시간마다 이 버전을 막았는지 확인
     if app.activated:
         app.start_services()
+    if background:
+        app.enter_tray(delay=60)     # 켜자마자 트레이로: 파일 목록을 읽고 난 뒤 정리
     _start_single_listener(app.show)
     start_hang_watch()
     webview.start(private_mode=False)
