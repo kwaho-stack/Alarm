@@ -44,6 +44,7 @@ import gcal  # noqa: E402
 import keylock  # noqa: E402
 import policy  # noqa: E402
 import scheduler  # noqa: E402
+import tempkeep  # noqa: E402
 import updater  # noqa: E402
 from icon import make_icon  # noqa: E402
 
@@ -346,6 +347,24 @@ def on_ui_thread(window, fn):
         fn()
 
 
+def file_dialog(window, kind, start, name=""):
+    """폴더 고르기(folder) / 저장할 곳 고르기(save) → 경로 또는 "". 윈도우 고르는 창은 창(UI) 스레드에서만 뜬다."""
+    import webview
+    types = getattr(webview, "FileDialog", None)
+    if kind == "folder":
+        args = {"dialog_type": types.FOLDER if types else webview.FOLDER_DIALOG, "directory": start}
+    else:
+        ext = os.path.splitext(name)[1]
+        args = {"dialog_type": types.SAVE if types else webview.SAVE_DIALOG, "directory": start, "save_filename": name,
+                "file_types": (f"문서 (*{ext})",) if ext else ()}
+    box = []
+    on_ui_thread(window, lambda: box.append(window.create_file_dialog(**args)))
+    got = box[0] if box else None
+    if isinstance(got, (list, tuple)):
+        got = got[0] if got else ""
+    return str(got or "")
+
+
 def set_webview_memory(window, low):
     """화면(WebView2)에 메모리를 아껴 쓰라고/보통으로 쓰라고 알림. '재우기(Suspend)'와 달리
     화면 코드는 계속 돌아서, 트레이에 있는 동안에도 알람·일정 알림이 그대로 뜬다.
@@ -459,6 +478,7 @@ class App:
         if self.policy.state.get("mode") == policy.BAN:
             self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
         self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
+        self._keep = None                           # 임시 파일 보관함(처음 쓸 때 만듦)
         self._tray_gen = 0                          # 트레이로 내려가거나 다시 뜰 때마다 +1
 
     def files(self):
@@ -466,6 +486,22 @@ class App:
         if self._files is None:
             self._files = filefind.Index(path=os.path.join(scheduler.data_dir(), "fileindex.dat"))
         return self._files
+
+    def keep(self):
+        """임시 파일 보관함(윈도우). 사본·목록은 이 PC 안에만, 기본은 꺼짐."""
+        if self._keep is None:
+            self._keep = tempkeep.Keeper(os.path.join(scheduler.data_dir(), "tempkeep.json"),
+                                         on_saved=self._keep_saved, on_error=self._keep_failed)
+        return self._keep
+
+    def _keep_saved(self, name, first):
+        if first and not self.blocked:      # 문서마다 처음 한 번만 알림
+            self.notify("임시 폴더에 저장됐어요", f"‘{name[:80]}’ 사본을 보관했어요. 원하는 곳에 다시 저장해 주세요.")
+        self._js("window.onKeepChanged && window.onKeepChanged()")
+
+    def _keep_failed(self, name):
+        self.notify("사본을 보관하지 못했어요", f"‘{name[:80]}’ — 임시 파일 보관함의 보관 폴더를 확인해 주세요.")
+        self._js("window.onKeepChanged && window.onKeepChanged()")
 
     @property
     def blocked(self):
@@ -498,6 +534,8 @@ class App:
         self.start_event_reminders()
         self.cloud.start()
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
+        if sys.platform.startswith("win"):
+            threading.Thread(target=lambda: _safe(lambda: self.keep().start()), daemon=True).start()
         # 파일 찾기를 써 본 PC 면(목록 파일 있음) 켜고 조금 뒤 목록을 읽고 바뀐 것 따라가기 시작
         if os.path.exists(os.path.join(scheduler.data_dir(), "fileindex.dat")):
             _safe(self.files().start_watch)          # 바뀐 폴더 기억하기는 바로(목록 읽기는 조금 뒤)
@@ -671,6 +709,8 @@ class App:
         _safe(lambda: self.cloud.flush(timeout=5))   # 아직 안 올린 메모가 있으면 올리고 끝냄
         if self._files is not None:
             _safe(self._files.close)                 # 바뀐 폴더 기록 마저 적기
+        if self._keep is not None:
+            _safe(self._keep.close)                  # 방금 저장한 임시 문서까지 마저 보관
         try:
             if self.tray:
                 self.tray.stop()
@@ -1137,6 +1177,61 @@ class JsApi:
         self._app.files().rescan_async()
         return True
 
+    # ---------------- 임시 파일 보관함
+    def _keep_ok(self):
+        return sys.platform.startswith("win") and self._app.activated and not self._app.blocked
+
+    def keep_state(self):
+        if not self._keep_ok():
+            return {"locked": True, "docs": []}
+        return self._app.keep().state()
+
+    def keep_set(self, change):
+        """켜기/끄기 · 기간 · 용량 · 폴더 빼기. 고르는 창이 필요한 것(폴더)은 keep_pick."""
+        if not self._keep_ok():
+            return {"error": "locked"}
+        c = change if isinstance(change, dict) else {}
+        err = self._app.keep().set(on=c.get("on"), days=c.get("days"), gb=c.get("gb"), remove=c.get("remove"))
+        return dict(self._app.keep().state(), error=err)
+
+    def keep_pick(self, what):
+        """폴더 고르기: dir = 보관 폴더, add = 더 살펴볼 폴더"""
+        if not self._keep_ok():
+            return {"error": "locked"}
+        k, err = self._app.keep(), ""
+        start = k.cfg["dir"] if what == "dir" and os.path.isdir(k.cfg["dir"]) else os.path.expanduser("~")
+        got = file_dialog(self._app.window, "folder", start)
+        if got:
+            err = k.set(**{"dir" if what == "dir" else "add": got})
+        return dict(k.state(), error=err)
+
+    def keep_open(self, doc, ver=None):
+        got = self._app.keep().find(str(doc), ver) if self._keep_ok() else None
+        return bool(got) and filefind.open_path(got[1])
+
+    def keep_save_as(self, doc, ver=None):
+        """→ 저장한 경로 · "" = 취소 · None = 실패"""
+        got = self._app.keep().find(str(doc), ver) if self._keep_ok() else None
+        if not got:
+            return None
+        desk = os.path.join(os.path.expanduser("~"), "Desktop")
+        dst = file_dialog(self._app.window, "save", desk if os.path.isdir(desk) else os.path.expanduser("~"), got[0])
+        if not dst:
+            return ""
+        return dst if self._app.keep().export(str(doc), ver, dst) else None
+
+    def keep_delete(self, doc=None):
+        """문서 하나의 사본 지우기. doc = "*" 이면 전부"""
+        if not self._keep_ok() or not doc:
+            return False
+        return self._app.keep().delete(None if doc == "*" else str(doc))
+
+    def keep_folder(self):
+        if not self._keep_ok():
+            return False
+        d = self._app.keep().cfg["dir"]
+        return os.path.isdir(d) and filefind.open_path(d)
+
     def keylock_set(self, config):
         if not self._app.activated:
             return {"ok": False, "error": "locked"}
@@ -1490,6 +1585,34 @@ def selftest(out_path):
             return "icons " + ",".join(str(len(b)) for b in got)
         return "ok"
     check("filefind", _filefind)
+
+    def _tempkeep():
+        # 임시 파일 보관함: 실제 폴더 감시 → 고쳐 저장한 문서만 사본이 남는지
+        if not sys.platform.startswith("win"):
+            return "skip"
+        import tempfile
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            root, home = os.path.join(td, "Temp"), os.path.join(td, "보관함")
+            os.makedirs(root)
+            grace, tempkeep.GRACE = tempkeep.GRACE, 0.1
+            k = tempkeep.Keeper(os.path.join(td, "k.json"), roots=[root], home=home)
+            try:
+                assert k.set(on=True) == "" and k.watching
+                p = os.path.join(root, "시험.hwp")
+                for data in (b"orig", b"edited"):
+                    with open(p, "wb") as f:
+                        f.write(data)
+                    time.sleep(2.5)
+                docs = k.state()["docs"]
+                assert len(docs) == 1 and len(docs[0]["vers"]) == 1, docs
+                with open(k.find(docs[0]["id"])[1], "rb") as f:
+                    assert f.read() == b"edited"
+                k.delete()
+            finally:
+                tempkeep.GRACE = grace
+                k.close()
+        return f"ok; watch {len(tempkeep.default_roots())} folders"
+    check("tempkeep", _tempkeep)
 
     def _memory():
         # 트레이에서 메모리 줄이기: 함께 넣은 WebView2 에 '메모리 아껴 쓰기'가 있는지 + 돌려주기가 되는지

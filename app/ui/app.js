@@ -119,7 +119,7 @@
     refresh();
     if (window.Files) window.Files.pause();   // 안 보이는 동안 파일 목록을 다시 찾지 않음
   };
-  window.onShown = function () { if (window.Files) window.Files.resume(); };
+  window.onShown = function () { if (window.Files) window.Files.resume(); if (window.Keep) window.Keep.resume(); };
 
   // ---------- 조작 ----------
   function wire() {
@@ -133,10 +133,12 @@
       $("#panel-todo").hidden = b.dataset.tab !== "todo";
       $("#panel-memo").hidden = b.dataset.tab !== "memo";
       $("#panel-files").hidden = b.dataset.tab !== "files";
+      $("#panel-keep").hidden = b.dataset.tab !== "keep";
       if (b.dataset.tab === "calendar") renderCal(); else closePop();
       if (window.Todo) { if (b.dataset.tab === "todo") window.Todo.show(); else window.Todo.hide(); }
       if (window.Memo) { if (b.dataset.tab === "memo") window.Memo.show(); else window.Memo.hide(); }
       if (window.Files) { if (b.dataset.tab === "files") window.Files.show(); else window.Files.hide(); }
+      if (window.Keep) { if (b.dataset.tab === "keep") window.Keep.show(); else window.Keep.hide(); }
       $("#topbar-title").textContent = b.textContent.trim();
     }));
 
@@ -1618,6 +1620,7 @@
     }
     if (window.Memo) window.Memo.init(preview ? null : api(), preview);
     if (window.Files) window.Files.init(preview ? null : api(), preview);
+    if (window.Keep) window.Keep.init(preview ? null : api(), preview);
     $("#keylock-unavail").hidden = desktop;
     setInterval(refresh, 30000);
   }

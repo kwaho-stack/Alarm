@@ -77,6 +77,9 @@
       <button class="navitem" data-tab="files" type="button">
         <span class="navitem__label">파일 찾기</span>
       </button>
+      <button class="navitem navitem--win" data-tab="keep" type="button">
+        <span class="navitem__label">임시 파일 보관함</span>
+      </button>
       <span class="sidebar__group">특수기능</span>
       <button class="navitem" data-tab="keylock" type="button">
         <span class="navitem__label">키 비활성화</span>
@@ -454,6 +457,33 @@
       <div class="fs-tip" id="fs-tip" hidden></div>
     </section>
     <div class="fs-ctx" id="fs-ctx" role="menu" hidden></div>
+
+    <!-- 임시 파일 보관함: 웹·메일에서 바로 연 문서를 고쳐 저장하면 남겨 둔 사본(이 PC 안에만) -->
+    <section class="kp" id="panel-keep" hidden>
+      <div class="kp-main" id="kp-main" hidden>
+        <div class="fs-top">
+          <label class="fs-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            <input id="kp-q" type="text" placeholder="보관한 문서 이름으로 찾기" autocomplete="off" spellcheck="false" maxlength="200" />
+          </label>
+          <label class="kp-on"><span>자동 보관</span><span class="toggle"><input type="checkbox" id="kp-toggle" /><span class="toggle__track"></span></span></label>
+        </div>
+        <div class="kp-list" id="kp-list"></div>
+        <div class="fs-foot">
+          <span class="fs-dot" id="kp-dot"></span><span id="kp-stat"></span>
+          <button class="fs-link" id="kp-folder" type="button">보관 폴더 열기</button>
+          <button class="fs-link" id="kp-set" type="button">설정</button>
+        </div>
+      </div>
+      <!-- 처음(꺼짐) -->
+      <div class="kp-off" id="kp-off" hidden>
+        <h2>임시 폴더에 저장한 문서,<br />날리지 않게 보관할까요?</h2>
+        <p>웹이나 메일에서 바로 연 한글·엑셀·워드·파워포인트 문서를<br />고쳐서 저장하면 사본을 따로 남겨 둬요.</p>
+        <div class="kp-set" id="kp-first"></div>
+        <button class="btn btn--primary kp-start" id="kp-start" type="button">자동 보관 켜기</button>
+        <p class="kp-err" id="kp-err" aria-live="polite"></p>
+        <small>사본은 이 PC에만 두고 밖으로 보내지 않아요.<br />이 PC를 함께 쓰는 사람도 사본을 볼 수 있어요.</small>
+      </div>
+    </section>
   </div>
 
   <!-- 최초 1회 비밀번호 -->
@@ -575,9 +605,25 @@
     </div>
   </div>
 
+  <!-- ===== 임시 파일 보관함 설정 ===== -->
+  <div class="settings" id="kp-dlg" hidden>
+    <div class="settings__card kp-card" role="dialog" aria-modal="true" aria-labelledby="kp-dlg-title">
+      <div class="settings__head">
+        <h2 class="settings__title" id="kp-dlg-title">임시 파일 보관함 설정</h2>
+        <button class="settings__close" id="kp-dlg-close" type="button" aria-label="닫기">
+          <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg>
+        </button>
+      </div>
+      <div class="kp-set" id="kp-opts"></div>
+      <p class="kp-err" id="kp-dlg-err" aria-live="polite"></p>
+      <p class="settings__note">한 번도 저장하지 않은 내용과, 이 프로그램이 꺼져 있을 때 저장한 문서는 남길 수 없어요. 보관 폴더를 바꿔도 이미 남긴 사본은 예전 폴더에 그대로 있어요.</p>
+    </div>
+  </div>
+
   <script src="todo.js"></script>
   <script src="memo.js"></script>
   <script src="filefind.js"></script>
+  <script src="tempkeep.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
