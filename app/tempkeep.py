@@ -47,7 +47,7 @@ def is_doc(path):
 
 
 def _key(path):
-    return os.path.normcase(os.path.abspath(path))
+    return os.path.normcase(_long(os.path.abspath(path)))
 
 
 def _inside(path, folder):
@@ -56,7 +56,7 @@ def _inside(path, folder):
 
 
 def _long(path):
-    """짧은 이름(C:\\Users\\HONGGI~1\\…) → 보통 이름."""
+    """짧은 이름(C:\\Users\\HONGGI~1\\…) → 보통 이름. 아직 없는 파일이면 있는 윗폴더까지만."""
     if IS_WIN and "~" in path:
         try:
             import ctypes
@@ -64,7 +64,10 @@ def _long(path):
             if ctypes.windll.kernel32.GetLongPathNameW(ctypes.c_wchar_p(path), buf, 32768):
                 return buf.value
         except Exception:
-            pass
+            return path
+        up, name = os.path.split(path)
+        if up and up != path:
+            return os.path.join(_long(up), name)
     return path
 
 

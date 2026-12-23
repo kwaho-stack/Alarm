@@ -1,3 +1,4 @@
+import itertools
 import os
 import stat
 import sys
@@ -12,10 +13,16 @@ import tempkeep  # noqa: E402
 WIN = sys.platform.startswith("win")
 
 
+_tick = itertools.count(1)
+
+
 def put(p, data):
+    """쓸 때마다 고친 시각이 확실히 달라지게(시험은 사람보다 훨씬 빨라 같은 시각이 될 수 있음)"""
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "wb") as f:
         f.write(data)
+    t = time.time_ns() + next(_tick) * 20_000_000
+    os.utime(p, ns=(t, t))
 
 
 def read(p):
@@ -65,7 +72,7 @@ class TempKeepTest(unittest.TestCase):
         self.clock.t += wait
 
     def copies(self):
-        return sorted(os.path.join(b, f) for b, _d, fs in os.walk(self.home) for f in fs)
+        return sorted(os.path.join(b, f) for b, _d, fs in os.walk(self.home) for f in fs if not f.endswith(".part"))
 
     def test_only_edited(self):
         p = os.path.join(self.root, "MicrosoftEdgeDownloads", "ab-12", "민원 처리 결과.hwp")
@@ -259,6 +266,17 @@ class TempKeepTest(unittest.TestCase):
         self.clock.t += 1
         self.k.tick()
         self.assertEqual([read(c) for c in self.copies()], [b"whole document"])
+
+    @unittest.skipUnless(WIN, "윈도우 전용")
+    def test_short_names(self):
+        """짧은 이름(8.3)과 보통 이름은 같은 폴더"""
+        import ctypes
+        d = os.path.join(self.root, "긴 이름을 가진 폴더")
+        os.makedirs(d)
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(ctypes.c_wchar_p(d), buf, 1024)
+        for n in ("", "없는 파일.hwp", os.path.join("없는 폴더", "문서.hwp")):
+            self.assertEqual(tempkeep._key(os.path.join(buf.value, n)), tempkeep._key(os.path.join(d, n)))
 
     def wait_copies(self, n, sec=15):
         end = time.time() + sec
