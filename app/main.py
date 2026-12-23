@@ -983,7 +983,7 @@ class JsApi:
         out = []
         for k in (keys or [])[:1000]:
             try:
-                p = ix.path(int(k))
+                p = ix.item_path(int(k))
             except (TypeError, ValueError):
                 continue
             if p and os.path.exists(p):

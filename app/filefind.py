@@ -57,6 +57,8 @@ SKIP_TAILS = ("\\windows\\winsxs", "\\windows\\installer", "\\windows\\servicing
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 LINK_TAGS = (0xA0000003, 0xA000000C)   # 정션(마운트 지점) · 심볼릭 링크 — OneDrive 같은 클라우드 파일(다른 태그)은 그대로 훑음
 F_ALIVE, F_DIR = 1, 2
+ALL_AGE = 15            # 전체 목록(빈 검색)은 파일이 바뀌어도 이 초마다만 다시 정렬(100만 개 정렬 ≈ 1초)
+CAT_CODE = {c: i + 1 for i, c in enumerate(CATS)}   # 종류 → 1..6 (0 = 기타)
 RESCAN_AGE = 6 * 3600   # 저장해 둔 목록이 이보다 오래됐으면 켤 때 뒤에서 다시 훑음
 
 
@@ -512,6 +514,7 @@ class Index:
         self._last = []               # 마지막 찾기 결과(항목 번호)
         self._last_gen = 0
         self._dirty_save = False
+        self._allc = None             # 빈 검색(전체 목록) 정렬 결과 저장 — 바뀌어도 ALL_AGE 초마다만 다시
         self._rescanning = False
         self._touched = set()         # 다시 훑는 동안 바뀐 폴더(새 목록으로 바꾼 뒤 다시 읽음)
 
@@ -818,10 +821,7 @@ class Index:
         counts = dict.fromkeys(("all",) + CATS, 0)
         branches = parse_query(q)
         if not branches:
-            with self.lock:
-                self._last = []
-                self._last_gen += 1
-            return {"gen": self._last_gen, "total": 0, "counts": counts, "more": False, "ms": 0}
+            return self._search_all(cat, root, sort, desc, t0)
         hits = []
         more = False
         with self.lock:
@@ -865,6 +865,48 @@ class Index:
         return {"gen": gen, "total": len(hits), "counts": counts, "more": more,
                 "ms": round((time.perf_counter() - t0) * 1000, 1)}
 
+    def _search_all(self, cat, root, sort, desc, t0):
+        """아무것도 안 쳤을 때 = 전체 목록(Everything 처럼). 정렬은 저장해 두고 ALL_AGE 초 안에는 다시 씀."""
+        d = self.d
+        key = (id(d), sort, bool(desc))
+        c = self._allc
+        if c is None or c["key"] != key or (c["sig"] != (d.n, d.dead) and time.time() - c["at"] > ALL_AGE):
+            n = d.n
+            flags = d.flags
+            lines = bytes(d.lb).split(b"\n")     # 소문자 이름들(k 번째 = 항목 k). 훑는 중이면 n 뒤에 더 있을 수 있음
+            catc = bytearray(n)
+            for k in range(n):
+                catc[k] = 1 if flags[k] & F_DIR else CAT_CODE.get(EXT_CAT_B.get(_ext_b(lines[k]), ""), 0)
+            alive = [k for k in range(n) if flags[k] & F_ALIVE]
+            if sort == "name":
+                alive.sort(key=lines.__getitem__, reverse=bool(desc))
+                alive = [k for k in alive if flags[k] & F_DIR] + [k for k in alive if not flags[k] & F_DIR]
+            else:
+                alive = self._sort(d, alive, sort, desc, {})
+            c = self._allc = {"key": key, "sig": (n, d.dead), "at": time.time(), "order": alive, "catc": catc}
+        order, catc = c["order"], c["catc"]
+        if root:
+            rl = os.path.normpath(root).lower()
+            ri = next((i for i, t in enumerate(d.tops) if os.path.normpath(t).lower() == rl), -1)
+            droot, parent = d.droot, d.parent
+            order = [k for k in order if droot[parent[k]] == ri]
+        counts = dict.fromkeys(("all",) + CATS, 0)
+        counts["all"] = len(order)
+        tally = [0] * (len(CATS) + 1)
+        for k in order:
+            tally[catc[k]] += 1
+        for i, cn in enumerate(CATS):
+            counts[cn] = tally[i + 1]
+        if cat:
+            code = CAT_CODE.get(cat, -1)
+            order = [k for k in order if catc[k] == code]
+        with self.lock:
+            self._last = order
+            self._last_gen += 1
+            gen = self._last_gen
+        return {"gen": gen, "total": len(order), "counts": counts, "more": False, "all": True,
+                "ms": round((time.perf_counter() - t0) * 1000, 1)}
+
     def _sort(self, d, hits, sort, desc, dcache):
         def dpath(di):
             p = dcache.get(di)
@@ -903,7 +945,7 @@ class Index:
                             "s": -1 if isd else d.size[k], "m": d.mtime[k], "a": bool(d.flags[k] & F_ALIVE)})
             return out
 
-    def path(self, k):
+    def item_path(self, k):
         with self.lock:
             d = self.d
             if 0 <= k < d.n:

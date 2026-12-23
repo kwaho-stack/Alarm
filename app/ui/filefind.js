@@ -30,7 +30,7 @@
   // ---------- 상태 ----------
   let api = null, preview = false, wired = false, shown = false, started = false;
   let st = { state: "off" }, sep = "\\", isWin = true, canDrag = false;
-  let q = "", cat = "", root = "", sort = "mtime", desc = true;
+  let q = "", cat = "", root = "", sort = "name", desc = false;   // 처음엔 Everything 처럼 이름 순
   let gen = -1, total = 0, counts = {}, took = 0, more = false, seq = 0, searchedVer = -1, lastAuto = 0;
   let terms = [];                 // 이름에서 칠할 낱말(소문자)
   const pages = new Map();        // 쪽 번호 → 줄들 | "wait"
@@ -133,11 +133,6 @@
   async function run(keep) {
     const my = ++seq;
     terms = hlTerms(q);
-    if (!q.trim()) {
-      gen = -1; total = 0; counts = {}; more = false; pages.clear(); sel.clear(); cur = -1;
-      render(true);
-      return;
-    }
     const r = await call("ff_search", q, cat, root, sort, desc);
     if (my !== seq || !r) return;
     searchedVer = st.ver;
@@ -164,8 +159,8 @@
     const body = $("#fs-body");
     $("#fs-spacer").style.height = total * ROW + "px";
     if (top) body.scrollTop = 0;
-    $$("#fs-seg b").forEach((b) => { const n = counts[b.dataset.n]; b.textContent = q.trim() && n != null ? fmtN(n) : ""; });
-    $("#fs-cnt").innerHTML = q.trim() && gen >= 0 ? `<b>${fmtN(total)}${more ? "+" : ""}</b>개 · ${(took / 1000).toFixed(2)}초` : "";
+    $$("#fs-seg b").forEach((b) => { const n = counts[b.dataset.n]; b.textContent = gen >= 0 && n != null ? fmtN(n) : ""; });
+    $("#fs-cnt").innerHTML = gen < 0 ? "" : q.trim() ? `<b>${fmtN(total)}${more ? "+" : ""}</b>개 · ${(took / 1000).toFixed(2)}초` : `전체 <b>${fmtN(total)}</b>개`;
     $("#fs-x").hidden = !q;
     empty();
     paint();
@@ -201,7 +196,9 @@
     if (st.state === "locked") {
       html = "<h3>비밀번호 인증 후 쓸 수 있어요</h3>";
     } else if (!q.trim()) {
-      if (busy && (st.count || 0) < 50000) {
+      if (total > 0) {
+        html = "";                          // 전체 목록이 보임(Everything 처럼)
+      } else if (busy) {
         const sc = st.scan || {};
         const pct = sc.total ? Math.min(100, ((sc.done || 0) + (sc.part || 0)) / sc.total * 100) : 3;
         html = `<div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>` +
@@ -210,7 +207,7 @@
           `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>`;
       } else {
         html = `<div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>` +
-          `<h3>찾을 파일 이름을 입력하세요</h3>` +
+          `<h3>${cat ? "이 종류의 파일이 없어요" : "아직 찾은 파일이 없어요"}</h3>` +
           `<p>띄어쓰기로 여러 낱말을 넣으면 모두 들어간 것만 · 예) <kbd>보고서 2026</kbd><br>` +
           `<kbd>${esc(sep)}</kbd> 를 넣으면 위치에서도 찾아요 · 예) <kbd>공유${esc(sep)} 양식</kbd><br>` +
           `<kbd>|</kbd> 또는 · <kbd>!</kbd> 빼기 · <kbd>*.hwp</kbd> · <kbd>ext:hwp;pdf</kbd> · <kbd>size:&gt;10mb</kbd> · <kbd>dm:today</kbd></p>`;
@@ -251,9 +248,10 @@
       st = Object.assign(st, s);
       foot();
       if (!q.trim()) empty();
-      if (q.trim() && st.ver !== searchedVer) {
-        const now = Date.now();
-        if (st.state !== "scanning" || now - lastAuto > 2500) { lastAuto = now; run(true); }
+      if (st.ver !== searchedVer) {
+        // 검색어가 있으면 바로(훑는 중엔 2.5초마다), 전체 목록은 15초마다만(100만 개 정렬이 무거움)
+        const now = Date.now(), gap = !q.trim() ? 15000 : st.state === "scanning" ? 2500 : 0;
+        if (now - lastAuto >= gap) { lastAuto = now; run(true); }
       }
     }
     if (shown) pollT = setTimeout(poll, 1000);
@@ -285,7 +283,15 @@
       sel.clear(); sel.add(r.k); anchor = i;
     }
     cur = i;
-    paint();
+    restyle();
+  }
+  // 고르기만 바뀔 때는 줄을 새로 그리지 않고 표시만 바꿈(두 번 누르기 도중 줄이 바뀌어 놓치지 않게)
+  function restyle() {
+    $$("#fs-rows .fs-row").forEach((el) => {
+      const i = el.dataset.i == null ? -1 : +el.dataset.i;
+      el.classList.toggle("cur", i === cur);
+      if (el.dataset.k != null) el.classList.toggle("sel", sel.has(+el.dataset.k));
+    });
   }
   function moveTo(i, e) {
     if (!total) return;
@@ -396,7 +402,7 @@
     const body = $("#fs-body");
     body.insertAdjacentHTML("beforeend", '<div id="fs-rows"></div>');
     try { const c = JSON.parse(localStorage.getItem("otalarm.fs.cols") || "null"); if (c && c.c1) W = { c1: Math.max(COL_MIN.c1, +c.c1 || 360), c3: Math.max(COL_MIN.c3, +c.c3 || 84), c4: Math.max(COL_MIN.c4, +c.c4 || 140) }; } catch (e) { /* 무시 */ }
-    try { const s = JSON.parse(localStorage.getItem("otalarm.fs.sort") || "null"); if (s && s.sort) { sort = s.sort; desc = !!s.desc; } } catch (e) { /* 무시 */ }
+    try { const s = JSON.parse(localStorage.getItem("otalarm.fs.sort2") || "null"); if (s && s.sort) { sort = s.sort; desc = !!s.desc; } } catch (e) { /* 무시 */ }
     applyCols(); markSort();
 
     const inp = $("#fs-q");
@@ -407,13 +413,13 @@
       else if (e.key === "Enter" && total) { e.preventDefault(); if (cur < 0) moveTo(0); if (e.ctrlKey) reveal(); else open(); }
     });
     $("#fs-x").addEventListener("click", () => { inp.value = ""; q = ""; run(false); inp.focus(); });
-    $("#fs-drv").addEventListener("change", (e) => { root = e.target.value; if (q.trim()) run(false); });
+    $("#fs-drv").addEventListener("change", (e) => { root = e.target.value; run(false); });
     $("#fs-seg").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-c]");
       if (!b) return;
       cat = b.dataset.c;
       $$("#fs-seg button").forEach((x) => x.classList.toggle("on", x === b));
-      if (q.trim()) run(false);
+      run(false);
     });
     $("#fs-rescan").addEventListener("click", () => { call("ff_rescan"); setTimeout(poll, 300); });
 
@@ -426,9 +432,9 @@
     $$("#fs-head > span").forEach((h) => h.addEventListener("click", () => {
       const s = h.dataset.s;
       if (sort === s) desc = !desc; else { sort = s; desc = s === "mtime" || s === "size"; }
-      try { localStorage.setItem("otalarm.fs.sort", JSON.stringify({ sort, desc })); } catch (e) { /* 무시 */ }
+      try { localStorage.setItem("otalarm.fs.sort2", JSON.stringify({ sort, desc })); } catch (e) { /* 무시 */ }
       markSort();
-      if (q.trim()) run(false);
+      run(false);
     }));
 
     // 목록
@@ -541,6 +547,7 @@
         });
         const key = { name: (x) => x.n.toLowerCase(), path: (x) => x.p.toLowerCase(), size: (x) => x.s, mtime: (x) => x.m }[s] || ((x) => x.m);
         hit.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * (d ? -1 : 1));
+        if (s === "name") hit.sort((a, b) => (b.d ? 1 : 0) - (a.d ? 1 : 0));
         last = hit; g++;
         return { gen: g, total: hit.length, counts, ms: 0.4, more: false };
       },
@@ -572,6 +579,7 @@
         foot(); empty();
       }
       clearTimeout(pollT);
+      if (gen < 0) run(false);              // 처음 열면 전체 목록
       poll();
       setTimeout(() => { const i = $("#fs-q"); if (i && !$("#panel-files").hidden) { i.focus(); i.select(); } }, 30);
       paint();

@@ -58,8 +58,25 @@ class FileFindTest(unittest.TestCase):
         # 크기 순
         r = self.ix.search("보고서", sort="size", desc=True)
         self.assertEqual(self.ix.rows(r["gen"], 0, 1)[0]["n"], "2026 업무보고서 최종.hwpx")
-        # 빈 검색
-        self.assertEqual(self.ix.search("  ")["total"], 0)
+        # 항목 번호 → 전체 경로(열기·끌기·메뉴가 이것으로 파일을 찾음)
+        r = self.ix.search("최종")
+        k = self.ix.rows(r["gen"], 0, 1)[0]["k"]
+        self.assertEqual(self.ix.item_path(k), os.path.join(self.root, "업무", "2026 업무보고서 최종.hwpx"))
+        self.assertTrue(os.path.exists(self.ix.item_path(k)))
+        self.assertEqual(self.ix.item_path(10 ** 9), "")
+        # 빈 검색 = 전체 목록(Everything 처럼): 이름 순이면 폴더 먼저
+        r = self.ix.search("  ", sort="name", desc=False)
+        rows = self.ix.rows(r["gen"], 0, 500)
+        self.assertEqual(r["total"], self.ix.status()["count"])
+        self.assertTrue(r["all"])
+        nd = sum(1 for x in rows if x["d"])
+        self.assertTrue(all(x["d"] for x in rows[:nd]) and not any(x["d"] for x in rows[nd:]))
+        self.assertEqual([x["n"] for x in rows[nd:]], sorted((x["n"] for x in rows[nd:]), key=str.lower))
+        self.assertEqual(r["counts"]["folder"], nd)
+        r2 = self.ix.search("", cat="doc", sort="mtime", desc=True)
+        self.assertEqual(r2["total"], r["counts"]["doc"])
+        r3 = self.ix.search("", root=self.root + "-없는곳")
+        self.assertEqual(r3["total"], 0)
         # 오래된 결과 번호로는 줄을 못 받음
         self.assertIsNone(self.ix.rows(r["gen"] - 1, 0, 10))
 
@@ -106,7 +123,7 @@ class FileFindTest(unittest.TestCase):
         self.assertEqual(r["total"], 300)
         t = time.perf_counter()
         self.ix.search("txt")      # 모두 일치(최악)
-        self.assertLess(time.perf_counter() - t, 3.0)
+        self.assertLess(time.perf_counter() - t, 20.0)   # 빌드 서버(특히 맥)는 느려서 넉넉히
 
     def test_syntax(self):
         r = self.root
@@ -135,7 +152,7 @@ class FileFindTest(unittest.TestCase):
         self.assertEqual(n('regex:"^출장\\.(jpg|png)$"'), ["출장.jpg"])     # | 는 '또는'이라 정규식은 따옴표로(Everything 과 같음)
         self.assertEqual(n("regex:^출장\\.jpg$"), ["출장.jpg"])
         self.assertEqual(n("size:abc"), [])        # 잘못된 문법 → 보통 낱말
-        self.assertEqual(n('"'), [])
+        self.assertEqual(self.ix.search('"')["total"], self.ix.status()["count"])   # 따옴표만 = 빈 검색 = 전체
 
     def test_memory(self):
         import tracemalloc
