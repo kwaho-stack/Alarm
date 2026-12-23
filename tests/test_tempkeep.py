@@ -232,9 +232,45 @@ class TempKeepTest(unittest.TestCase):
         self.k.tick()
         self.assertEqual((len(self.copies()), self.k.state()["err"]), (1, ""))
 
+    def test_held_open_save_found_by_poll(self):
+        """알림이 오지 않아도(문서를 붙잡은 채 저장) 최근에 연 문서는 찾아냄"""
+        p = os.path.join(self.root, "문서.hwp")
+        self.step(p, b"orig", action=1)
+        self.assertEqual(self.k.poll(), 1)
+        self.assertEqual(self.k.pend, {})
+        put(p, b"saved, no event")
+        self.k.poll()
+        self.clock.t += 1
+        self.k.tick()
+        self.assertEqual([read(c) for c in self.copies()], [b"saved, no event"])
+        self.clock.t += tempkeep.POLL_AGE + 60
+        self.assertEqual(self.k.poll(), 0)                  # 오래된 문서는 더 안 봄
+
+    def test_still_writing(self):
+        p = os.path.join(self.root, "문서.hwp")
+        self.step(p, b"orig", action=1)
+        put(p, b"half")
+        os.utime(p, (1, 1))
+        self.k.event(p)
+        put(p, b"whole document")
+        self.clock.t += 1
+        self.k.tick()
+        self.assertEqual(self.copies(), [])
+        self.clock.t += 1
+        self.k.tick()
+        self.assertEqual([read(c) for c in self.copies()], [b"whole document"])
+
+    def wait_copies(self, n, sec=15):
+        end = time.time() + sec
+        while len(self.copies()) < n and time.time() < end:
+            time.sleep(0.1)
+        return [read(c) for c in self.copies()]
+
     @unittest.skipUnless(WIN, "윈도우 전용")
     def test_real_watch(self):
         self.k = tempkeep.Keeper(os.path.join(self.tmp.name, "real.json"), roots=[self.root], home=self.home)
+        seen, real = [], self.k.event
+        self.k.event = lambda p, a=3: (seen.append((a, os.path.basename(p))), real(p, a))
         old = tempkeep.GRACE
         tempkeep.GRACE = 0.1
         try:
@@ -244,20 +280,29 @@ class TempKeepTest(unittest.TestCase):
             put(p, b"orig")
             time.sleep(2.5)
             self.assertEqual(self.copies(), [])
-            with open(p, "r+b") as f:                       # 문서를 열어 둔 채 저장
-                f.write(b"edited!")
-                f.flush()
-                end = time.time() + 10
-                while not self.copies() and time.time() < end:
-                    time.sleep(0.2)
-            self.assertEqual([read(c) for c in self.copies()], [b"edited!"])
+            self.assertIn((1, "실제 문서.hwp"), seen)
+            tempkeep.POLL, poll = 3600, tempkeep.POLL       # 알림만으로 찾는지
+            time.sleep(poll + 0.5)
+            put(p, b"edited")
+            t = time.time()
+            self.assertEqual(self.wait_copies(1), [b"edited"], (seen, self.k.known, self.k.pend))
+            self.assertLess(time.time() - t, 5)
             self.assertEqual(self.k.state()["docs"][0]["from"], "압축 파일에서 연 문서")
+            tempkeep.POLL = poll
+            put(os.path.join(self.root, "깨우기.hwp"), b"x")
+            time.sleep(2)
+            with open(p, "r+b") as f:                       # 문서를 붙잡은 채 저장
+                f.write(b"edited while open")
+                f.flush()
+                got = self.wait_copies(2)
+            self.assertIn(b"edited while open", got, (seen, self.k.known, self.k.pend))
+            time.sleep(2)
             put(p, b"last save")                            # 저장하자마자 프로그램 끄기
             time.sleep(0.3)
             t = time.time()
             self.k.close()
             self.assertLess(time.time() - t, 4)
-            self.assertEqual(len(self.copies()), 2)
+            self.assertIn(b"last save", self.wait_copies(3, 0), (seen, self.k.known, self.k.pend))
         finally:
             tempkeep.GRACE = old
 

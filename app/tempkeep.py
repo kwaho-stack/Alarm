@@ -2,7 +2,8 @@
 """임시 파일 보관함 — 웹·메일에서 '열기'로 연 문서를 고쳐 저장하면 사본을 따로 남겨 둠.
 
 - 임시 폴더(%TEMP%, INetCache)와 직접 추가한 폴더의 변화를 윈도우가 알려 주면(ReadDirectoryChangesW)
-  문서 파일만 골라, 저장이 끝난 뒤(0.8초 조용하면) 보관 폴더로 복사한다. 계속 훑지 않음.
+  문서 파일만 골라, 저장이 끝난 뒤(0.8초 조용하면) 보관 폴더로 복사한다. 폴더를 계속 훑지 않음.
+  문서를 붙잡은 채 저장하는 프로그램은 닫을 때에야 알림이 오므로, 최근에 연 문서 몇 개만 5초마다 크기·시각을 본다.
 - 처음 나타난 문서는 '받은 그대로'라 기준으로만 기억하고, 그 뒤에 내용이 바뀌었을 때만 사본을 남긴다.
 - 사본은 이 PC 에만(서버 안 씀) 원래 이름으로: 보관폴더\\2026-12-23\\보고서 (14시 32분).hwp
   읽기 전용으로 둬서, 사본을 열어 고친 것을 다시 임시로 저장하는 일이 없게 한다.
@@ -30,6 +31,9 @@ GRACE = 8.0             # 처음 나타난 뒤 이 안의 변화는 아직 받�
 GONE = 3.0              # 지워진 지 이보다 지나 다시 생기면 새로 연 문서로(저장할 때 잠깐 지웠다 만드는 것과 구분)
 SAME_DOC = 24 * 3600    # 프로그램을 다시 켠 뒤에도 이 안이면 같은 문서에 이어서
 KNOWN_MAX = 5000
+POLL = 5.0              # 최근에 연 문서는 이 간격으로 크기·시각만 확인(아래 poll 설명)
+POLL_MAX = 40
+POLL_AGE = 12 * 3600
 CHUNK = 1 << 20
 DAY_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PART = re.compile(r"^\.[0-9a-f]{8}\.part$")
@@ -241,7 +245,7 @@ class Keeper:
 
     def roots(self):
         base = default_roots() if self._roots is None else list(self._roots)
-        return _merge_roots(base + self.cfg["extra"])
+        return _merge_roots([_long(p) for p in base + self.cfg["extra"]])
 
     def _begin(self):
         self._end()
@@ -320,10 +324,14 @@ class Keeper:
             if ev is None:
                 ev = self.pend[k] = {"path": path, "early": not self.seeded, "tries": 0}
             ev["last"], ev["due"] = now, now + SETTLE
+            try:
+                ev["sig"] = _sig(os.stat(path))
+            except OSError:
+                ev["sig"] = None
             self.cv.notify()
 
     def _homes(self):
-        return [self.cfg["dir"]] + self.cfg["used"]
+        return [_long(d) for d in [self.cfg["dir"]] + self.cfg["used"]]
 
     def _walk(self, roots):
         """폴더 안의 문서들 → (경로, 크기·고친 시각)"""
@@ -342,7 +350,7 @@ class Keeper:
     def seed(self, roots=None):
         """이미 임시 폴더에 있던 문서들을 기준으로 기억(사본은 안 만듦)."""
         for p, sig in self._walk(self.roots() if roots is None else roots):
-            self.known.setdefault(_key(p), {"sig": sig, "h": None, "first": 0.0, "doc": None, "seed": True})
+            self.known.setdefault(_key(p), {"p": p, "at": sig[1] / 1e9, "sig": sig, "h": None, "first": 0.0, "doc": None, "seed": True})
         self.seeded = True
 
     def _loop(self, gen, roots):
@@ -363,10 +371,32 @@ class Keeper:
                     return
                 now = self.clock()
                 due = min((e["due"] for e in self.pend.values()), default=None)
-                if due is None or due > now:
-                    self.cv.wait(3600 if due is None else max(0.05, due - now))
-                    continue
+                wait = 3600 if due is None else due - now
+            if wait > 0:
+                live = self.poll()
+                with self.cv:
+                    if gen != self._gen:
+                        return
+                    if not any(e["due"] <= self.clock() for e in self.pend.values()):
+                        self.cv.wait(max(0.05, min(wait, POLL if live else 3600, SETTLE if self.pend else 3600)))
+                continue
             self.tick()
+
+    def poll(self):
+        """최근에 연 문서가 붙잡힌 채 저장됐는지 크기·시각만 확인 → 아직 있는 문서 수.
+        윈도우는 파일을 연 프로그램이 놓아 줄 때까지 '바뀜' 알림을 미루기도 함."""
+        now = self.clock()
+        live = sorted((kn for kn in list(self.known.values()) if now - kn["at"] < POLL_AGE), key=lambda x: -x["at"])[:POLL_MAX]
+        n = 0
+        for kn in live:
+            try:
+                sig = _sig(os.stat(kn["p"]))
+            except OSError:
+                continue
+            n += 1
+            if sig != kn["sig"] and sig[0] and _key(kn["p"]) not in self.pend:
+                self.event(kn["p"], 3)
+        return n
 
     def tick(self):
         """때가 된 문서들을 처리."""
@@ -383,7 +413,7 @@ class Keeper:
                 ev["tries"] += 1
                 if ev["tries"] > 5000:
                     continue
-                ev["due"] = self.clock() + (30 if again == "slow" else 2 if ev["tries"] < 300 else 15)
+                ev["due"] = self.clock() + (30 if again == "slow" else SETTLE if again == "soon" else 2 if ev["tries"] < 300 else 15)
                 with self.cv:
                     self.pend.setdefault(k, ev)
 
@@ -405,9 +435,13 @@ class Keeper:
             if len(self.known) >= KNOWN_MAX:
                 for x in list(self.known)[:KNOWN_MAX // 5]:
                     self.known.pop(x, None)
-            kn = self.known[key] = {"sig": None, "h": None, "first": 0.0 if old else ev["last"], "doc": None, "seed": old}
+            kn = self.known[key] = {"p": path, "at": ev["last"], "sig": None, "h": None, "first": 0.0 if old else ev["last"], "doc": None, "seed": old}
+        kn["at"] = max(kn["at"], ev["last"])
         if not st.st_size or kn["sig"] == sig:
             return False
+        if ev.get("sig") not in (None, sig):      # 기다리는 사이 또 바뀜 = 아직 쓰는 중
+            ev["sig"] = sig
+            return "soon"
         fresh = not kn["seed"] and (kn["sig"] is None or (kn["doc"] is None and ev["last"] - kn["first"] < GRACE))
         if fresh:                                 # 받은 그대로 = 기준
             kn["sig"] = sig
