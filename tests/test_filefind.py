@@ -67,12 +67,15 @@ class FileFindTest(unittest.TestCase):
         # 빈 검색 = 전체 목록(Everything 처럼): 이름 순이면 폴더 먼저
         r = self.ix.search("  ", sort="name", desc=False)
         rows = self.ix.rows(r["gen"], 0, 500)
-        self.assertEqual(r["total"], self.ix.status()["count"])
+        self.assertEqual(r["total"], self.ix.status()["count"] + 1)
         self.assertTrue(r["all"])
+        self.assertTrue(rows[0].get("drv") and rows[0]["k"] == -1 and rows[0]["fp"] == self.root)   # 맨 위 = 드라이브
+        self.assertEqual(self.ix.item_path(-1), self.root)
+        rows = rows[1:]
         nd = sum(1 for x in rows if x["d"])
         self.assertTrue(all(x["d"] for x in rows[:nd]) and not any(x["d"] for x in rows[nd:]))
         self.assertEqual([x["n"] for x in rows[nd:]], sorted((x["n"] for x in rows[nd:]), key=str.lower))
-        self.assertEqual(r["counts"]["folder"], nd)
+        self.assertEqual(r["counts"]["folder"], nd + 1)
         r2 = self.ix.search("", cat="doc", sort="mtime", desc=True)
         self.assertEqual(r2["total"], r["counts"]["doc"])
         r3 = self.ix.search("", root=self.root + "-없는곳")
@@ -152,7 +155,7 @@ class FileFindTest(unittest.TestCase):
         self.assertEqual(n('regex:"^출장\\.(jpg|png)$"'), ["출장.jpg"])     # | 는 '또는'이라 정규식은 따옴표로(Everything 과 같음)
         self.assertEqual(n("regex:^출장\\.jpg$"), ["출장.jpg"])
         self.assertEqual(n("size:abc"), [])        # 잘못된 문법 → 보통 낱말
-        self.assertEqual(self.ix.search('"')["total"], self.ix.status()["count"])   # 따옴표만 = 빈 검색 = 전체
+        self.assertEqual(self.ix.search('"')["total"], self.ix.status()["count"] + 1)   # 따옴표만 = 빈 검색 = 전체
 
     def test_memory(self):
         import tracemalloc

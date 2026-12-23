@@ -978,12 +978,15 @@ class JsApi:
         return True
 
     # ---------------- 파일 찾기
-    def _ff_paths(self, keys):
+    def _ff_paths(self, keys, drives=True):
         ix = self._app.files()
         out = []
         for k in (keys or [])[:1000]:
             try:
-                p = ix.item_path(int(k))
+                k = int(k)
+                if k < 0 and not drives:        # 드라이브(C: 등)는 끌어 옮기지 않음
+                    continue
+                p = ix.item_path(k)
             except (TypeError, ValueError):
                 continue
             if p and os.path.exists(p):
@@ -1033,7 +1036,7 @@ class JsApi:
         return filefind.reveal_path(ps[0]) if ps else False
 
     def ff_drag(self, keys):
-        ps = self._ff_paths(keys)
+        ps = self._ff_paths(keys, drives=False)
         if not ps or _FRAME is None:
             return False
         try:

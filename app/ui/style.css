@@ -1404,14 +1404,14 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-row .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font-size: 12px; }
 .fs-row .s, .fs-row .d { text-align: right; color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-row.gone .n, .fs-row.gone .p { text-decoration: line-through; opacity: .5; }
-.ft { flex: none; position: relative; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 7px; font-style: normal; font-weight: 800; color: #fff; letter-spacing: -.02em; background: #9a9aa6; overflow: hidden; }
+/* 파일 아이콘: 실제 아이콘(윈도우)은 배경 없이 그대로. 아이콘을 못 받았을 때만 종류 글자를 색 글씨로(네모 배경 없음) */
+.ft { flex: none; position: relative; width: 18px; height: 18px; display: grid; place-items: center; font-size: 7.5px; font-style: normal; font-weight: 800; letter-spacing: -.03em; color: #8a8a94; background: none; overflow: hidden; }
 .ft img { position: absolute; inset: 0; width: 18px; height: 18px; }
-.ft.has-img { background: none; color: transparent; }
-.ft.hwp { background: #2f7cf6; } .ft.xls { background: #1f9d63; } .ft.pdf { background: #e0566e; } .ft.ppt { background: #e07a1f; }
-.ft.doc { background: #4a6fe3; } .ft.img { background: #a26bf0; } .ft.zip { background: #8a8a94; } .ft.exe { background: #3a3a44; }
-.ft.lnk { background: #6b7a99; } .ft.media { background: #e0567f; } .ft.txt { background: #7d8596; }
-.ft.dir { background: none; }
+.ft.hwp { color: #2f7cf6; } .ft.xls { color: #1f9d63; } .ft.pdf { color: #e0566e; } .ft.ppt { color: #e07a1f; }
+.ft.doc { color: #4a6fe3; } .ft.img { color: #a26bf0; } .ft.zip { color: #8a8a94; } .ft.exe { color: #3a3a44; }
+.ft.lnk { color: #6b7a99; } .ft.media { color: #e0567f; } .ft.txt { color: #7d8596; }
 .ft.dir svg { width: 18px; height: 18px; }
+.fs-row .ft.has-img { color: transparent; }
 .ft.has-img svg { display: none; }
 .fs-empty { position: absolute; inset: 32px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 24px; text-align: center; pointer-events: none; }
 .fs-empty[hidden] { display: none; }

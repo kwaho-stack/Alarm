@@ -67,6 +67,13 @@ def ext_of(name):
     return name[i + 1:].lower() if 0 < i < len(name) - 1 else ""
 
 
+def drive_label(top):
+    """맨 위 폴더 이름: 윈도우 'C:\\' → 'C:', 그 밖엔 폴더 이름(없으면 경로 그대로)."""
+    if IS_WIN or re.fullmatch(r"[A-Za-z]:[\\/]?", top):
+        return top.rstrip("\\/")
+    return os.path.basename(top.rstrip("/")) or top
+
+
 def _ext_b(low):
     i = low.rfind(b".")
     return low[i + 1:] if 0 < i < len(low) - 1 else b""
@@ -900,6 +907,12 @@ class Index:
         if cat:
             code = CAT_CODE.get(cat, -1)
             order = [k for k in order if catc[k] == code]
+        # Everything 처럼 맨 위에 드라이브(C: D: …) — 항목 번호는 음수(-1 = 첫 번째)
+        if not cat or cat == "folder":
+            tops = [-(i + 1) for i, t in enumerate(d.tops) if not root or os.path.normpath(t).lower() == os.path.normpath(root).lower()]
+            order = tops + order
+            counts["all"] += len(tops)
+            counts["folder"] += len(tops)
         with self.lock:
             self._last = order
             self._last_gen += 1
@@ -937,6 +950,14 @@ class Index:
             out = []
             dp = {}
             for k in self._last[max(0, start):max(0, start) + max(0, min(count, 500))]:
+                if k < 0:                       # 드라이브(맨 위 폴더)
+                    t = d.tops[-k - 1]
+                    try:
+                        mt = int(os.stat(t).st_mtime)
+                    except OSError:
+                        mt = 0
+                    out.append({"k": k, "n": drive_label(t), "p": "", "fp": t, "d": True, "drv": True, "s": -1, "m": mt, "a": True})
+                    continue
                 isd = bool(d.flags[k] & F_DIR)
                 di = d.parent[k]
                 if di not in dp:
@@ -948,6 +969,8 @@ class Index:
     def item_path(self, k):
         with self.lock:
             d = self.d
+            if -len(d.tops) <= k < 0:
+                return d.tops[-k - 1]
             if 0 <= k < d.n:
                 return d.path_of(k)
         return ""

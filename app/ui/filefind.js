@@ -43,7 +43,7 @@
   let drag = null, resize = null;
 
   const ext = (n) => { const i = n.lastIndexOf("."); return i > 0 && i < n.length - 1 ? n.slice(i + 1).toLowerCase() : ""; };
-  const full = (r) => (r.p.endsWith(sep) ? r.p : r.p + sep) + r.n;
+  const full = (r) => r.fp || (r.p.endsWith(sep) ? r.p : r.p + sep) + r.n;   // fp = 드라이브(C:\ 등)
   function fmtSize(s) {
     if (s < 0) return "—";
     if (s < 1024) return fmtN(s) + " B";
@@ -99,6 +99,7 @@
 
   // ---------- 아이콘 ----------
   function specOf(r) {
+    if (r.drv) return "p" + r.fp;          // 드라이브는 실제 드라이브 아이콘
     if (r.d) return "f";
     const x = ext(r.n);
     return SELF_ICON.has(x) ? "p" + full(r) : "e" + (x ? "." + x : "");
@@ -548,6 +549,10 @@
         const key = { name: (x) => x.n.toLowerCase(), path: (x) => x.p.toLowerCase(), size: (x) => x.s, mtime: (x) => x.m }[s] || ((x) => x.m);
         hit.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * (d ? -1 : 1));
         if (s === "name") hit.sort((a, b) => (b.d ? 1 : 0) - (a.d ? 1 : 0));
+        if (!ts.length && (!c || c === "folder")) {
+          const drv = ["C:\\", "D:\\"].filter((x) => !r || x === r).map((x, i) => ({ k: -(i + 1), n: x.slice(0, 2), p: "", fp: x, d: true, drv: true, s: -1, m: now - 99999, a: true }));
+          hit.unshift(...drv); counts.all += drv.length; counts.folder += drv.length;
+        }
         last = hit; g++;
         return { gen: g, total: hit.length, counts, ms: 0.4, more: false };
       },
