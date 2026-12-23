@@ -1,5 +1,6 @@
 /* 파일 찾기 — 이 컴퓨터의 파일·폴더 이름을 치는 즉시 찾기(Everything 같은 방식).
    이름 목록(색인)은 파이썬(filefind.py)이 만들고 이 PC 안에만 저장. 화면은 보이는 줄만 받아 그림(백만 개도 가볍게).
+   목록은 가만히 있을 때 저절로 바뀌지 않음: 탭을 열 때·글씨를 치기 시작할 때만 바뀐 폴더를 읽어 한 번 반영(sync).
    - 띄어쓰기 = 모두 포함 · \ 나 / 가 든 낱말은 위치(경로)에서도 찾음
    - 칸 제목 경계를 끌면 너비 조절, 두 번 누르면 내용에 맞춤(너비 기억)
    - 두 번 누르기/Enter = 열기 · Ctrl+Enter = 폴더 열기 · Ctrl+C = 경로 복사 · 오른쪽 클릭 = 메뉴
@@ -31,6 +32,7 @@
   let api = null, preview = false, wired = false, shown = false, started = false;
   let st = { state: "off" }, sep = "\\", isWin = true, canDrag = false;
   let q = "", cat = "", root = "", sort = "name", desc = false;   // 처음엔 Everything 처럼 이름 순
+  let settled = false, syncing = false, typedAt = 0, usedAt = 0;   // settled = 목록이 다 만들어진 뒤 한 번 찾음
   let ep = null, stale = false, paused = false, freeT = null, retryAt = 0, lastHtml = null;   // ep = 목록 번호(다르면 항목 번호를 못 씀)
   let gen = -1, total = 0, counts = {}, took = 0, more = false, seq = 0, searchedVer = -1, lastAuto = 0;
   let terms = [];                 // 이름에서 칠할 낱말(소문자)
@@ -156,7 +158,20 @@
     fresh.forEach((v, i) => pages.set(i, v));
     if (!keep || (ep !== null && r.ep !== ep)) { sel.clear(); cur = -1; anchor = -1; }
     ep = r.ep == null ? null : r.ep;
+    if (keep && sel.size === 1) {          // 고른 파일의 줄 번호가 밀렸으면 따라감
+      const k = sel.values().next().value;
+      pages.forEach((pg, p) => { const j = pg.findIndex((x) => x.k === k); if (j >= 0) cur = anchor = p * PAGE + j; });
+    }
     render(!keep);
+  }
+  // 그동안 바뀐 폴더만 읽고, 달라졌으면 한 번 다시 찾음. 그 사이 목록을 쓰기 시작했으면 줄을 움직이지 않음
+  async function sync() {
+    if (syncing) return;
+    syncing = true;
+    const t = Date.now();
+    const r = await call("ff_sync");
+    syncing = false;
+    if (r && r.changed && shown && !paused && usedAt < t) run(true);
   }
   function loadPage(p) {
     if (pages.has(p) || gen < 0) return;
@@ -248,7 +263,7 @@
     if (st.state === "locked") t.textContent = "비밀번호 인증 후 쓸 수 있어요";
     else if (st.state === "loading") t.textContent = "저장해 둔 목록 읽는 중…";
     else if (st.state === "scanning") t.textContent = `목록 만드는 중 · ${fmtN(st.count)}개 · ${(st.scan && st.scan.root) || ""}`;
-    else if (st.state === "ready") t.textContent = `파일 ${fmtN(st.count)}개 · ${drv} · ${st.rescanning ? "다시 훑는 중…" : isWin ? "바뀐 파일 바로 반영" : ago(st.updated) + " 갱신"}`;
+    else if (st.state === "ready") t.textContent = `파일 ${fmtN(st.count)}개 · ${drv} · ${st.rescanning ? "다시 훑는 중…" : isWin ? (st.missed ? "빠진 파일이 있을 수 있어요" : "검색할 때 바뀐 파일 반영") : ago(st.updated) + " 갱신"}`;
     else t.textContent = "목록 준비 중…";
     $("#fs-rescan").hidden = st.state !== "ready" || !!st.rescanning;
     dot.classList.toggle("busy", busy || !!st.rescanning);
@@ -269,9 +284,13 @@
       st = Object.assign(st, s);
       foot();
       if (!q.trim()) empty();
-      if (st.ver !== searchedVer) {
-        // 검색어가 있으면 바로(훑는 중엔 2.5초마다), 전체 목록은 15초마다만(100만 개 정렬이 무거움)
-        const now = Date.now(), gap = !q.trim() ? 15000 : st.state === "scanning" ? 2500 : 0;
+      if (st.state === "ready") {
+        // 다 만들어진 뒤에는 저절로 다시 찾지 않음(처음 한 번과 '다시 훑기'가 끝났을 때만)
+        if (!settled) { settled = true; run(true).then(sync); }
+        else if (ep !== null && st.ep !== ep) run(true);
+      } else if (st.ver !== searchedVer) {
+        // 처음 목록을 만드는 중: 검색어가 있으면 2.5초마다, 전체 목록은 15초마다
+        const now = Date.now(), gap = q.trim() ? 2500 : 15000;
         if (now - lastAuto >= gap) { lastAuto = now; run(true); }
       }
     }
@@ -325,8 +344,8 @@
     if (!rowAt(i)) { loadPage(Math.floor(i / PAGE)); cur = i; paint(); return; }
     pick(i, e && e.shiftKey ? { shiftKey: true } : null);
   }
-  // 고른 파일에 할 일. 목록이 그 사이 통째로 바뀌었으면 파이썬이 거절(false) → 새로 찾아 보여 줌
-  const act = (name) => { const k = keys(); if (k.length) call(name, k, ep).then((ok) => { if (ok === false && st.ver !== searchedVer) run(true); }); };
+  // 고른 파일에 할 일. 목록이 그 사이 통째로 바뀌었으면 파이썬이 거절하고, 화면은 곧 새로 찾음(poll)
+  const act = (name) => { const k = keys(); if (k.length) call(name, k, ep); };
   const open = () => act("ff_open");
   const reveal = () => act("ff_reveal");
   async function copy(what) {
@@ -431,7 +450,13 @@
     applyCols(); markSort();
 
     const inp = $("#fs-q");
-    inp.addEventListener("input", () => { q = inp.value; $("#fs-x").hidden = !q; schedule(); });
+    inp.addEventListener("input", () => {
+      // 치기 시작할 때 한 번만(빈칸에서 첫 글자, 또는 5초 넘게 쉬었다가) 바뀐 폴더를 읽음 — 글자마다 읽지 않음
+      const now = Date.now(), begin = !q || now - typedAt > 5000;
+      typedAt = now;
+      q = inp.value; $("#fs-x").hidden = !q; schedule();
+      if (begin && q) sync();
+    });
     inp.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && inp.value) { e.preventDefault(); inp.value = ""; q = ""; run(false); }
       else if (e.key === "ArrowDown" && total) { e.preventDefault(); body.focus(); moveTo(cur < 0 ? 0 : cur + 1); }
@@ -463,6 +488,7 @@
     }));
 
     // 목록
+    ["mousedown", "wheel", "keydown"].forEach((t) => body.addEventListener(t, () => { usedAt = Date.now(); }, { passive: true, capture: true }));
     body.addEventListener("scroll", () => { closeMenu(); paint(); }, { passive: true });
     body.addEventListener("dragstart", (e) => e.preventDefault());
     body.addEventListener("mousedown", (e) => {
@@ -584,6 +610,7 @@
       ff_rows: async (gg, start, count) => (gg !== g ? null : last.slice(start, start + count)),
       ff_icons: async () => ({}), ff_open: async () => true, ff_reveal: async () => true,
       ff_drag: async () => false, ff_menu: async () => false, ff_rescan: async () => true, ff_release: async () => { g++; return true; },
+      ff_sync: async () => ({ changed: false }),
     };
   }
 
@@ -611,8 +638,9 @@
       clearTimeout(pollT);
       clearTimeout(freeT);
       paused = false;
-      if (gen < 0) run(false);              // 처음 열면 전체 목록
-      else if (stale) run(true);            // 비워 둔 결과를 다시
+      if (st.state === "ready") settled = true;
+      const first = gen < 0 ? run(false) : stale ? run(true) : null;   // 처음 열면 전체 목록 · 비워 둔 결과는 다시
+      if (settled) Promise.resolve(first).then(sync);
       poll();
       setTimeout(() => { const i = $("#fs-q"); if (i && !$("#panel-files").hidden) { i.focus(); i.select(); } }, 30);
       paint();
@@ -631,7 +659,7 @@
       if (!paused) return;
       paused = false;
       if (!shown) return;
-      if (stale) run(true);
+      if (stale) run(true).then(sync); else sync();
       poll();
     },
   };

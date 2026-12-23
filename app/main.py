@@ -500,6 +500,7 @@ class App:
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
         # 파일 찾기를 써 본 PC 면(목록 파일 있음) 켜고 조금 뒤 목록을 읽고 바뀐 것 따라가기 시작
         if os.path.exists(os.path.join(scheduler.data_dir(), "fileindex.dat")):
+            _safe(self.files().start_watch)          # 바뀐 폴더 기억하기는 바로(목록 읽기는 조금 뒤)
             t = threading.Timer(30, lambda: _safe(self.files().start))
             t.daemon = True
             t.start()
@@ -669,7 +670,7 @@ class App:
         self.quitting = True
         _safe(lambda: self.cloud.flush(timeout=5))   # 아직 안 올린 메모가 있으면 올리고 끝냄
         if self._files is not None:
-            _safe(self._files.close)                 # 파일 찾기 목록에서 아직 저장 안 한 것
+            _safe(self._files.close)                 # 바뀐 폴더 기록 마저 적기
         try:
             if self.tray:
                 self.tray.stop()
@@ -1092,6 +1093,12 @@ class JsApi:
             return {sp: ("data:image/png;base64," + b) for sp, b in zip(specs, list(got)) if b}
         except Exception:
             return {}
+
+    def ff_sync(self):
+        """검색을 시작할 때: 그동안 바뀐 폴더만 다시 읽음 → 달라졌으면 화면이 한 번 다시 찾음."""
+        if not self._app.activated or self._app.blocked:
+            return {"changed": False}
+        return {"changed": self._app.files().sync()}
 
     def ff_release(self):
         """파일 찾기 탭을 떠난 지 조금 지남 → 찾은 결과를 비움."""

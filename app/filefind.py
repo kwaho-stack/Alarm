@@ -4,8 +4,10 @@
 - 처음 한 번: 드라이브(윈도우는 고정 디스크, 맥은 홈·응용 프로그램)를 훑어 이름 목록을 만든다.
   관리자 권한이 필요 없는 방식(폴더 훑기). 만드는 동안에도 찾을 수 있다.
 - 목록은 이 컴퓨터 안(data_dir/fileindex.dat)에만 저장하고 밖으로 보내지 않는다.
-- 그 뒤로는 저장해 둔 목록을 바로 쓰고, 윈도우는 바뀐 폴더만 따라가며 고친다(ReadDirectoryChangesW).
-  저장해 둔 목록이 오래됐으면 켤 때 뒤에서 낮은 우선순위로 다시 훑어 빠진 것을 맞춘다.
+- 그 뒤로는 저장해 둔 목록을 바로 쓴다. 윈도우는 바뀐 폴더가 어디인지만 기억해 두었다가(ReadDirectoryChangesW)
+  검색을 시작할 때 그 폴더만 다시 읽는다(sync). 가만히 있을 때는 목록이 바뀌지 않고, 전체를 다시 훑는 것은
+  '다시 훑기'를 누를 때만. 기억해 둔 폴더는 fileindex.pending 에도 적어 갑자기 꺼져도 이어서 반영한다.
+  맥은 바뀐 폴더를 알 수 없어서, 켤 때 목록이 오래됐으면(RESCAN_AGE) 뒤에서 전체를 다시 훑는다.
 
 메모리(Everything 처럼 빽빽하게): 파일마다 파이썬 객체를 만들지 않는다.
   이름 = 소문자 바이트 덩어리 하나(UTF-8, 이름마다 \\n 으로 끝남) + 대문자였던 자리 표시(글자당 1비트)
@@ -25,6 +27,7 @@ import datetime as _dt
 import fnmatch
 import marshal
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -61,11 +64,13 @@ F_ALIVE, F_DIR = 1, 2
 CAT_SHIFT = 2           # flags 의 2번째 비트부터 종류 번호(CAT_CODE)
 BIG = 0xFFFFFFFF        # 크기 칸에 못 담는 4GB 이상 표시
 _UPPER = re.compile(rb"[A-Z]").finditer
-SAVE_EVERY = 600        # 바뀐 목록은 이 초마다 한 번만 파일로(끝낼 때는 바로) — 수십 MB 를 몇 초마다 쓰지 않게
-IDLE_APPLY = 300        # 창이 트레이에 있는 동안은 바뀐 폴더를 모아 두었다가 이 초마다 한 번만 고침
+# 목록 파일(수십 MB)은 드물게 저장: 바뀐 폴더가 JOUR_MAX 개 넘게 쌓였을 때(그래도 SAVE_EVERY 초에 한 번) 또는 SAVE_MAX 초마다.
+# 그 사이 바뀐 것은 작은 기록 파일(fileindex.pending)에 있어서 잃어버리지 않음
+SAVE_EVERY, SAVE_MAX, JOUR_MAX = 600, 6 * 3600, 3000
+MISSED = "?missed"      # 기록 파일에서 '놓친 변화가 있음' 표시
 ALL_AGE = 15            # 전체 목록(빈 검색)은 파일이 바뀌어도 이 초마다만 다시 정렬(100만 개 정렬 ≈ 1초)
 CAT_CODE = {c: i + 1 for i, c in enumerate(CATS)}   # 종류 → 1..6 (0 = 기타)
-RESCAN_AGE = 6 * 3600   # 저장해 둔 목록이 이보다 오래됐으면 켤 때 뒤에서 다시 훑음
+RESCAN_AGE = 6 * 3600   # (맥) 저장해 둔 목록이 이보다 오래됐으면 켤 때 뒤에서 다시 훑음
 
 
 def ext_of(name):
@@ -600,14 +605,16 @@ class Index:
         self._last = array.array("i")   # 마지막 찾기 결과(항목 번호)
         self._last_gen = 0
         self.epoch = 0                # 목록을 통째로 바꾼 횟수. 바뀌면 옛 항목 번호는 다른 파일이므로 쓰면 안 됨
-        self._dirty_save = False
         self._allc = None             # 빈 검색(전체 목록) 정렬 결과 저장 — 바뀌어도 ALL_AGE 초마다만 다시
         self._rescanning = False
-        self._save_lock = threading.Lock()
+        self._apply_lock = threading.RLock()   # 바뀐 폴더 반영·저장은 한 번에 하나만
         self._saved_at = time.time()
-        self._applied_at = 0.0
-        self.idle = False             # 창이 트레이에 있음 → 바뀐 것 고치기를 드물게
-        self._wake = threading.Event()
+        self._jour = set()            # 마지막 저장 뒤 바뀐 폴더 모두(반영했어도 저장 전이면 남겨 둠)
+        self._jour_new = []           # 그중 아직 기록 파일에 안 적은 것
+        self.missed = False           # 너무 많이 바뀌어 윈도우가 일부를 알려 주지 못함 → 화면에 '다시 훑기' 권함
+        self._watching = False
+        self._raw = queue.SimpleQueue()        # 윈도우가 알려 준 변화(아직 안 풀어 본 것)
+        self.idle = False             # 창이 트레이에 있음
         self._touched = set()         # 다시 훑는 동안 바뀐 폴더(새 목록으로 바꾼 뒤 다시 읽음)
 
     # ------------------------------------------------------------ 시작
@@ -620,17 +627,33 @@ class Index:
             self.state = "loading"
         threading.Thread(target=self._boot, name="ff-boot", daemon=True).start()
 
+    def start_watch(self):
+        """바뀐 폴더 기억하기 시작. 목록을 읽기 전에 먼저 켜 두어도 됨(그 사이 바뀐 것을 놓치지 않게)."""
+        with self.lock:
+            if self._watching:
+                return
+            self._watching = True
+            if self.roots is None:
+                try:
+                    self.roots = default_roots()
+                except Exception:
+                    self.roots = [os.path.expanduser("~")]
+        self._read_journal()
+        if IS_WIN:
+            threading.Thread(target=self._unpack_loop, name="ff-unpack", daemon=True).start()
+            for r in self.roots:
+                threading.Thread(target=self._watch, args=(r,), name="ff-watch", daemon=True).start()
+        threading.Thread(target=self._tick_loop, name="ff-tick", daemon=True).start()
+
     def _boot(self):
-        if self.roots is None:
-            try:
-                self.roots = default_roots()
-            except Exception:
-                self.roots = [os.path.expanduser("~")]
+        self.start_watch()
         loaded = False
         if self.path and os.path.exists(self.path):
             try:
                 with open(self.path, "rb") as f:
                     d = _Data.load(f)
+                if d.dead > max(20000, d.n // 5):
+                    d = _compacted(d)
                 with self.lock:
                     self.d = d
                     self.ver += 1
@@ -638,14 +661,10 @@ class Index:
                 loaded = True
             except Exception:
                 loaded = False
-        if IS_WIN:
-            for r in self.roots:
-                threading.Thread(target=self._watch, args=(r,), name="ff-watch", daemon=True).start()
-        threading.Thread(target=self._apply_loop, name="ff-apply", daemon=True).start()
         if loaded:
             with self.lock:
                 self.state = "ready"
-            if time.time() - self.updated > RESCAN_AGE:
+            if not IS_WIN and time.time() - self.updated > RESCAN_AGE:
                 time.sleep(20)             # 켜자마자 디스크를 긁지 않게 잠깐 쉬고, 꺼져 있던 동안 바뀐 것 맞추기
                 self.rescan(background=True)
         else:
@@ -669,6 +688,7 @@ class Index:
                 self._pending.clear()
                 self._touched.clear()
                 self._rescanning = not first
+                self.missed = False
             total = len(self.roots)
             for i, r in enumerate(self.roots):
                 self.scan_info = {"root": r, "n": target.n, "done": i, "total": total, "part": 0.0}
@@ -745,55 +765,122 @@ class Index:
             threading.Thread(target=self.rescan, args=(True,), name="ff-rescan", daemon=True).start()
 
     def touch(self, path):
-        """path(폴더)가 바뀌었다고 알림 → 잠시 뒤 그 폴더만 다시 읽음."""
+        """path(폴더)가 바뀌었다고 기억만 함. 목록에는 sync() 때 반영."""
         with self._pend_lock:
             self._pending.add(path)
+            if path not in self._jour:
+                self._jour.add(path)
+                self._jour_new.append(path)
             if self._rescanning:
                 self._touched.add(path)
 
-    def _apply_loop(self):
-        while True:
-            self._wake.wait(2)
-            self._wake.clear()
-            if self.idle and time.time() - self._applied_at < IDLE_APPLY and len(self._pending) < 20000:
-                continue
-            self._applied_at = time.time()
-            if self._dirty_save and time.time() - self._saved_at > SAVE_EVERY:
-                self._save()
+    def sync(self):
+        """기억해 둔 바뀐 폴더만 다시 읽어 목록에 반영 → 달라진 것이 있는지. 검색을 시작할 때 화면이 부름."""
+        if self.state != "ready":
+            return False
+        with self._apply_lock:
             with self._pend_lock:
-                todo = list(self._pending)[:5000]
-                self._pending.difference_update(todo)
+                todo = list(self._pending)
+                self._pending.clear()
             if not todo:
-                continue
-            changed = False
+                return False
+            # 지워진 폴더는 남아 있는 윗폴더로 모음(임시 폴더 수천 개가 지워져도 윗폴더 한 번만 읽게)
+            there, dirs = {}, set()
             for p in todo:
+                while p:
+                    if p not in there:
+                        there[p] = os.path.isdir(p)
+                    if there[p]:
+                        dirs.add(p)
+                        break
+                    up = os.path.dirname(p.rstrip("\\/"))
+                    p = up if up != p else ""
+            changed, done = False, set()
+            for p in sorted(dirs, key=len):          # 윗폴더부터
                 try:
-                    changed |= self.refresh_dir(p)
+                    changed |= self.refresh_dir(p, done)
                 except Exception:
                     pass
             if changed:
                 with self.lock:
                     self.ver += 1
-                    d = self.d
-                    bloated = d.dead > max(200000, d.n // 3)
-                self._dirty_save = True
-                if bloated:                  # 지운 항목이 많이 쌓임(캐시 폴더 등) → 새로 훑어 목록 줄이기
-                    self.rescan_async()
+            return changed
 
-    def refresh_dir(self, path):
-        """폴더 하나를 다시 읽어 목록과 맞춘다(없어진 것 지우기, 새것 넣기, 크기·날짜 고치기)."""
+    def _tick_loop(self):
+        while True:
+            time.sleep(2)
+            try:
+                self._tick()
+            except Exception:
+                pass
+
+    def _tick(self):
+        """2초마다: 바뀐 폴더를 기록 파일에 덧붙임. 많이 쌓였거나 오래됐으면 반영해서 목록 파일을 새로 저장."""
+        self._write_journal()
+        since = time.time() - self._saved_at
+        if self.state != "ready" or self._rescanning or not self._jour or \
+                not (len(self._jour) > JOUR_MAX and since > SAVE_EVERY or since > SAVE_MAX):
+            return
+        with self._apply_lock:
+            self.sync()
+            d = self.d
+            # 지운 자리가 많이 쌓이면 메모리에서 빈자리만 없앰(디스크는 안 훑음). 보고 있을 때는 미룸
+            if d.dead > max(200000, d.n // 3) and (self.idle or not self._last):
+                nd = _compacted(d)
+                with self.lock:
+                    if self.d is d:
+                        self.d = nd
+                        self.epoch += 1
+                        self.release()
+            self._save()
+
+    # ---- 바뀐 폴더 기록 파일
+    def _jour_path(self):
+        return os.path.splitext(self.path)[0] + ".pending" if self.path else ""
+
+    def _read_journal(self):
+        try:
+            with open(self._jour_path(), "rb") as f:
+                got = {x for x in f.read().decode("utf-8", ENC).split("\n") if x}
+        except (OSError, ValueError):
+            return
+        with self._pend_lock:
+            self.missed = self.missed or MISSED in got
+            got.discard(MISSED)
+            self._pending |= got
+            self._jour |= got
+
+    def _write_journal(self, whole=False):
+        p = self._jour_path()
+        if not p:
+            return
+        with self._pend_lock:                # 순서가 섞이지 않게 잠근 채로 씀(짧은 글자 몇 줄)
+            rows = list(self._jour) if whole else self._jour_new
+            if whole and self.missed:
+                rows.append(MISSED)
+            if not rows and not whole:
+                return
+            self._jour_new = []
+            try:
+                with open(p, "wb" if whole else "ab") as f:
+                    f.write("".join(x + "\n" for x in rows).encode("utf-8", ENC))
+            except OSError:
+                pass
+
+    def refresh_dir(self, path, done=None):
+        """폴더 하나를 다시 읽어 목록과 맞춘다(없어진 것 지우기, 새것 넣기, 크기·날짜 고치기).
+        done: 이번에 이미 읽은 폴더들(같은 윗폴더를 여러 번 읽지 않게)."""
+        if done is not None:
+            if path in done:
+                return False
+            done.add(path)
         d = self.d
         with self.lock:
             di = d.find_dir(path)
-        if di is None:
-            # 모르는 폴더(새로 생김) → 아는 윗폴더를 다시 읽으면 함께 들어감
+        if di is None or not os.path.isdir(path):
+            # 모르는 폴더(새로 생김)나 없어진 폴더 → 윗폴더를 다시 읽으면 함께 맞춰짐
             parent = os.path.dirname(path.rstrip("\\/"))
-            if not parent or parent == path:
-                return False
-            return self.refresh_dir(parent)
-        if not os.path.isdir(path):
-            parent = os.path.dirname(path.rstrip("\\/"))
-            return self.refresh_dir(parent) if parent and parent != path else False
+            return self.refresh_dir(parent, done) if parent and parent != path else False
         rows = _list_dir(path)
         if rows is None:
             return False
@@ -864,34 +951,32 @@ class Index:
             if not ok:
                 return
             n = got.value
-            if n == 0:                       # 너무 많이 바뀜(버퍼 넘침) → 전체 다시 훑기
-                self.rescan_async()
+            if n == 0:                       # 한꺼번에 너무 많이 바뀌어 일부를 놓침 → 자동으로 훑지 않고 화면에 알림
+                with self._pend_lock:
+                    if not self.missed:
+                        self.missed = True
+                        self._jour_new.append(MISSED)
                 continue
-            raw = buf.raw[:n]
-            off = 0
-            dirs = set()
-            while True:
-                nxt, action, ln = int.from_bytes(raw[off:off + 4], "little"), \
-                    int.from_bytes(raw[off + 4:off + 8], "little"), int.from_bytes(raw[off + 8:off + 12], "little")
-                rel = raw[off + 12:off + 12 + ln].decode("utf-16-le", "replace")
-                full = os.path.join(root, rel)
-                dirs.add(os.path.dirname(full))
-                if action in (2, 4):         # 지움·이름 바뀌기 전: 그 자리가 폴더였을 수 있음
-                    dirs.add(full)
-                if not nxt:
-                    break
-                off += nxt
-            for p in dirs:
-                if self.path and p.lower() == os.path.dirname(self.path).lower():
-                    continue                 # 우리 목록 파일 저장은 무시
-                self.touch(p)
+            self._raw.put((root, ctypes.string_at(buf, n)))   # 푸는 일은 다른 스레드에서(바로 다시 기다려야 덜 놓침)
+
+    def _unpack_loop(self):
+        mine = os.path.dirname(self.path).lower() if self.path else None
+        while True:
+            root, raw = self._raw.get()
+            try:
+                for p in _changed_dirs(root, raw):
+                    if p.lower() != mine:        # 우리 목록 파일 저장은 무시
+                        self.touch(p)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------ 저장
     def _save(self):
         if not self.path:
             return
-        with self._save_lock:
-            self._dirty_save = False
+        with self._apply_lock:
+            with self._pend_lock:                # 저장하는 내용에 아직 없는 것 = 지금 기다리는 것 + 저장하는 동안 바뀌는 것
+                old, self._jour = self._jour, set(self._pending)
             self._saved_at = time.time()
             try:
                 tmp = self.path + ".tmp"
@@ -899,7 +984,10 @@ class Index:
                     self.d.dump(f, self.lock)
                 os.replace(tmp, self.path)
             except Exception:
-                pass
+                with self._pend_lock:
+                    self._jour |= old
+                return
+            self._write_journal(whole=True)
 
     # ------------------------------------------------------------ 메모리 돌려주기
     def release(self):
@@ -910,18 +998,14 @@ class Index:
             self._last_gen += 1
 
     def set_idle(self, on):
-        """창이 트레이로 내려감/다시 뜸. 다시 뜨면 모아 둔 바뀐 폴더를 바로 고침."""
+        """창이 트레이로 내려감/다시 뜸."""
         self.idle = bool(on)
         if on:
             self.release()
-            self._applied_at = time.time()
-        else:
-            self._wake.set()
 
     def close(self):
-        """프로그램을 끝낼 때: 아직 저장 안 한 것이 있으면 저장."""
-        if self._dirty_save and self.state == "ready":
-            self._save()
+        """프로그램을 끝낼 때: 바뀐 폴더 기록만 마저 적음(다음에 켜면 이어서 반영)."""
+        self._write_journal()
 
     # ------------------------------------------------------------ 찾기
     def status(self):
@@ -930,6 +1014,7 @@ class Index:
             n = d.n - d.dead
             info = dict(self.scan_info) if self.state == "scanning" else {}
             return {"state": self.state, "count": n, "ver": self.ver, "updated": self.updated, "rescanning": self._rescanning,
+                    "ep": self.epoch, "missed": self.missed,
                     "roots": list(self.roots or []), "scan": info}
 
     def search(self, q, cat="", root="", sort="mtime", desc=True, cap=200000):
@@ -1057,6 +1142,38 @@ class Index:
             if 0 <= k < d.n:
                 return d.path_of(k)
         return ""
+
+
+def _changed_dirs(root, raw):
+    """윈도우가 알려 준 변화 덩어리(FILE_NOTIFY_INFORMATION 들) → 바뀐 폴더들."""
+    off, dirs = 0, set()
+    while True:
+        nxt, action, ln = (int.from_bytes(raw[off + i:off + i + 4], "little") for i in (0, 4, 8))
+        rel = raw[off + 12:off + 12 + ln].decode("utf-16-le", ENC)
+        if rel.split("\\", 1)[0].lower() not in SKIP_NAMES:
+            full = os.path.join(root, rel)
+            dirs.add(os.path.dirname(full))
+            if action == 5:                  # 새 이름: 옮겨 온 폴더일 수 있음(지워진 것은 윗폴더를 읽으면 됨)
+                dirs.add(full)
+        if not nxt:
+            return dirs
+        off += nxt
+
+
+def _compacted(d):
+    """지운 항목의 빈자리를 없앤 새 목록(디스크를 읽지 않음)."""
+    nd = _Data()
+    for i, t in enumerate(d.tops):
+        stack = [(d.topdi[i], nd.add_top(t))]
+        while stack:
+            di, ndi = stack.pop()
+            for k in d.kids(di):
+                if d.flags[k] & F_ALIVE:
+                    isd = bool(d.flags[k] & F_DIR)
+                    nd.add(d.name(k), ndi, isd, d.size_of(k), d.mtime[k])
+                    if isd:
+                        stack.append((d.dir_of(k), len(nd.ditem) - 1))
+    return nd
 
 
 def _tally(counts, tally):

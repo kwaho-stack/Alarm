@@ -17,7 +17,7 @@ def touch(p, data=b"x"):
 
 class FileFindTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = os.path.join(self.tmp.name, "root")
         r = self.root
         touch(os.path.join(r, "업무", "2026 업무보고서 최종.hwpx"), b"x" * 100)
@@ -209,7 +209,7 @@ class FileFindTest(unittest.TestCase):
         self.assertNotEqual(r2["ep"], r["ep"])
         self.assertTrue(self.ix.item_path(self.ix.rows(r2["gen"], 0, 1)[0]["k"], r2["ep"]).endswith("최종.hwpx"))
 
-    def test_release_and_close(self):
+    def test_release(self):
         self.ix.rescan(background=False)
         r = self.ix.search("")
         self.ix.set_idle(True)
@@ -217,14 +217,105 @@ class FileFindTest(unittest.TestCase):
         self.assertIsNone(self.ix._allc)
         self.ix.set_idle(False)
         self.assertEqual(self.ix.search("")["total"], r["total"])
-        # 끝낼 때: 아직 저장 안 한 변화가 파일에 남아야 함
-        touch(os.path.join(self.root, "업무", "마지막.hwp"))
-        self.ix.refresh_dir(os.path.join(self.root, "업무"))
-        self.ix._dirty_save = True
-        self.ix.close()
-        with open(self.ix.path, "rb") as f:
-            d = filefind._Data.load(f)
-        self.assertIn("마지막.hwp", [d.name(k) for k in range(d.n) if d.flags[k] & filefind.F_ALIVE])
+
+    def test_sync_only_when_asked(self):
+        """바뀐 폴더는 기억만 해 두고, sync 를 부를 때만 목록에 반영."""
+        self.ix.rescan(background=False)
+        self.assertFalse(self.ix.sync())
+        work = os.path.join(self.root, "업무")
+        touch(os.path.join(work, "방금.hwp"))
+        self.ix.touch(work)
+        self.assertEqual(self.names("방금")[0], [])
+        self.assertTrue(self.ix.sync())
+        self.assertEqual(self.names("방금")[0], ["방금.hwp"])
+        self.assertFalse(self.ix.sync())
+        # 지워진 폴더들 → 남아 있는 윗폴더 하나로 모아 한 번만 읽음
+        import shutil
+        for i in range(5):
+            touch(os.path.join(work, "임시%d" % i, "a.tmp"))
+        self.ix.touch(work)
+        self.ix.sync()
+        self.assertEqual(len(self.names("a.tmp")[0]), 5)
+        for i in range(5):
+            shutil.rmtree(os.path.join(work, "임시%d" % i))
+            self.ix.touch(os.path.join(work, "임시%d" % i))
+        reads, real = [], filefind._list_dir
+        filefind._list_dir = lambda p: reads.append(p) or real(p)
+        try:
+            self.assertTrue(self.ix.sync())
+        finally:
+            filefind._list_dir = real
+        self.assertEqual(reads, [work])
+        self.assertEqual(self.names("a.tmp")[0], [])
+
+    def test_journal_survives_sudden_exit(self):
+        """저장하기 전에 갑자기 꺼져도(PC 끄기) 바뀐 폴더 기록으로 이어서 반영. 저장하면 기록은 비움."""
+        self.ix.rescan(background=False)
+        work = os.path.join(self.root, "업무")
+        touch(os.path.join(work, "끄기 직전.hwp"))
+        self.ix.touch(work)
+        self.ix.sync()                       # 메모리에는 반영했지만 목록 파일에는 아직
+        self.ix._tick()
+
+        def reopen():
+            ix = filefind.Index(path=self.ix.path, roots=[self.root])
+            with open(ix.path, "rb") as f:
+                ix.d = filefind._Data.load(f)
+            ix.state = "ready"
+            ix._read_journal()
+            return ix
+        ix = reopen()
+        self.assertEqual(ix.search("직전")["total"], 0)
+        self.assertTrue(ix.sync())
+        self.assertEqual(ix.search("직전")["total"], 1)
+        ix._save()
+        ix = reopen()
+        self.assertEqual((ix.search("직전")["total"], ix.sync()), (1, False))
+        ix.missed = True                     # 놓친 변화 표시도 이어짐 → 다시 훑으면 없어짐
+        ix._save()
+        ix = reopen()
+        self.assertTrue(ix.status()["missed"])
+        ix.rescan(background=True)
+        self.assertFalse(ix.status()["missed"])
+        self.assertFalse(reopen().missed)
+
+    def test_compact(self):
+        self.ix.rescan(background=False)
+        d = self.ix.d
+        d.kill(next(k for k in range(d.n) if d.name(k) == "백업"))
+        nd = filefind._compacted(d)
+        self.assertEqual((nd.n, nd.dead), (d.n - d.dead, 0))
+        self.assertEqual(sorted(nd.path_of(k) for k in range(nd.n)),
+                         sorted(d.path_of(k) for k in range(d.n) if d.flags[k] & filefind.F_ALIVE))
+
+    def test_changed_dirs(self):
+        """윈도우가 주는 변화 덩어리 풀기."""
+        recs = [(1, "업무\\새.hwp"), (2, "Temp\\x\\a.tmp"), (5, "옮긴 폴더"), (3, "$Recycle.Bin\\S-1\\b")]
+        raw = b""
+        for i, (act, name) in enumerate(recs):
+            b = name.encode("utf-16-le")
+            body = act.to_bytes(4, "little") + len(b).to_bytes(4, "little") + b
+            body += b"\0" * (-len(body) % 4)
+            raw += (0 if i == len(recs) - 1 else len(body) + 4).to_bytes(4, "little") + body
+        got = filefind._changed_dirs("R", raw)
+        want = {os.path.dirname(os.path.join("R", n)) for _, n in recs[:3]} | {os.path.join("R", "옮긴 폴더")}
+        self.assertEqual(got, want)
+
+    @unittest.skipUnless(sys.platform.startswith("win"), "윈도우 전용")
+    def test_watch_on_windows(self):
+        """실제 윈도우: 파일을 만들면 그 폴더를 기억했다가 sync 때 반영."""
+        self.ix.start_watch()
+        time.sleep(0.5)
+        self.ix.rescan(background=False)
+        time.sleep(1)
+        self.ix.sync()
+        touch(os.path.join(self.root, "업무", "감시 확인.hwp"))
+        end = time.time() + 10
+        while time.time() < end and not self.ix._pending:
+            time.sleep(0.1)
+        self.assertEqual(self.names("감시")[0], [])
+        self.assertTrue(self.ix.sync())
+        self.assertEqual(self.names("감시")[0], ["감시 확인.hwp"])
 
     def test_cat(self):
         self.assertEqual(filefind.cat_of("a.HWP", False), "doc")
