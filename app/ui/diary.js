@@ -208,7 +208,7 @@
     else if (step < 4) goStep(step + 1, ORDER[step][0]);
     else finish();
   }
-  /** 엔터: 다음 칸으로. 단계의 마지막 칸이면 다음 단계로 */
+  /** 엔터(여러 줄 칸은 탭): 다음 칸으로. 단계의 마지막 칸이면 다음 단계로 */
   function nextField(k) {
     const ks = ORDER[step - 1], nk = ks[ks.indexOf(k) + 1];
     if (nk) focusOn(nk); else forward();
@@ -497,7 +497,8 @@
     $("#dy-p1").addEventListener("keydown", (e) => {
       const el = e.target, k = el.dataset.k;
       if (e.key === "Escape" && edit) { goStep(0); return; }
-      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !k) return;       // Shift+Enter: 칸 안에서 줄 바꾸기
+      // 상황~최악의 상황(여러 줄 칸)은 탭으로 다음 칸, 엔터는 줄 바꿈. 나머지는 엔터로 다음 칸
+      if (e.key !== (el.tagName === "TEXTAREA" ? "Tab" : "Enter") || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || !k) return;
       e.preventDefault();
       if (e.repeat) return;
       const nx = el.dataset.i !== undefined && el.value.trim() && $('#dy-p1 input[data-k="' + k + '"][data-i="' + (+el.dataset.i + 1) + '"]');
