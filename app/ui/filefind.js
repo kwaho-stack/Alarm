@@ -656,9 +656,9 @@
       shown = false;
       clearTimeout(pollT);
       closeMenu();
-      // 다른 탭에 1분 넘게 있으면 목록을 메모리에서 내림. 금방 돌아오면 그대로
+      // 다른 탭에 10초 넘게 있으면 목록을 메모리에서 내림. 금방 돌아오면 그대로
       clearTimeout(freeT);
-      if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 60000);
+      if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 10000);
     },
     // 창이 트레이로 내려감 / 다시 뜸(파이썬이 부름)
     pause() { paused = true; stale = gen >= 0; clearTimeout(pollT); closeMenu(); },
