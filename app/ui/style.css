@@ -1555,8 +1555,6 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-td:hover:not(:disabled) { color: var(--ink); }
 .dy-td:disabled { cursor: default; }
 .dy-sp { flex: 1; }
-.dy-ok { width: 7px; height: 7px; margin-right: 10px; border-radius: 50%; background: #34c38f; flex: none; transition: background 0.2s var(--ease); }
-.dy-ok.is-off { background: #cfcfd6; }
 .dy-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); flex: none; }
 .dy-panel .dy-seg button { height: 30px; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
 .dy-panel .dy-seg button:hover { color: var(--ink); }
@@ -1596,13 +1594,15 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-pc.is-no { color: #cbc7dc; }
 
 /* 마음 기록 쓰기: 다섯 번에 나눠서 */
-.dy-book .dy-steps { padding: 30px 40px 24px; gap: 20px; }
-.dy-sts { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); }
-.dy-st { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.dy-st[hidden] { display: none; }
+.dy-book .dy-steps { padding: 0 40px 24px; gap: 0; overflow: hidden; }
+.dy-flow { flex: 1; min-height: 0; margin: 0 -14px; padding: 0 14px; overflow: hidden auto; scrollbar-width: none; outline: 0;
+  --m: linear-gradient(transparent, #0003 min(9%, 46px), #000 clamp(28px, calc(50% - 142px), 122px), #000 calc(100% - clamp(28px, calc(50% - 142px), 96px)), transparent); -webkit-mask-image: var(--m); mask-image: var(--m); }
+.dy-flow::-webkit-scrollbar { display: none; }
+.dy-st + .dy-st { margin-top: 60px; }
+.dy-st { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .dy-st h3 { margin: 0; font-family: var(--font-display); font-size: 23px; font-weight: 800; line-height: 28px; letter-spacing: -0.035em; text-align: center; word-break: keep-all; color: #2f2b4a; }
 .dy-st > p { margin: 6px 0 20px; font-size: 13.5px; line-height: 20px; text-align: center; color: #8f8aa8; }
-.dy-bd { flex: 1; width: 100%; max-width: 720px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.dy-bd { width: 100%; max-width: 720px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
 .dy-g2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
 .dy-steps .dy-cd { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; min-width: 0; padding: 20px 24px; border-radius: 20px; background: rgba(255, 255, 255, 0.94); transition: box-shadow 0.15s var(--ease); }
 .dy-steps label.dy-cd { cursor: text; }
@@ -1672,7 +1672,14 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-paper p { margin: 2px 0 6px; font-size: 12.5px; font-weight: 600; color: #a5a0bd; }
 .dy-pg .dy-tx { flex: 1; width: 100%; max-width: 660px; min-height: 0; padding: 0; font-size: 15px; line-height: 34px; resize: none; background: repeating-linear-gradient(#0000 0 33px, #eeebf7 33px 34px) local; scrollbar-width: thin; scrollbar-color: rgba(47, 43, 74, 0.18) transparent; }
 .dy-foot { flex: none; display: flex; align-items: center; justify-content: space-between; }
-.dy-foot > span { padding-right: 8px; font-size: 12px; font-weight: 600; color: #a5a0bd; font-variant-numeric: tabular-nums; }
+.dy-foot > span { margin-left: auto; padding-right: 14px; font-size: 12px; font-weight: 600; color: #a5a0bd; font-variant-numeric: tabular-nums; }
+
+.dy-steps .dy-foot { padding-top: 14px; }
+/* 일기 쪽 아래 버튼은 한눈에 보기의 일기 버튼과 같은 높이 · 크기 */
+.dy-book #dy-p2 { padding-bottom: 22px; gap: 14px; }
+#dy-p2 .dy-foot { padding: 0 16px; }
+.dy-panel #dy-p2 .dy-go { height: 50px; padding: 0 22px 0 16px; border-radius: 16px; }
+.dy-panel #dy-p2 #dy-done { min-width: 80px; padding: 0 22px; justify-content: center; }
 
 /* 날짜 고르기 · 자물쇠 메뉴 */
 .dy-cal { position: absolute; z-index: 20; left: calc(29px - var(--pull) + var(--side)); top: 58px; width: 292px; padding: 14px 16px 16px; box-sizing: border-box; border-radius: 16px; background: #fff; box-shadow: 0 12px 40px rgba(28, 27, 51, 0.2); }
@@ -1732,7 +1739,6 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   :root:not(.is-side-min) .dy-head { flex-wrap: wrap; row-gap: 10px; }
   :root:not(.is-side-min) .dy-seg { order: 9; width: 100%; }
   :root:not(.is-side-min) .dy-seg button { flex: 1; }
-  :root:not(.is-side-min) .dy-ok { margin-right: 2px; }
 }
 @media (max-width: 720px) {
   .is-side-min .dy-head { flex-wrap: wrap; row-gap: 10px; }
@@ -1740,21 +1746,22 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .is-side-min .dy-seg button { flex: 1; }
 }
 @container dybook (max-width: 780px) {
-  .dy-book .dy-steps { padding: 26px 24px 20px; }
+  .dy-book .dy-steps { padding: 0 24px 20px; }
   #dy-ov .dy-top { gap: 32px; }
   .dy-panel .dy-top .dy-see { flex-direction: column; gap: 4px; }
   .dy-top .dy-see + .dy-see::before { left: -16px; }
-  .dy-mid { flex: none; grid-template-columns: minmax(0, 1fr); }
+  .dy-mid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .dy-left { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; }
   .dy-paper { padding: 16px 28px 12px; }
 }
 @container dybook (max-width: 520px) {
-  .dy-book .dy-steps { padding: 24px 16px 16px; }
+  .dy-book .dy-steps { padding: 0 16px 16px; }
   .dy-g2, .dy-left, .dy-main { grid-template-columns: minmax(0, 1fr); }
   .dy-steps .dy-pos { flex-direction: column; gap: 8px; }
   .dy-steps .dy-pos .dy-lab { align-self: flex-start; }
   .dy-steps .dy-pos .dy-ln { flex: none; }
-  .dy-book #dy-ov { padding: 16px; }
+  .dy-book #dy-ov { padding: 16px 16px 22px; }
+  #dy-p2 .dy-foot { padding: 0 6px; }
   #dy-ov .dy-top { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .dy-panel .dy-top .dy-see { flex-direction: row; gap: 12px; }
   .dy-top .dy-see + .dy-see::before { display: none; }

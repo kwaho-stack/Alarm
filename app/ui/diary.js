@@ -1,4 +1,4 @@
-/* 다이어리 — 하루에 두 장(마음 기록 · 나를 감싸주는 일기장). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
+/* 다이어리 — 하루에 두 장(마음 기록 · 나를 감싸주는 일기). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
    비밀번호를 걸면 잠긴 동안에는 파이썬이 내용을 아예 넘기지 않는다. */
 (function () {
   "use strict";
@@ -84,20 +84,20 @@
         '<button class="dy-nv" id="dy-prev" type="button" title="하루 전" aria-label="하루 전">' + IC.prev + "</button>" +
         '<button class="dy-nv" id="dy-next" type="button" title="하루 뒤" aria-label="하루 뒤">' + IC.next + "</button>" +
         '<button class="dy-td" id="dy-today" type="button">오늘</button>' +
-        '<span class="dy-sp"></span><i class="dy-ok" id="dy-ok" title="저장됨"></i>' +
-        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">나를 감싸주는 일기장</button></div>' +
+        '<span class="dy-sp"></span>' +
+        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">나를 감싸주는 일기</button></div>' +
         '<button class="dy-lk" id="dy-lk" type="button" aria-label="다이어리 비밀번호"></button>' +
       "</div>" +
       '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>다이어리</b></span></div>' +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
       '<div class="dy-book" id="dy-book">' +
-        '<div class="dy-pg dy-steps" id="dy-p1"><div class="dy-sts">' + [
+        '<div class="dy-pg dy-steps" id="dy-p1"><div class="dy-flow" id="dy-flow" tabindex="-1"><div class="dy-sts">' + [
           '<div class="dy-g2">' + text("w1", "sun", "실제 날씨", "적어 보세요") + text("w2", "rain", "마음 날씨", "적어 보세요") + "</div>" + bar("score", "오늘의 점수"),
           '<div class="dy-g2">' + list("good", "good", "칭찬할 것", "작은 것도 좋아요") + list("thanks", "thanks", "감사할 것", "떠오르는 대로 적어요") + "</div>",
           '<div class="dy-g2">' + BOXES.slice(0, 4).map(box).join("") + "</div>",
           '<div class="dy-g2">' + BOXES.slice(4, 6).map(box).join("") + "</div>" + bar("prob", "최악의 상황 발생 확률"),
           box(BOXES[6]) + '<label class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + "</label>",
-        ].map((h, i) => '<section class="dy-st" id="dy-s' + (i + 1) + '"><h3>' + STEPS[i][0] + "</h3><p>" + STEPS[i][1] + '</p><div class="dy-bd">' + h + "</div></section>").join("") + "</div>" +
+        ].map((h, i) => '<section class="dy-st" id="dy-s' + (i + 1) + '"><h3>' + STEPS[i][0] + "</h3><p>" + STEPS[i][1] + '</p><div class="dy-bd">' + h + "</div></section>").join("") + "</div></div>" +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-back" type="button">' + IC.prev + ' 이전</button><div class="dy-dots" id="dy-dots">' +
             STEPS.map((s, i) => '<button type="button" aria-label="' + (i + 1) + "단계 " + s[0] + '"><i></i></button>').join("") + '</div><button class="dy-go" id="dy-fwd" type="button"></button></div></div>' +
         '<div class="dy-pg" id="dy-ov" hidden>' +
@@ -107,9 +107,9 @@
               '<button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div>" +
           '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
-        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기장</h3><p id="dy-sub"></p>' +
+        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기</h3><p id="dy-sub"></p>' +
           '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div></div>' +
-          '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-go1" type="button">' + IC.prev + ' 마음 기록</button><span id="dy-cnt"></span></div></div>' +
+          '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-go1" type="button">' + IC.prev + ' 마음 기록</button><span id="dy-cnt"></span><button class="dy-go" id="dy-done" type="button">완료</button></div></div>' +
       "</div>" +
       '<div class="dy-pg dy-lock" id="dy-lock" hidden><span class="dy-lock__ic">' + IC.lock + '</span><h3>다이어리가 잠겨 있어요</h3><p id="dy-lmsg" aria-live="polite"></p>' +
         '<div class="dy-pin" id="dy-lpin"><i></i><i></i><i></i><i></i></div><button class="dy-forgot" id="dy-forgot" type="button">비밀번호를 잊었어요</button></div>';
@@ -179,27 +179,74 @@
     $$("#dy-dots button").forEach((b, i) => { b.classList.toggle("is-on", i + 1 === step); b.setAttribute("aria-current", i + 1 === step ? "step" : "false"); });
   }
   /** 그 칸에 커서(글 끝). 줄이 여럿이면 처음 빈 줄 */
-  function focusOn(k) {
+  function focusOn(k, now) {
     const all = $$('#dy-p1 [data-k="' + k + '"]'), el = all.find((x) => x.dataset.i !== undefined && !x.value.trim()) || all[0];
-    el.focus({ preventScroll: true });                // 넘어가는 중에 저절로 옆으로 밀리지 않게, 위아래만 직접 맞춤
+    aim = el;
+    el.focus({ preventScroll: true });                // 브라우저가 툭 끌어올리지 않게, 자리는 place 가 부드럽게 맞춤
     if (el.value) el.setSelectionRange(el.value.length, el.value.length);
-    const pg = $("#dy-p1"), a = el.getBoundingClientRect(), b = pg.getBoundingClientRect();
-    if (a.bottom > b.bottom - 24) pg.scrollTop += a.bottom - b.bottom + 24; else if (a.top < b.top + 60) pg.scrollTop -= b.top + 60 - a.top;
+    place(now);
+  }
+  // 다섯 단계가 위아래로 한 줄로 이어져 있고, 쓰는 칸이 가운데 오도록 올라감(지나간 칸은 위에서 흐려짐)
+  let aim = null, ride = 0, roam = false, down = false;       // aim: 가운데 둘 칸 · roam: 휠로 직접 둘러보는 중 · down: 마우스를 누르고 있음
+  function glide(to, now) {
+    const fl = $("#dy-flow"), from = fl.scrollTop, y = Math.max(0, Math.min(fl.scrollHeight - fl.clientHeight, to)), t0 = performance.now();
+    cancelAnimationFrame(ride); ride = 0;
+    if (now || still() || Math.abs(y - from) < 1) { fl.scrollTop = y; return; }
+    const tick = (t) => {
+      const p = Math.min(1, Math.max(0, (t - t0) / 620));
+      fl.scrollTop = from + (y - from) * (1 - Math.pow(1 - p, 3.4));
+      ride = p < 1 ? requestAnimationFrame(tick) : 0;
+    };
+    ride = requestAnimationFrame(tick);
+  }
+  function place(now) {
+    const fl = $("#dy-flow"), h = fl.clientHeight;
+    if (!step || !h) return;
+    roam = false;
+    const pad = (n) => Math.max(24, (h - $("#dy-s" + n).offsetHeight) / 2) + "px", tr = fl.firstElementChild;
+    tr.style.paddingTop = pad(1); tr.style.paddingBottom = pad(STEPS.length);
+    const sec = $("#dy-s" + step), el = aim && aim.dataset.k !== "w1" && aim.dataset.k !== "w2" ? aim.closest(".dy-cd") : sec;
+    const r = el.getBoundingClientRect();
+    glide(fl.scrollTop + r.top - fl.getBoundingClientRect().top - Math.max(40, (h - r.height) / 2), now);
+  }
+  const stepOf = (k) => ORDER.findIndex((ks) => ks.includes(k)) + 1;
+  function wireFlow() {
+    const fl = $("#dy-flow");
+    fl.addEventListener("focusin", (e) => {
+      const k = e.target.dataset.k;
+      if (!k || !step) return;
+      aim = e.target;
+      if (step !== stepOf(k)) { step = stepOf(k); paintStep(); }
+      if (!down) place();
+    });
+    // 마우스로 눌러 들어간 칸은 손을 뗀 뒤에 옮김(누른 채 움직이면 글이 저절로 선택됨)
+    fl.addEventListener("pointerdown", () => { down = true; });
+    ["pointerup", "pointercancel"].forEach((n) => window.addEventListener(n, () => {
+      if (!down) return;
+      down = false;
+      if (aim && aim === document.activeElement && !String(getSelection())) place();
+    }));
+    fl.addEventListener("wheel", () => { cancelAnimationFrame(ride); ride = 0; roam = true; }, { passive: true });
+    fl.addEventListener("scroll", () => {
+      if (!roam) return;
+      const b = fl.getBoundingClientRect(), mid = b.top + b.height / 2;
+      let best = step, gap = Infinity;
+      STEPS.forEach((_, i) => { const r = $("#dy-s" + (i + 1)).getBoundingClientRect(), g = Math.max(r.top - mid, mid - r.bottom, 0); if (g < gap) { gap = g; best = i + 1; } });
+      if (best !== step) { step = best; paintStep(); }
+    });
+    new ResizeObserver(() => place(true)).observe(fl);
   }
   /** n 단계로(0 은 한눈에 보기). f: 커서를 둘 칸 */
-  function goStep(n, f, now) {
+  function goStep(n, f) {
     const old = step;
     if (n === 0) { edit = false; overview(); }
-    step = n;
+    step = n; aim = null;
     if (n) paintStep();
-    if (page === 1) {
-      if (!old !== !n) slide(old ? $("#dy-p1") : $("#dy-ov"), n ? $("#dy-p1") : $("#dy-ov"), n ? 1 : -1, now, settle);
-      else if (old !== n) slide($("#dy-s" + old), $("#dy-s" + n), n > old ? 1 : -1, now, settle);
-      else settle();
-      if (n && old !== n) $("#dy-p1").scrollTop = 0;
+    if (page === 1 && !old !== !n) {
+      slide(old ? $("#dy-p1") : $("#dy-ov"), n ? $("#dy-p1") : $("#dy-ov"), n ? 1 : -1, false, settle);
       if (!n) $("#dy-ov").scrollTop = 0;
     }
-    if (f) focusOn(f);
+    if (f) focusOn(f, !old); else place(!old);
   }
   function finish() {
     if (reached() && !vals.done) change("done", true);
@@ -213,6 +260,7 @@
   }
   /** 엔터(여러 줄 칸은 탭): 다음 칸으로. 단계의 마지막 칸이면 다음 단계로 */
   function nextField(k) {
+    step = stepOf(k);
     const ks = ORDER[step - 1], nk = ks[ks.indexOf(k) + 1];
     if (nk) focusOn(nk); else forward();
   }
@@ -270,26 +318,26 @@
     paintDay(); fill(false);
     if (how !== "same") { const f = finished() ? 0 : Math.max(1, reached()); edit = false; step = how === "tab" && step && f ? step : f; }
     if (step) paintStep();
+    if (how !== "same") aim = null;
     turn(page, true);
-    if (how !== "same") $("#dy-p1").scrollTop = $("#dy-ov").scrollTop = $(".dy-tx").scrollTop = 0;
-    view(); dot();
+    if (how !== "same") $("#dy-ov").scrollTop = $(".dy-tx").scrollTop = 0;
+    view(); place(true);
   }
   async function go(d) {
     closePops();
     if (d > today() || d === day || locked) return;
     await flush();
+    page = 1;                  // 날짜를 옮기면 늘 마음 기록부터
     await load(d);
   }
   function leave() {
     seq++; clearTimeout(timer); closePops(); closeDlg();
     const p = pend; pend = null;
     const r = Promise.resolve(saving).then(() => call("diary_leave", p ? p.day : null, p ? p.patch : null));
-    dot();
     return r;
   }
 
   // ---------- 저장 ----------
-  const dot = () => { const on = !pend && !saving, el = $("#dy-ok"); el.classList.toggle("is-off", !on); el.title = on ? "저장됨" : "저장 중"; };
   function change(k, v) {
     vals[k] = v;
     if (pend && pend.day !== day) flush();
@@ -297,7 +345,6 @@
     pend.patch[k] = v;
     clearTimeout(timer);
     timer = setTimeout(flush, SAVE_MS);
-    dot();
   }
   async function flush() {
     clearTimeout(timer);
@@ -314,7 +361,6 @@
       else if (pend.day === p.day) pend.patch = Object.assign({}, p.patch, pend.patch);
       timer = setTimeout(flush, RETRY_MS);
     }
-    dot();
   }
 
   // ---------- 마음 기록 ↔ 일기: 내용이 살짝 옆으로 비키며 스르륵 바뀜(배경은 그대로) ----------
@@ -335,8 +381,7 @@
   /** 지금 보일 것만 남김 */
   function settle() {
     $("#dy-p1").hidden = page !== 1 || !step; $("#dy-ov").hidden = page !== 1 || !!step; $("#dy-p2").hidden = page !== 2;
-    if (step) for (let i = 1; i <= STEPS.length; i++) $("#dy-s" + i).hidden = i !== step;
-    $$("#dy-book .dy-pg, .dy-st").forEach((x) => { x.style.pointerEvents = ""; });
+    $$("#dy-book .dy-pg").forEach((x) => { x.style.pointerEvents = ""; });
   }
   function turn(n, now) {
     const old = page, was = old === 2 ? $("#dy-p2") : step ? $("#dy-p1") : $("#dy-ov");
@@ -344,6 +389,7 @@
     $$(".dy-seg button").forEach((b) => { const on = +b.dataset.p === n; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", on); });
     if (old !== n) { edit = false; if (finished()) { step = 0; overview(); } else if (n === 1) { if (!reached()) step = 1; paintStep(); } }
     slide(was, n === 2 ? $("#dy-p2") : step ? $("#dy-p1") : $("#dy-ov"), n > old ? 1 : -1, now || old === n, settle);
+    if (n === 1 && old !== n) { aim = null; place(true); }
   }
 
   // ---------- 달력 ----------
@@ -497,6 +543,7 @@
         dotLine(el); change(k, a);
       } else { change(k, el.value); if (k === "text") count(); }
     });
+    wireFlow();
     $("#dy-p1").addEventListener("keydown", (e) => {
       const el = e.target, k = el.dataset.k;
       if (e.key === "Escape" && edit) { goStep(0); return; }
@@ -511,11 +558,11 @@
       const b = e.target.closest("[data-f]");
       if (!b) return;
       edit = true;
-      goStep(ORDER.findIndex((ks) => ks.includes(b.dataset.f)) + 1, b.dataset.f);
+      goStep(stepOf(b.dataset.f), b.dataset.f);
     });
-    $("#dy-back").addEventListener("click", () => goStep(step - 1));
+    $("#dy-back").addEventListener("click", () => goStep(step - 1, ORDER[step - 2][0]));
     $("#dy-fwd").addEventListener("click", forward);
-    $$("#dy-dots button").forEach((b, i) => b.addEventListener("click", () => goStep(i + 1)));
+    $$("#dy-dots button").forEach((b, i) => b.addEventListener("click", () => goStep(i + 1, ORDER[i][0])));
     book.addEventListener("focusout", () => { if (pend) flush(); });
     $$(".dy-sl").forEach((el) => {
       const k = el.dataset.k;
@@ -537,6 +584,7 @@
     $$(".dy-seg button").forEach((b) => b.addEventListener("click", () => turn(+b.dataset.p)));
     $("#dy-go2").addEventListener("click", () => turn(2));
     $("#dy-go1").addEventListener("click", () => turn(1));
+    $("#dy-done").addEventListener("click", () => turn(1));
     $("#dy-date").addEventListener("click", () => {
       const c = $("#dy-cal"), on = c.hidden;
       closePops();
