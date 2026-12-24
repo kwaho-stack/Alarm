@@ -140,6 +140,17 @@ class LockTest(Base):
 
 
 class SyncTest(Base):
+    def test_real(self):
+        """나중에 생긴 칸: 비면 두지 않고, 이것만 써도 쓴 날. 계정에도 오감."""
+        self.login()
+        self.d.state()
+        self.assertNotIn("real", diary.clean_day({"sit": "가", "real": " "}))
+        self.assertEqual(self.d.write(D1, {"real": "괜찮을 것 같다"}), [D1])
+        self.fs.put("diary", D2, {"real": "나"})
+        self.c.sync(first=True)
+        self.assertEqual((self.fs.get("diary", D1)["real"], self.d.day(D2)["real"]), ("괜찮을 것 같다", "나"))
+        self.assertEqual(self.d.write(D1, {"real": ""}), [D2])
+
     def test_done(self):
         """끝까지 쓴 표시는 계정에도 오가고, 표시만으로는 쓴 날이 되지 않음. 표시가 없는 예전 글은 다시 올리지 않음."""
         self.login()

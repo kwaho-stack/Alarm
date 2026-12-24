@@ -66,7 +66,7 @@ def is_day(v):
 
 
 def clean_day(d):
-    """하루치 검증(늘 모든 칸이 있는 모양, done 만 있을 때만). 다 비어 있으면 None."""
+    """하루치 검증(늘 모든 칸이 있는 모양, real·done 은 있을 때만). 다 비어 있으면 None."""
     if not isinstance(d, dict):
         return None
     out = {k: _text(d.get(k), n, k in ONE_LINE) for k, n in TEXTS.items()}
@@ -77,6 +77,9 @@ def clean_day(d):
     out["score"], out["prob"] = _pct(d.get("score", -1)), _pct(d.get("prob", -1))
     used = any(out[k].strip() for k in TEXTS) or any(x.strip() for k in ("good", "thanks") for x in out[k]) \
         or out["score"] >= 0 or out["prob"] >= 0
+    real = _text(d.get("real"), 1000)             # 현실적으로 보면(나중에 생긴 칸). 비면 두지 않음 → 예전 글을 전부 다시 올리지 않게
+    if real.strip():
+        out["real"], used = real, True
     if d.get("done") is True:                     # 마음 기록을 끝까지 씀(다음에 열면 한눈에 보기). 아닐 때는 칸을 두지 않음
         out["done"] = True
     return out if used else None

@@ -8,10 +8,12 @@
   const WD = "일월화수목금토";
   const RELOCK = [["now", "나가면 바로"], ["5", "5분 뒤"], ["quit", "프로그램 끌 때"]];
   const BOXES = [["sit", "상황", "무슨 일이 있었나요?"], ["emo", "감정", "어떤 마음이 들었나요?"], ["body", "신체 감각", "몸은 어떻게 느꼈나요?"],
-    ["want", "욕구", "무엇을 바랐나요?"], ["fix", "해결 방법", "할 수 있는 일은 무엇일까요?"], ["worst", "최악의 상황", "가장 걱정되는 일은요?"]];
+    ["want", "욕구", "무엇을 바랐나요?"], ["worst", "최악의 상황", "가장 걱정되는 일은요?"], ["real", "현실적으로 보면", "실제로는 어떻게 될 것 같나요?\n일어난다면 어떻게 할 수 있을까요?"],
+    ["fix", "해결 방법", "지금 할 수 있는 작은 일은 무엇일까요?"]];
   const STEPS = [["오늘 하루는 어땠나요?", "생각나는 대로 가볍게 적어요"], ["좋았던 일을 떠올려 봐요", "하나만 적어도 충분해요"],
-    ["마음에 걸리는 일이 있었나요?", "없으면 그냥 넘어가도 괜찮아요"], ["그 일을 어떻게 풀어 볼까요?", "마지막으로 나에게 한마디 남겨요"]];
-  const ORDER = [["w1", "w2", "score"], ["good", "thanks"], ["sit", "emo", "body", "want"], ["fix", "worst", "prob", "pos"]];   // 단계마다 쓰는 순서
+    ["마음에 걸리는 일이 있었나요?", "없으면 그냥 넘어가도 괜찮아요"], ["가장 걱정되는 건 무엇인가요?", "적고 나서, 정말 그럴지 함께 살펴봐요"],
+    ["이제 나를 다독여 줘요", "할 수 있는 일 하나와, 나에게 해 줄 한마디"]];
+  const ORDER = [["w1", "w2", "score"], ["good", "thanks"], ["sit", "emo", "body", "want"], ["worst", "real", "prob"], ["fix", "pos"]];   // 단계마다 쓰는 순서
   const IC = {
     prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
@@ -22,7 +24,7 @@
   let built = false, showing = false, away = 0;     // showing: 다이어리 탭이 보이는 중 · away: 창이 가려진 때
   let locked = true, pin = false, relock = "5", marks = new Set();
   let day = "", page = 1, seq = 0;
-  let step = 1, edit = false;                       // 마음 기록: 0 한눈에 보기 · 1~4 단계 · edit: 한눈에 보기에서 한 단계만 고치는 중
+  let step = 1, edit = false;                       // 마음 기록: 0 한눈에 보기 · 1~5 단계 · edit: 한눈에 보기에서 한 단계만 고치는 중
   let vals = {};                                    // 지금 날의 내용
   let pend = null, timer = 0, saving = null;        // 아직 저장 안 한 칸 {day, patch}
   let typed = "", waitTill = 0, waitTimer = 0, busy = false, resetting = false;
@@ -92,16 +94,16 @@
           '<div class="dy-g2">' + text("w1", "sun", "실제 날씨", "적어 보세요") + text("w2", "rain", "마음 날씨", "적어 보세요") + "</div>" + bar("score", "오늘의 점수"),
           '<div class="dy-g2">' + list("good", "good", "칭찬할 것", "작은 것도 좋아요") + list("thanks", "thanks", "감사할 것", "떠오르는 대로 적어요") + "</div>",
           '<div class="dy-g2">' + BOXES.slice(0, 4).map(box).join("") + "</div>",
-          '<div class="dy-g2">' + BOXES.slice(4).map(box).join("") + "</div>" + bar("prob", "최악의 상황 발생 확률") +
-            '<label class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + "</label>",
+          '<div class="dy-g2">' + BOXES.slice(4, 6).map(box).join("") + "</div>" + bar("prob", "최악의 상황 발생 확률"),
+          box(BOXES[6]) + '<label class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + "</label>",
         ].map((h, i) => '<section class="dy-st" id="dy-s' + (i + 1) + '"><h3>' + STEPS[i][0] + "</h3><p>" + STEPS[i][1] + '</p><div class="dy-bd">' + h + "</div></section>").join("") + "</div>" +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-back" type="button">' + IC.prev + ' 이전</button><div class="dy-dots" id="dy-dots">' +
             STEPS.map((s, i) => '<button type="button" aria-label="' + (i + 1) + "단계 " + s[0] + '"><i></i></button>').join("") + '</div><button class="dy-go" id="dy-fwd" type="button"></button></div></div>' +
         '<div class="dy-pg" id="dy-ov" hidden>' +
           '<div class="dy-cd dy-top">' + see("w1", "sun", "실제 날씨") + see("w2", "rain", "마음 날씨") + see("score", "score", "오늘의 점수") + "</div>" +
           '<div class="dy-mid"><div class="dy-cd dy-left">' + see("good", "good", "칭찬할 것") + see("thanks", "thanks", "감사할 것") + "</div>" +
-            '<div class="dy-cd dy-main">' + BOXES.map((b) => see(b[0], b[0], b[1])).join("") +
-              '<button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button></div></div>' +
+            '<div class="dy-cd dy-main">' + BOXES.slice(0, 6).map((b) => see(b[0], b[0], b[1])).join("") +
+              '<button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div>" +
           '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
         '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기장</h3><p id="dy-sub"></p>' +
@@ -153,7 +155,7 @@
     });
     count(); overview();
   }
-  // ---------- 마음 기록: 네 번에 나눠 쓰고, 다 쓰면 한눈에 보기 ----------
+  // ---------- 마음 기록: 다섯 번에 나눠 쓰고, 다 쓰면 한눈에 보기 ----------
   const has = (k) => (k === "score" || k === "prob" ? vals[k] >= 0 : Array.isArray(vals[k]) ? vals[k].some((x) => x.trim()) : !!(vals[k] || "").trim());
   const reached = () => ORDER.reduce((n, ks, i) => (ks.some(has) ? i + 1 : n), 0);      // 어디까지 썼는지(0: 아직 안 씀)
   /** 한눈에 보여 줄 날: 끝까지 썼거나, 조금이라도 쓴 지난 날 */
@@ -172,7 +174,7 @@
   }
   function paintStep() {
     $("#dy-back").classList.toggle("is-gone", edit || step === 1);
-    $("#dy-fwd").innerHTML = edit ? "다 고쳤어요" : (step === 4 ? "일기 " : "다음 ") + IC.next;
+    $("#dy-fwd").innerHTML = edit ? "다 고쳤어요" : (step === STEPS.length ? "일기 " : "다음 ") + IC.next;
     $$("#dy-dots button").forEach((b, i) => { b.classList.toggle("is-on", i + 1 === step); b.setAttribute("aria-current", i + 1 === step ? "step" : "false"); });
   }
   /** 그 칸에 커서(글 끝). 줄이 여럿이면 처음 빈 줄 */
@@ -205,7 +207,7 @@
   }
   function forward() {
     if (edit) goStep(0);
-    else if (step < 4) goStep(step + 1, ORDER[step][0]);
+    else if (step < STEPS.length) goStep(step + 1, ORDER[step][0]);
     else finish();
   }
   /** 엔터(여러 줄 칸은 탭): 다음 칸으로. 단계의 마지막 칸이면 다음 단계로 */
@@ -332,7 +334,7 @@
   /** 지금 보일 것만 남김 */
   function settle() {
     $("#dy-p1").hidden = page !== 1 || !step; $("#dy-ov").hidden = page !== 1 || !!step; $("#dy-p2").hidden = page !== 2;
-    if (step) for (let i = 1; i <= 4; i++) $("#dy-s" + i).hidden = i !== step;
+    if (step) for (let i = 1; i <= STEPS.length; i++) $("#dy-s" + i).hidden = i !== step;
     $$("#dy-book .dy-pg, .dy-st").forEach((x) => { x.style.pointerEvents = ""; });
   }
   function turn(n, now) {
@@ -497,7 +499,7 @@
     $("#dy-p1").addEventListener("keydown", (e) => {
       const el = e.target, k = el.dataset.k;
       if (e.key === "Escape" && edit) { goStep(0); return; }
-      // 상황~최악의 상황(여러 줄 칸)은 탭으로 다음 칸, 엔터는 줄 바꿈. 나머지는 엔터로 다음 칸
+      // 상황·감정·해결 방법 같은 여러 줄 칸은 탭으로 다음 칸, 엔터는 줄 바꿈. 나머지는 엔터로 다음 칸
       if (e.key !== (el.tagName === "TEXTAREA" ? "Tab" : "Enter") || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || !k) return;
       e.preventDefault();
       if (e.repeat) return;

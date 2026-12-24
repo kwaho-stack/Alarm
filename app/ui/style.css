@@ -1595,7 +1595,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-pc small { margin-left: 1px; font-size: 12px; }
 .dy-pc.is-no { color: #cbc7dc; }
 
-/* 마음 기록 쓰기: 네 번에 나눠서 */
+/* 마음 기록 쓰기: 다섯 번에 나눠서 */
 .dy-book .dy-steps { padding: 30px 40px 24px; gap: 20px; }
 .dy-sts { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); }
 .dy-st { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
@@ -1647,6 +1647,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-left { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
 .dy-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 30px; align-content: space-between; align-items: start; }
 .dy-panel .dy-main .dy-see--prob { position: relative; grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; }
+.dy-main .dy-see--fix { grid-column: 1 / -1; }
 .dy-main .dy-see--prob { margin-top: 16px; }
 .dy-main .dy-see--prob::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 1px; background: #eeecf6; }
 #dy-ovbar { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #c9bcff, #8b6dff) 0 0 / var(--v) 100% no-repeat #ebe8f6; }
