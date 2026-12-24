@@ -59,10 +59,11 @@ class LocalTest(Base):
         self.assertEqual((v["score"], v["prob"], v["w1"], v["good"], v["text"]), (-1, -1, "가 나", [""] * 6, "a\nb"))
 
     def test_broken_file_is_kept_aside(self):
-        self.d.write(D1, {"sit": "가"})
-        with open(self.file(), "w") as f:
-            f.write("{깨짐")
-        self.assertEqual(self.d.state()["marks"], [])
+        for broken in ("{깨짐".encode("utf-8"), "깨짐".encode("cp949"), b""):
+            self.d.write(D1, {"sit": "가"})
+            with open(self.file(), "wb") as f:
+                f.write(broken)
+            self.assertEqual(self.d.state()["marks"], [])
         self.assertTrue([n for n in os.listdir(cloud.scheduler.data_dir()) if n.startswith("diary.bad-")])
 
 
