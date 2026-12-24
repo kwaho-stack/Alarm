@@ -1591,7 +1591,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-sl em:nth-of-type(1) { left: 0; }
 .dy-sl em:nth-of-type(2) { left: 50%; transform: translateX(-50%); }
 .dy-sl em:nth-of-type(3) { right: 0; }
-.dy-pc { min-width: 48px; text-align: right; font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.03em; color: #6f55ea; font-variant-numeric: tabular-nums; }
+.dy-pc { min-width: 52px; text-align: right; font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.03em; color: #6f55ea; font-variant-numeric: tabular-nums; }
 .dy-pc small { margin-left: 1px; font-size: 12px; }
 .dy-pc.is-no { color: #cbc7dc; }
 

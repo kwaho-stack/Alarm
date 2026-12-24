@@ -64,6 +64,7 @@
   const lab = (ic, t) => '<span class="dy-lab"><img src="emoji/' + ic + '.svg" alt="" draggable="false" />' + t + "</span>";
   const slider = (k, name) => '<div class="dy-sl" data-k="' + k + '" role="slider" tabindex="0" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100">' +
     "<u></u><s></s><em>0</em><em>50</em><em>100</em></div><span class=\"dy-pc\" data-pc=\"" + k + '"></span>';
+  const unit = (k) => (k === "score" ? "점" : "%");
   const line = (k, ph, max) => '<input class="dy-ln" data-k="' + k + '" type="text" maxlength="' + max + '" placeholder="' + ph + '" autocomplete="off" spellcheck="false" />';
   const text = (k, ic, t, ph) => '<label class="dy-cd">' + lab(ic, t) + line(k, ph, 60) + "</label>";
   const box = (b) => '<label class="dy-cd">' + lab(b[0], b[1]) + '<textarea class="dy-bx" data-k="' + b[0] + '" maxlength="1000" spellcheck="false" placeholder="' + b[2] + '"></textarea></label>';
@@ -135,10 +136,10 @@
     el.classList.toggle("is-no", v < 0);
     el.style.setProperty("--v", Math.max(0, v) + "%");
     el.setAttribute("aria-valuenow", Math.max(0, v));
-    el.setAttribute("aria-valuetext", v < 0 ? "아직 정하지 않음" : v + "%");
+    el.setAttribute("aria-valuetext", v < 0 ? "아직 정하지 않음" : v + unit(k));
     pc.classList.toggle("is-no", v < 0);
     pc.textContent = v < 0 ? "–" : v;
-    if (v >= 0) { const s = document.createElement("small"); s.textContent = "%"; pc.appendChild(s); }
+    if (v >= 0) { const s = document.createElement("small"); s.textContent = unit(k); pc.appendChild(s); }
   }
   const count = () => { $("#dy-cnt").textContent = $(".dy-tx").value.length.toLocaleString() + "자"; };
   const dotLine = (el) => el.parentElement.classList.toggle("is-on", !!el.value.trim());
@@ -167,7 +168,7 @@
       el.classList.toggle("is-no", !has(k));
       if (!has(k)) el.textContent = k === "score" || k === "prob" ? "–" : "아직 안 적었어요";
       else if (Array.isArray(v)) v.filter((x) => x.trim()).forEach((x) => { const i = document.createElement("i"); i.textContent = x; el.appendChild(i); });
-      else if (typeof v === "number") { const s = document.createElement("small"); s.textContent = "%"; el.append(String(v), s); }
+      else if (typeof v === "number") { const s = document.createElement("small"); s.textContent = unit(k); el.append(String(v), s); }
       else el.textContent = v;
     });
     $("#dy-ovbar").style.setProperty("--v", Math.max(0, has("prob") ? vals.prob : 0) + "%");
