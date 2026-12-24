@@ -1,4 +1,5 @@
 /* 메모장 — 왼쪽 메모 목록(고정됨 · 오늘 · 지난 7일 · 이전) + 오른쪽 편집(제목 · 본문, 적으면 바로 자동 저장).
+   목록에서 메모를 열면 종이가 목록을 덮고 왼쪽 틈에 책갈피만 남음(누르면 다시 펼침).
    데스크톱은 %LOCALAPPDATA%\OTAlarm\memos.json(로그인하면 계정과 동기화 → 다른 PC 에서도 그대로),
    미리보기(브라우저)는 브라우저 저장소. */
 (function () {
@@ -20,6 +21,9 @@
   let signed = false;             // 로그인했는지(저장 위치 안내)
   let delArm = 0;                 // 삭제: 한 번 더 누르면(타이머 번호)
   let saveT = null, savedT = null;
+  let covered = false;            // 종이가 목록을 덮었는지
+  const FS_MIN = 12, FS_MAX = 28, FS_DEF = 15;
+  let fs = FS_DEF;                // 본문 글씨 크기(이 PC 에만 기억)
 
   const memoOf = (id) => D.items.find((m) => m.id === id) || null;
   const isEmpty = (m) => !m.title.trim() && !m.body.trim();
@@ -153,6 +157,44 @@
     $("#mm-n-all").textContent = real.length;
     $("#mm-n-pin").textContent = real.filter((m) => m.pin).length;
     $("#mm-seg").hidden = !real.length && filter === "all";
+    placeMark();
+  }
+
+  // ---------- 목록 덮기 · 책갈피 ----------
+  function cover(on) {
+    on = !!on && !!memoOf(curId);
+    if (on === covered) return;
+    covered = on;
+    $("#mm-body").classList.toggle("is-cover", on);
+    $("#mm-peek").tabIndex = on ? 0 : -1;
+    placeMark(true);
+  }
+  // 책갈피를 목록에서 열어 둔 메모가 있는 높이에. 목록에서 안 보이는 자리면 목록을 그만큼 굴림
+  function placeMark(jump) {
+    const mark = $("#mm-mark"), box = $("#mm-list");
+    if (!covered || !box.clientHeight) return;
+    const it = box.querySelector(".mm-it.is-on");
+    mark.hidden = !it;
+    if (!it) return;
+    const r = it.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top + 8;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8;
+    const c = it.getBoundingClientRect(), top = $("#mm-body").getBoundingClientRect().top;
+    if (jump === true) mark.style.transition = "none";
+    mark.style.transform = "translateY(" + Math.round(c.top + c.height / 2 - top - 14) + "px)";
+    if (jump === true) { void mark.offsetWidth; mark.style.transition = ""; }
+  }
+
+  // ---------- 글씨 크기 ----------
+  function setSize(n, keep) {
+    fs = Math.max(FS_MIN, Math.min(FS_MAX, Math.round(+n) || FS_DEF));
+    const t = $("#mm-text"), at = t.scrollHeight ? t.scrollTop / t.scrollHeight : 0;
+    t.style.setProperty("--mm-fs", fs + "px");
+    if (at) t.scrollTop = at * t.scrollHeight;      // 보던 자리 그대로
+    $("#mm-fs-n").textContent = fs;
+    $("#mm-fs-dn").disabled = fs <= FS_MIN;
+    $("#mm-fs-up").disabled = fs >= FS_MAX;
+    if (!keep) { try { localStorage.setItem("otalarm.memo.fs", String(fs)); } catch (e) { /* 무시 */ } }
   }
 
   function renderEditor(focus) {
@@ -162,7 +204,7 @@
     $("#mm-empty").hidden = has;
     $("#mm-list").hidden = !has;
     $("#mm-ed").hidden = !has || !m;
-    if (!m) return;
+    if (!m) { cover(false); return; }
     if ($("#mm-title").value !== m.title) $("#mm-title").value = m.title;
     if ($("#mm-text").value !== m.body) $("#mm-text").value = m.body;
     $("#mm-pin").classList.toggle("is-on", !!m.pin);
@@ -205,6 +247,7 @@
     D.items.push(m);
     curId = m.id;
     render("title");
+    cover(true);
     const it = document.querySelector('.mm-it[data-id="' + m.id + '"]');
     if (it) it.scrollIntoView({ block: "nearest" });
   }
@@ -237,6 +280,7 @@
     const next = list[i + 1] || list[i - 1] || null;
     D.items = D.items.filter((x) => x.id !== m.id);
     curId = next ? next.id : null;
+    cover(false);          // 지운 뒤에는 목록을 보여 줌
     render();
     saveNow().then(flush);
   }
@@ -290,17 +334,32 @@
     $("#mm-empty-new").addEventListener("click", create);
     $("#mm-list").addEventListener("click", (e) => {
       const b = e.target.closest(".mm-it");
-      if (b) select(b.dataset.id);
+      if (!b) return;
+      select(b.dataset.id);
+      cover(true);
+      if (!e.detail) $("#mm-text").focus();   // 자판으로 열었으면 바로 본문으로
     });
+    $("#mm-peek").addEventListener("click", () => { cover(false); });
+    $("#mm-fold").addEventListener("click", () => { cover(true); });
+    // 글씨 크기 단추는 적던 자리(커서)를 빼앗지 않음
+    document.querySelector(".mm-fs").addEventListener("mousedown", (e) => e.preventDefault());
+    $("#mm-fs-dn").addEventListener("click", () => setSize(fs - 1));
+    $("#mm-fs-up").addEventListener("click", () => setSize(fs + 1));
+    $("#mm-fs-n").addEventListener("click", () => setSize(FS_DEF));
+    let saved = FS_DEF;
+    try { saved = localStorage.getItem("otalarm.memo.fs") || FS_DEF; } catch (e) { /* 무시 */ }
+    setSize(saved, true);
+    new ResizeObserver(() => placeMark(true)).observe($("#mm-body"));
     $("#mm-q").addEventListener("input", (e) => {
       q = e.target.value.trim();
       const v = visibleItems();
       if (q && v.length && !v.some((m) => m.id === curId)) { dropEmpty(null); curId = v[0].id; renderEditor(); }
       renderList();
+      if (q) cover(false);         // 찾은 메모가 보이게
     });
     $("#mm-q").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.target.value = ""; q = ""; renderList(); }
-      else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (memoOf(curId)) $("#mm-text").focus(); }
+      else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (memoOf(curId)) { cover(true); $("#mm-text").focus(); } }
     });
     $("#mm-title").addEventListener("input", (e) => edit("title", e.target.value.replace(/\n/g, " ")));
     $("#mm-title").addEventListener("keydown", (e) => {
@@ -320,7 +379,7 @@
       }
     });
     $("#mm-pin").addEventListener("click", togglePin);
-    document.querySelectorAll("#mm-seg button").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.f)));
+    document.querySelectorAll("#mm-seg button").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.f); cover(false); }));
     $("#mm-copy").addEventListener("click", copy);
     $("#mm-del").addEventListener("click", remove);
     document.addEventListener("keydown", (e) => {
