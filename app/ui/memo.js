@@ -21,7 +21,7 @@
   let signed = false;             // 로그인했는지(저장 위치 안내)
   let delArm = 0;                 // 삭제: 한 번 더 누르면(타이머 번호)
   let saveT = null, savedT = null;
-  let covered = false;            // 종이가 목록을 덮었는지
+  let covered = false;            // 메모를 열어 종이가 목록을 덮었는지(아니면 목록만 보임)
   const FS_MIN = 12, FS_MAX = 28, FS_DEF = 15;
   let fs = FS_DEF;                // 본문 글씨 크기(이 PC 에만 기억)
 
@@ -29,11 +29,11 @@
   const isEmpty = (m) => !m.title.trim() && !m.body.trim();
   const firstLine = (m) => (m.body.split("\n").find((l) => l.trim()) || "").trim();
   const nameOf = (m) => m.title.trim() || firstLine(m) || "새 메모";
-  // 목록 두 번째 줄: 제목이 있으면 본문 첫 줄부터, 없으면(첫 줄이 이름) 그다음 줄부터
+  // 카드 미리보기(세 줄까지): 제목이 있으면 본문 첫 줄부터, 없으면(첫 줄이 이름) 그다음 줄부터
   function previewOf(m) {
     const lines = m.body.split("\n").map((l) => l.trim()).filter(Boolean);
     if (!m.title.trim()) lines.shift();
-    return lines.join("  ").slice(0, 120) || "추가 내용 없음";
+    return lines.slice(0, 3).join("\n").slice(0, 160) || "추가 내용 없음";
   }
 
   function norm(r) {
@@ -100,15 +100,6 @@
     return (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "년 ") + (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ") " +
       (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + pad(d.getMinutes());
   }
-  function groupOf(m) {
-    if (m.pin) return "고정됨";
-    const days = Math.round((dayStart(Date.now()) - dayStart(m.at || 0)) / 86400000);
-    if (days <= 0) return "오늘";
-    if (days < 7) return "지난 7일";
-    if (days < 31) return "지난 30일";
-    return "그 이전";
-  }
-
   // ---------- 그리기 ----------
   const hl = (text) => {
     const t = esc(text);
@@ -122,7 +113,7 @@
   let filter = "all";   // 위 탭: 전체 · 고정됨
   function visibleItems() {
     const k = q.toLowerCase();
-    return sorted().filter((m) => (filter !== "pin" || m.pin || (m.id === curId && !q)) &&
+    return sorted().filter((m) => (filter !== "pin" || m.pin || (covered && m.id === curId && !q)) &&
       (m.id === curId && isEmpty(m) ? !q : (!q || (m.title + "\n" + m.body).toLowerCase().includes(k))));
   }
   function setFilter(f) {
@@ -142,9 +133,10 @@
   function renderList() {
     const box = $("#mm-list");
     const items = visibleItems();
+    const pins = items.some((m) => m.pin);          // 고정한 게 있을 때만 '고정됨 · 메모'로 나눔
     let html = "", last = "";
     items.forEach((m) => {
-      const g = groupOf(m);
+      const g = !pins ? "" : m.pin ? "고정됨" : "메모";
       if (g !== last) { html += '<div class="mm-grp">' + g + "</div>"; last = g; }
       html += '<button type="button" class="mm-it' + (m.id === curId ? " is-on" : "") + '" data-id="' + esc(m.id) + '">' +
         '<span class="mm-it__t">' + (m.pin ? '<span class="mm-it__pin">' + PIN_SVG + "</span>" : "") + hl(nameOf(m)) + "</span>" +
@@ -153,6 +145,7 @@
     if (!items.length && q) html = '<div class="mm-none"><b>‘' + esc(q) + '’</b><br>검색 결과가 없어요</div>';
     else if (!items.length && filter === "pin") html = '<div class="mm-none"><b>고정한 메모가 없어요</b><br>메모 위 핀 버튼을 누르면 여기에 모여요</div>';
     box.innerHTML = html;
+    box.classList.toggle("is-find", !!q);
     const real = D.items.filter((m) => !isEmpty(m));
     $("#mm-n-all").textContent = real.length;
     $("#mm-n-pin").textContent = real.filter((m) => m.pin).length;
@@ -160,14 +153,17 @@
     placeMark();
   }
 
-  // ---------- 목록 덮기 · 책갈피 ----------
+  // ---------- 메모 열기(종이가 목록을 덮음) · 목록으로 · 책갈피 ----------
   function cover(on) {
     on = !!on && !!memoOf(curId);
     if (on === covered) return;
     covered = on;
     $("#mm-body").classList.toggle("is-cover", on);
     $("#mm-peek").tabIndex = on ? 0 : -1;
-    placeMark(true);
+    if (on) { placeMark(true); return; }
+    flush();
+    dropEmpty(null);
+    render();
   }
   // 책갈피를 목록에서 열어 둔 메모가 있는 높이에. 목록에서 안 보이는 자리면 목록을 그만큼 굴림
   function placeMark(jump) {
@@ -211,8 +207,8 @@
     $("#mm-pin").title = m.pin ? "고정 풀기" : "맨 위에 고정";
     disarm();
     renderMeta(m);
-    if (focus === "title") $("#mm-title").focus();
-    else if (focus === "body") { const t = $("#mm-text"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+    if (focus === "title") $("#mm-title").focus({ preventScroll: true });
+    else if (focus === "body") { const t = $("#mm-text"); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); }
   }
   function renderMeta(m) {
     $("#mm-when").textContent = isEmpty(m) ? "새 메모" : longWhen(m.at);
@@ -220,7 +216,7 @@
     $("#mm-count").textContent = n ? n.toLocaleString() + "자" : "";
   }
   function render(focus) {
-    if (curId && !memoOf(curId)) curId = null;
+    if (curId && !memoOf(curId)) { curId = null; cover(false); }   // 열어 둔 메모가 없어짐 → 목록으로
     if (!curId) { const f = visibleItems()[0]; curId = f ? f.id : null; }
     renderList();
     renderEditor(focus);
@@ -246,10 +242,9 @@
     const m = { id: newId(), title: "", body: "", pin: 0, at: Date.now() };
     D.items.push(m);
     curId = m.id;
+    cover(true);              // 종이가 보여야 제목에 커서가 감
     render("title");
-    cover(true);
-    const it = document.querySelector('.mm-it[data-id="' + m.id + '"]');
-    if (it) it.scrollIntoView({ block: "nearest" });
+    placeMark(true);          // 첫 메모면 목록이 이제야 보임 → 자리 다시 잼
   }
   function edit(field, value) {
     const m = memoOf(curId);
@@ -337,10 +332,9 @@
       if (!b) return;
       select(b.dataset.id);
       cover(true);
-      if (!e.detail) $("#mm-text").focus();   // 자판으로 열었으면 바로 본문으로
+      if (!e.detail) $("#mm-text").focus({ preventScroll: true });   // 자판으로 열었으면 바로 본문으로
     });
     $("#mm-peek").addEventListener("click", () => { cover(false); });
-    $("#mm-fold").addEventListener("click", () => { cover(true); });
     // 글씨 크기 단추는 적던 자리(커서)를 빼앗지 않음
     document.querySelector(".mm-fs").addEventListener("mousedown", (e) => e.preventDefault());
     $("#mm-fs-dn").addEventListener("click", () => setSize(fs - 1));
@@ -352,14 +346,16 @@
     new ResizeObserver(() => placeMark(true)).observe($("#mm-body"));
     $("#mm-q").addEventListener("input", (e) => {
       q = e.target.value.trim();
+      if (!q) { renderList(); return; }
+      cover(false);                // 찾은 메모가 보이게
       const v = visibleItems();
-      if (q && v.length && !v.some((m) => m.id === curId)) { dropEmpty(null); curId = v[0].id; renderEditor(); }
-      renderList();
-      if (q) cover(false);         // 찾은 메모가 보이게
+      if (v.length) curId = v[0].id;   // Enter 로 열 메모 = 맨 앞(테두리로 표시)
+      render();
     });
     $("#mm-q").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.target.value = ""; q = ""; renderList(); }
-      else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (memoOf(curId)) { cover(true); $("#mm-text").focus(); } }
+      else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (q && visibleItems().length) { cover(true); $("#mm-text").focus({ preventScroll: true }); } }
+      else if (e.key === "ArrowDown") { e.preventDefault(); const it = document.querySelector(".mm-it"); if (it && !covered) it.focus(); }
     });
     $("#mm-title").addEventListener("input", (e) => edit("title", e.target.value.replace(/\n/g, " ")));
     $("#mm-title").addEventListener("keydown", (e) => {
@@ -388,6 +384,19 @@
       if (mod && (e.key === "n" || e.key === "N")) { e.preventDefault(); create(); }
       else if (mod && (e.key === "f" || e.key === "F")) { e.preventDefault(); $("#mm-q").focus(); $("#mm-q").select(); }
       else if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); flush(); }
+      else if (!covered && !mod && /^Arrow/.test(e.key) && !e.target.closest("input, textarea")) {
+        // 목록: 화살표로 카드 옮겨 다니기(Enter 로 열기)
+        const all = Array.from(document.querySelectorAll(".mm-it")); if (!all.length) return;
+        e.preventDefault();
+        const i = all.indexOf(document.activeElement), c = all[i];
+        let to = all[0];
+        if (c && (e.key === "ArrowLeft" || e.key === "ArrowRight")) to = all[i + (e.key === "ArrowRight" ? 1 : -1)];
+        else if (c) {
+          const dir = e.key === "ArrowDown" ? 1 : -1, far = (x) => Math.abs(x.offsetTop - c.offsetTop) * 100 + Math.abs(x.offsetLeft - c.offsetLeft);
+          to = all.filter((x) => (x.offsetTop - c.offsetTop) * dir > 0).sort((a, b) => far(a) - far(b))[0];
+        }
+        if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: "nearest" }); }
+      }
       else if (!e.target.closest("input, textarea") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         const v = visibleItems(); if (!v.length) return;
         e.preventDefault();
