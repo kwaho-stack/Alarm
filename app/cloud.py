@@ -19,7 +19,8 @@
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
   users/{uid}/memos/{id}  = {title, body, pin, at, deleted, updatedAt}      (메모장 — PC 끼리)
-  users/{uid}/meta/sync   = {events, lunar, memos: 고친 횟수}   (올릴 때마다 그 모음 +1)
+  users/{uid}/diary/{날짜} = {마음 기록 · 일기, deleted, updatedAt} · diary/lock = 비밀번호 지문      (심리 다이어리 — PC 끼리)
+  users/{uid}/meta/sync   = {events, lunar, memos, diary: 고친 횟수}   (올릴 때마다 그 모음 +1)
   1) 받기: 마지막으로 받은 뒤 바뀐 문서만(updatedAt 기준) → 이 PC 파일에 반영(지움 = deleted)
   2) 올리기: 마지막으로 서버와 맞춘 내용(synced)과 다른 것만 올림, 없어진 것은 deleted 로
   같은 일정을 양쪽에서 동시에 고친 경우는 서버(나중에 받은 쪽)가 이김.
@@ -47,6 +48,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import diary
 import scheduler
 
 API_KEY = "AIzaSyAVmekAxw5WCusZIYkSl52WI3IUNkbMyJk"   # 웹 앱 공개용 식별자(비밀 아님)
@@ -69,7 +71,7 @@ OVERLAP = 10             # 초: 받아 오기 구간을 조금 겹쳐 놓치는 
 EV_KEYS = ("title", "color", "time", "repeat", "days", "end", "alarm", "before", "gid", "etime", "memo")   # gid: 구글 일정 번호 · etime: 끝 시간 · memo: 메모(셋 다 있을 때만)
 LUN_KEYS = ("title", "color", "lm", "ld", "yearly", "ly")
 MEMO_KEYS = ("title", "body", "pin", "at")
-KINDS = ("events", "lunar", "memos")   # 동기화하는 모음(Firestore 컬렉션 이름과 같음)
+KINDS = ("events", "lunar", "memos", "diary")   # 동기화하는 모음(Firestore 컬렉션 이름과 같음)
 
 
 # ---------------------------------------------------------------- 키 암호화(Windows DPAPI)
@@ -224,12 +226,12 @@ def unflat_memos(flat):
 
 # 모음별 읽기 · 쓰기 · 평평하게
 _LOAD = {"events": lambda: scheduler.load_events(), "lunar": lambda: scheduler.load_lunar(),
-         "memos": lambda: scheduler.load_memos()}
+         "memos": lambda: scheduler.load_memos(), "diary": lambda: diary.load()}
 _SAVE = {"events": lambda d: scheduler.save_events(d), "lunar": lambda d: scheduler.save_lunar(d),
-         "memos": lambda d: scheduler.save_memos(d)}
-_FLAT = {"events": flat_events, "lunar": flat_lunar, "memos": flat_memos}
-_UNFLAT = {"events": unflat_events, "lunar": unflat_lunar, "memos": unflat_memos}
-_CANON = {"events": lambda f: canon_event(f.get("base") or "", f), "lunar": canon_lunar, "memos": canon_memo}
+         "memos": lambda d: scheduler.save_memos(d), "diary": lambda d: diary.save_flat(d)}
+_FLAT = {"events": flat_events, "lunar": flat_lunar, "memos": flat_memos, "diary": diary.flat}
+_UNFLAT = {"events": unflat_events, "lunar": unflat_lunar, "memos": unflat_memos, "diary": lambda f: f}
+_CANON = {"events": lambda f: canon_event(f.get("base") or "", f), "lunar": canon_lunar, "memos": canon_memo, "diary": diary.canon}
 
 
 def merge_user_edit(base, new, cur):
@@ -432,6 +434,11 @@ def listen_events(arrays, state):
     return result
 
 
+def _mark(col, c):
+    """'서버와 맞춘 내용'으로 적어 둘 것(다이어리는 글 대신 지문만)."""
+    return diary.mark(c) if col == "diary" else _js(c)
+
+
 def doc_col(doc):
     """문서 이름 …/users/{uid}/{모음}/{id} → 모음 이름(모르는 것이면 None)."""
     parts = str(doc.get("name") or "").split("/")
@@ -439,7 +446,7 @@ def doc_col(doc):
 
 
 def listen_targets(uid, since):
-    """이 계정의 events · lunar · memos 에서 since 이후 바뀐 문서만 지켜보는 요청(모음마다 하나)."""
+    """이 계정의 모음들에서 since 이후 바뀐 문서만 지켜보는 요청(모음마다 하나)."""
     out = []
     for i, col in enumerate(KINDS):
         q = {"from": [{"collectionId": col}]}
@@ -490,6 +497,7 @@ class Cloud:
         self.halted = False                              # 이전 버전 막기(policy)로 멈춤 → 서버에 안 씀
         self._soft_due = None                            # 메모: 이때 서버에 올림
         self._soft_first = None
+        self.diary_open = lambda: False                  # 다이어리 비밀번호를 풀었는지(diary.Diary 가 채움)
         self.http = _http                                # 통신(테스트에서 가짜로 바꿔 끼움)
 
     # ---- 파일
@@ -554,7 +562,8 @@ class Cloud:
         return self._id_token
 
     # ---- 브라우저 로그인
-    def login_start(self, open_browser=True):
+    def login_start(self, open_browser=True, verify=None):
+        """verify: 새로 로그인하는 대신 지금 계정 주인이 맞는지만 확인(다이어리 비밀번호를 잊었을 때) → 맞으면 verify(uid)."""
         self.login_cancel()
 
         def got(info):
@@ -563,6 +572,13 @@ class Cloud:
                 uid = r.get("user_id") or info.get("uid")
                 if not uid or (info.get("uid") and info["uid"] != uid):
                     raise CloudError("계정 정보가 맞지 않아요")
+                if verify is not None:
+                    if uid != (self.account() or {}).get("uid"):
+                        raise CloudError("이 다이어리를 쓰던 계정이 아니에요")
+                    verify(uid)
+                    self._login_state = {"state": "done"}
+                    self._emit()
+                    return True
                 prev = self._read("account.json", {}) or {}
                 self._write("account.json", {"uid": uid, "email": info.get("email") or "", "name": info.get("name") or "",
                                              "photo": info.get("photo") or "",
@@ -586,7 +602,9 @@ class Cloud:
         self._login = srv
         url = LOGIN_PAGE + "?" + urllib.parse.urlencode({"port": srv.port, "state": srv.state})
         self._login_state = {"state": "waiting", "url": url, "until": time.time() + LOGIN_TIMEOUT}
-        threading.Timer(LOGIN_TIMEOUT, lambda s=srv: self._login_timeout(s)).start()
+        timer = threading.Timer(LOGIN_TIMEOUT, lambda s=srv: self._login_timeout(s))
+        timer.daemon = True       # 프로그램이 끝나는 것을 붙잡지 않게
+        timer.start()
         if open_browser:
             try:
                 webbrowser.open(url)
@@ -862,6 +880,20 @@ class Cloud:
             if st.get("uid") != uid:
                 st = {"uid": uid, "last": None, "synced": {}}
             synced = st.get("synced") or {}
+            known = st.get("kinds") or (["events", "lunar", "memos"] if st.get("last") else [])
+            kinds, diary_new = list(KINDS), False
+            with self.lock:
+                d = diary.load()
+                if d["lock"] and not d["owner"] and not self.diary_open():
+                    kinds.remove("diary")      # 주인을 모르는 잠긴 다이어리: 비밀번호를 풀기 전에는 아무 계정에도 안 올림
+                elif diary.own(uid):
+                    self.rev += 1              # 다른 사람 다이어리를 치우고 내 것으로 바꿈
+                    changed = True
+                if "diary" in kinds and diary.load()["fresh"]:
+                    # 파일이 없어졌거나 깨짐 → '지웠다'고 여기지 않고 서버 것을 전부 다시 받음
+                    diary_new = True
+                    for k in [k for k in synced if k.startswith("diary|")]:
+                        synced.pop(k)
             seen = {k: int(v or 0) for k, v in (st.get("seen") or {}).items()}
             since = None
             if st.get("last"):
@@ -878,16 +910,22 @@ class Cloud:
                 meta, cols, since = self._meta(uid, token), KINDS, None
             elif not (self.live and not self._need_full):
                 meta = self._meta(uid, token)
-                cols = KINDS if self._need_full else tuple(c for c in KINDS if meta.get(c, 0) != seen.get(c, 0))
+                cols = tuple(kinds) if self._need_full else tuple(c for c in kinds if meta.get(c, 0) != seen.get(c, 0))
+            # 이 버전에서 새로 맞추기 시작한 모음은 처음 한 번 전부 받음
+            whole = [c for c in kinds if since and (c not in known or (c == "diary" and diary_new))]
+            cols = tuple(c for c in cols if c in kinds and c not in whole)
             for c in cols:
                 remote[c] += self._query(uid, c, since, token)
+            for c in whole:
+                remote[c] += self._query(uid, c, None, token)
+            remote = {c: v for c, v in remote.items() if c in kinds}
             if meta is not None:
-                seen.update({c: meta.get(c, 0) for c in cols})
+                seen.update({c: meta.get(c, 0) for c in list(cols) + whole})
                 self._need_full = False
             # 1) 받기 → 이 PC 파일에 반영
             newest = st.get("last")
             with self.lock:
-                flats = {k: _FLAT[k](_LOAD[k]()) for k in KINDS}
+                flats = {k: _FLAT[k](_LOAD[k]()) for k in kinds}
                 dirty = set()
                 for col, docs in remote.items():
                     cur = flats[col]
@@ -909,9 +947,9 @@ class Cloud:
                         c = _CANON[col](f)
                         if not c:
                             continue
-                        if synced.get(key) == _js(c):
+                        if synced.get(key) == _mark(col, c):
                             continue   # 이미 맞춘 내용(내가 올린 것이 되돌아옴 · 겹쳐 받음) → 그대로
-                        synced[key] = _js(c)
+                        synced[key] = _mark(col, c)
                         if cur.get(did) != c:
                             cur[did] = c
                             changed = True
@@ -922,16 +960,16 @@ class Cloud:
                     self.rev += 1
                 # 2) 올리기: 서버와 맞춘 내용(synced)과 다른 것만
                 now = {}
-                for k in KINDS:
+                for k in kinds:
                     now.update({k + "|" + i: v for i, v in flats[k].items()})
             writes, uploaded = [], 0
             for key, c in now.items():
-                j = _js(c)
+                j = _mark(key.split("|", 1)[0], c)
                 if synced.get(key) != j:
                     writes.append((key, c))
                     synced[key] = j
                     uploaded += 1
-            for key in [k for k in synced if k not in now]:
+            for key in [k for k in synced if k not in now and k.split("|", 1)[0] in kinds]:
                 writes.append((key, None))
                 synced.pop(key, None)
             for i in range(0, len(writes), 400):
@@ -959,8 +997,11 @@ class Cloud:
                         seen[c] = n        # 그사이 다른 기기가 안 고쳤음 → 다음 확인 때 다시 조회할 필요 없음
             if not newest and (meta is not None or st.get("last")):
                 newest = EPOCH             # 서버가 비어 있어도 '처음 맞춤'은 끝난 것으로
-            st.update({"last": newest, "synced": synced, "seen": seen})
+            st.update({"last": newest, "synced": synced, "seen": seen, "kinds": kinds})
             self._write("sync.json", st)
+            if diary_new:
+                with self.lock:
+                    diary.save(dict(diary.load(), fresh=False))
             self._status = {"state": "ok", "at": _dt.datetime.now().strftime("%H:%M"), "error": None,
                             "uploaded": uploaded if first else self._status.get("uploaded")}
         except CloudError as e:

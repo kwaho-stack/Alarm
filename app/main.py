@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 import auth  # noqa: E402
 import cloud  # noqa: E402
+import diary  # noqa: E402
 import filefind  # noqa: E402
 import gcal  # noqa: E402
 import keylock  # noqa: E402
@@ -496,6 +497,7 @@ class App:
         if self.policy.state.get("mode") == policy.BAN:
             self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
         self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
+        self.diary = diary.Diary(self.cloud)        # 심리 다이어리(비밀번호를 풀었는지도 여기서 기억)
         self._keep = None                           # 임시 파일 보관함(처음 쓸 때 만듦)
         self._tray_gen = 0                          # 트레이로 내려가거나 다시 뜰 때마다 +1
 
@@ -876,6 +878,47 @@ class JsApi:
         if self._app.activated:
             self._app.cloud.flush()
         return True
+
+    # ---- 심리 다이어리(하루에 한 장. 잠겨 있으면 내용을 넘기지 않음)
+    def diary_state(self):
+        return self._app.diary.state() if self._app.activated else None
+
+    def diary_day(self, day):
+        return self._app.diary.day(day) if self._app.activated else None
+
+    def diary_save(self, day, patch):
+        return self._app.diary.write(day, patch) if self._app.activated else None
+
+    def diary_unlock(self, pin):
+        return self._app.diary.unlock(pin) if self._app.activated else None
+
+    def diary_check(self, pin):
+        return self._app.diary.check_pin(pin) if self._app.activated else None
+
+    def diary_leave(self, day=None, patch=None):
+        """다른 탭으로 가거나 창을 내림: 쓰던 것을 저장하고 미룬 것을 올린 뒤 '다시 잠그기' 시간을 재기 시작."""
+        if not self._app.activated:
+            return None
+        if day and patch:
+            self._app.diary.write(day, patch)
+        self._app.cloud.flush()
+        return self._app.diary.leave()
+
+    def diary_lock(self):
+        return self._app.diary.lock() if self._app.activated else None
+
+    def diary_set_pin(self, pin, relock, cur):
+        return self._app.diary.set_pin(pin, relock, cur) if self._app.activated else None
+
+    def diary_clear_pin(self, cur):
+        return self._app.diary.clear_pin(cur) if self._app.activated else None
+
+    def diary_relock(self, relock):
+        return self._app.diary.set_relock(relock) if self._app.activated else None
+
+    def diary_forgot(self):
+        """비밀번호를 잊음 → 브라우저에서 구글 로그인을 다시 하면 비밀번호를 없앰."""
+        return self._app.diary.forgot() if self._app.activated else None
 
     def todos_load(self):
         """할 일 목록 {lists, items, cur, sort} (이 컴퓨터에만 저장)."""
@@ -1307,6 +1350,19 @@ def selftest(out_path):
                  for f in ("PretendardVariable.woff2", "WantedSansVariable.woff2")}
         return sizes
     check("fonts (local)", _fonts)
+
+    def _diary():
+        # 다이어리 파일이 이 PC 에서 암호화되고 다시 풀리는지 · 이모지 그림이 함께 들어 있는지
+        box = cloud._protect("마음".encode("utf-8"))
+        assert cloud._unprotect(box).decode("utf-8") == "마음"
+        assert box.startswith("dpapi:") or not sys.platform.startswith("win"), box[:8]
+        n = len(list((ROOT / "ui" / "emoji").glob("*.svg")))
+        assert n == 13, n
+        lock = diary.make_lock("1234")
+        t = time.time()
+        assert diary._hash("1234", lock["salt"]) == lock["hash"]
+        return f"{box.split(':')[0]}, {n} emoji, pin {time.time() - t:.2f}s"
+    check("diary", _diary)
 
     def _resource_hooks():
         # pywebview 가 올라가도 떼어 낼 함수 이름이 그대로인지(바뀌면 drop_resource_hooks 가 조용히 무력화됨)

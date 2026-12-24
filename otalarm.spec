@@ -44,7 +44,7 @@ for pkg in ("webview", "clr_loader", "pythonnet", "pystray"):
     collected_imports += h
 
 hiddenimports = [
-    "auth", "cloud", "filefind", "gcal", "keylock", "policy", "scheduler", "icon", "tempkeep", "updater",
+    "auth", "cloud", "diary", "filefind", "gcal", "keylock", "policy", "scheduler", "icon", "tempkeep", "updater",
     "webview.platforms.winforms", "webview.platforms.edgechromium",
     "clr", "clr_loader", "pythonnet",
     "pystray._win32",

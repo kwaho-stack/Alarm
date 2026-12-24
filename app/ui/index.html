@@ -80,6 +80,10 @@
       <button class="navitem navitem--win" data-tab="keep" type="button">
         <span class="navitem__label">임시 파일 보관함</span>
       </button>
+      <span class="sidebar__group">마음챙김</span>
+      <button class="navitem" data-tab="diary" type="button">
+        <span class="navitem__label">심리 다이어리</span>
+      </button>
       <span class="sidebar__group">특수기능</span>
       <button class="navitem" data-tab="keylock" type="button">
         <span class="navitem__label">키 비활성화</span>
@@ -311,6 +315,9 @@
     </div>
 
     <!-- 메모장: 왼쪽 목록(고정됨 · 오늘 · 지난 7일 …) + 오른쪽 편집 · 적으면 바로 자동 저장(로그인하면 계정과 동기화) -->
+    <!-- 심리 다이어리(diary.js 가 그림) -->
+    <section class="dy-panel" id="panel-diary" hidden></section>
+
     <section class="mm-panel" id="panel-memo" hidden>
       <div class="mm-head">
         <div class="mm-seg" id="mm-seg" role="tablist" aria-label="메모 보기">
@@ -629,6 +636,7 @@
 
   <script src="todo.js"></script>
   <script src="memo.js"></script>
+  <script src="diary.js"></script>
   <script src="filefind.js"></script>
   <script src="tempkeep.js"></script>
   <script src="app.js"></script>

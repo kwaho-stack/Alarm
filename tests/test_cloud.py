@@ -232,7 +232,7 @@ class CloudTest(unittest.TestCase):
         self.c.live = True
         self.c._drop_live()
         self.c.sync()
-        self.assertEqual(self.fs.queries, ["events", "lunar", "memos"])
+        self.assertEqual(self.fs.queries, ["events", "lunar", "memos", "diary"])
 
     def test_memo_save_waits_before_upload(self):
         self.c.load_for_ui("memos")
@@ -319,7 +319,7 @@ class LiveTest(unittest.TestCase):
 
     def test_targets_query_since(self):
         t = cloud.listen_targets("U1", "2026-12-08T00:00:00Z")
-        self.assertEqual([m["addTarget"]["targetId"] for m in t], [2, 4, 6])
+        self.assertEqual([m["addTarget"]["targetId"] for m in t], [2, 4, 6, 8])
         self.assertEqual(t[2]["addTarget"]["query"]["structuredQuery"]["from"][0]["collectionId"], "memos")
         self.assertEqual(t[1]["addTarget"]["query"]["parent"], cloud.FS_ROOT + "/users/U1")
         self.assertEqual(t[1]["addTarget"]["query"]["structuredQuery"]["from"][0]["collectionId"], "lunar")

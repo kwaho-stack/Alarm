@@ -111,6 +111,7 @@
   let greetIdx = 0;
   // 창이 트레이로 내려갈 때 호출 — 안 보이는 동안 바꿔 두어 다시 열면 이미 바뀌어 있음
   window.onHidden = function () {
+    if (window.Diary) window.Diary.pause();
     if (window.Memo) window.Memo.flush();   // 창을 내리면 미뤄 둔 메모를 바로 올림
     let i = greetIdx;
     while (i === greetIdx) i = Math.floor(Math.random() * GREETINGS.length);
@@ -119,7 +120,7 @@
     refresh();
     if (window.Files) window.Files.pause();   // 안 보이는 동안 파일 목록을 다시 찾지 않음
   };
-  window.onShown = function () { if (window.Files) window.Files.resume(); if (window.Keep) window.Keep.resume(); };
+  window.onShown = function () { if (window.Diary) window.Diary.resume(); if (window.Files) window.Files.resume(); if (window.Keep) window.Keep.resume(); };
 
   // ---------- 조작 ----------
   function wire() {
@@ -132,11 +133,13 @@
       $("#panel-calendar").hidden = b.dataset.tab !== "calendar";
       $("#panel-todo").hidden = b.dataset.tab !== "todo";
       $("#panel-memo").hidden = b.dataset.tab !== "memo";
+      $("#panel-diary").hidden = b.dataset.tab !== "diary";
       $("#panel-files").hidden = b.dataset.tab !== "files";
       $("#panel-keep").hidden = b.dataset.tab !== "keep";
       if (b.dataset.tab === "calendar") renderCal(); else closePop();
       if (window.Todo) { if (b.dataset.tab === "todo") window.Todo.show(); else window.Todo.hide(); }
       if (window.Memo) { if (b.dataset.tab === "memo") window.Memo.show(); else window.Memo.hide(); }
+      if (window.Diary) { if (b.dataset.tab === "diary") window.Diary.show(); else window.Diary.hide(); }
       if (window.Files) { if (b.dataset.tab === "files") window.Files.show(); else window.Files.hide(); }
       if (window.Keep) { if (b.dataset.tab === "keep") window.Keep.show(); else window.Keep.hide(); }
       $("#topbar-title").textContent = b.textContent.trim();
@@ -494,6 +497,7 @@
     if (!info) return;
     setAccount(info.account);
     if (window.Memo) window.Memo.setAccount(!!info.account);
+    if (window.Diary) window.Diary.cloud(info);
     const lg = info.login || {};
     const err = $("#login-err");
     if (lg.state === "done" && info.account && !$("#login-step-wait").hidden) {
@@ -534,6 +538,7 @@
     calLoaded = false; lunLoaded = false;
     if (!$("#panel-calendar").hidden) renderCal(); else loadEvents();
     if (window.Memo) window.Memo.reload();
+    if (window.Diary) window.Diary.reload();
   };
   function wireLogin() {
     const call = async (name) => { const a = api(); if (!a || !a[name]) return null; try { return await a[name](); } catch (e) { return null; } };
@@ -1619,6 +1624,7 @@
       window.Todo.init(preview ? null : api(), preview);
     }
     if (window.Memo) window.Memo.init(preview ? null : api(), preview);
+    if (window.Diary) window.Diary.init(preview ? null : api(), preview);
     if (window.Files) window.Files.init(preview ? null : api(), preview);
     if (window.Keep) window.Keep.init(preview ? null : api(), preview);
     $("#keylock-unavail").hidden = desktop;
