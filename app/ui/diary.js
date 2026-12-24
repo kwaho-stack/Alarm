@@ -9,6 +9,9 @@
   const RELOCK = [["now", "나가면 바로"], ["5", "5분 뒤"], ["quit", "프로그램 끌 때"]];
   const BOXES = [["sit", "상황", "무슨 일이 있었나요?"], ["emo", "감정", "어떤 마음이 들었나요?"], ["body", "신체 감각", "몸은 어떻게 느꼈나요?"],
     ["want", "욕구", "무엇을 바랐나요?"], ["fix", "해결 방법", "할 수 있는 일은 무엇일까요?"], ["worst", "최악의 상황", "가장 걱정되는 일은요?"]];
+  const STEPS = [["오늘 하루는 어땠나요?", "생각나는 대로 가볍게 적어요"], ["좋았던 일을 떠올려 봐요", "하나만 적어도 충분해요"],
+    ["마음에 걸리는 일이 있었나요?", "없으면 그냥 넘어가도 괜찮아요"], ["그 일을 어떻게 풀어 볼까요?", "마지막으로 나에게 한마디 남겨요"]];
+  const ORDER = [["w1", "w2", "score"], ["good", "thanks"], ["sit", "emo", "body", "want"], ["fix", "worst", "prob", "pos"]];   // 단계마다 쓰는 순서
   const IC = {
     prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
@@ -19,6 +22,7 @@
   let built = false, showing = false, away = 0;     // showing: 다이어리 탭이 보이는 중 · away: 창이 가려진 때
   let locked = true, pin = false, relock = "5", marks = new Set();
   let day = "", page = 1, seq = 0;
+  let step = 1, edit = false;                       // 마음 기록: 0 한눈에 보기 · 1~4 단계 · edit: 한눈에 보기에서 한 단계만 고치는 중
   let vals = {};                                    // 지금 날의 내용
   let pend = null, timer = 0, saving = null;        // 아직 저장 안 한 칸 {day, patch}
   let typed = "", waitTill = 0, waitTimer = 0, busy = false, resetting = false;
@@ -59,8 +63,14 @@
   const slider = (k, name) => '<div class="dy-sl" data-k="' + k + '" role="slider" tabindex="0" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100">' +
     "<u></u><s></s><em>0</em><em>50</em><em>100</em></div><span class=\"dy-pc\" data-pc=\"" + k + '"></span>';
   const line = (k, ph, max) => '<input class="dy-ln" data-k="' + k + '" type="text" maxlength="' + max + '" placeholder="' + ph + '" autocomplete="off" spellcheck="false" />';
-  const list = (k, ic, t) => '<div class="dy-cd dy-list">' + lab(ic, t) + '<div class="dy-lis dy-lis--' + k + '">' +
-    Array.from({ length: LINES }, (_, i) => '<label class="dy-li"><i></i><input data-k="' + k + '" data-i="' + i + '" type="text" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + t + " " + (i + 1) + '" /></label>').join("") + "</div></div>";
+  const text = (k, ic, t, ph) => '<label class="dy-cd">' + lab(ic, t) + line(k, ph, 60) + "</label>";
+  const box = (b) => '<label class="dy-cd">' + lab(b[0], b[1]) + '<textarea class="dy-bx" data-k="' + b[0] + '" maxlength="1000" spellcheck="false" placeholder="' + b[2] + '"></textarea></label>';
+  const bar = (k, t) => '<div class="dy-cd">' + lab(k, t) + '<div class="dy-r">' + slider(k, t) + "</div></div>";
+  const list = (k, ic, t, ph) => '<div class="dy-cd dy-list">' + lab(ic, t) + '<div class="dy-lis dy-lis--' + k + '">' +
+    Array.from({ length: LINES }, (_, i) => '<label class="dy-li"><i></i><input data-k="' + k + '" data-i="' + i + '" type="text" maxlength="100" autocomplete="off" spellcheck="false"' + (i ? "" : ' placeholder="' + ph + '"') + ' aria-label="' + t + " " + (i + 1) + '" /></label>').join("") + "</div></div>";
+
+  // 한눈에 보기의 한 칸(누르면 그 단계로 가서 고침)
+  const see = (k, ic, t) => '<button type="button" class="dy-see dy-see--' + k + '" data-f="' + k + '" title="눌러서 고치기">' + lab(ic, t) + '<span class="dy-v" data-v="' + k + '"></span></button>';
 
   function build() {
     if (built) return;
@@ -78,13 +88,21 @@
       '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>다이어리</b></span></div>' +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
       '<div class="dy-book" id="dy-book">' +
-        '<div class="dy-pg" id="dy-p1">' +
-          '<div class="dy-cd dy-top"><div class="dy-r">' + lab("sun", "실제 날씨") + line("w1", "적어 보세요", 60) + '</div><div class="dy-r">' + lab("rain", "마음 날씨") + line("w2", "적어 보세요", 60) +
-            '</div><div class="dy-r dy-r--sc">' + lab("score", "오늘의 점수") + slider("score", "오늘의 점수") + "</div></div>" +
-          '<div class="dy-mid"><div class="dy-left">' + list("good", "good", "칭찬할 것") + list("thanks", "thanks", "감사할 것") + "</div>" +
-            '<div class="dy-cd dy-main"><div class="dy-gd">' + BOXES.map((b) => "<label>" + lab(b[0], b[1]) + '<textarea class="dy-bx" data-k="' + b[0] + '" maxlength="1000" spellcheck="false" placeholder="' + b[2] + '"></textarea></label>').join("") +
-            '</div><div class="dy-r">' + lab("prob", "최악의 상황 발생 확률") + slider("prob", "최악의 상황 발생 확률") + "</div></div></div>" +
-          '<div class="dy-r dy-bot"><div class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
+        '<div class="dy-pg dy-steps" id="dy-p1"><div class="dy-sts">' + [
+          '<div class="dy-g2">' + text("w1", "sun", "실제 날씨", "적어 보세요") + text("w2", "rain", "마음 날씨", "적어 보세요") + "</div>" + bar("score", "오늘의 점수"),
+          '<div class="dy-g2">' + list("good", "good", "칭찬할 것", "작은 것도 좋아요") + list("thanks", "thanks", "감사할 것", "떠오르는 대로 적어요") + "</div>",
+          '<div class="dy-g2">' + BOXES.slice(0, 4).map(box).join("") + "</div>",
+          '<div class="dy-g2">' + BOXES.slice(4).map(box).join("") + "</div>" + bar("prob", "최악의 상황 발생 확률") +
+            '<label class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + "</label>",
+        ].map((h, i) => '<section class="dy-st" id="dy-s' + (i + 1) + '"><h3>' + STEPS[i][0] + "</h3><p>" + STEPS[i][1] + '</p><div class="dy-bd">' + h + "</div></section>").join("") + "</div>" +
+          '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-back" type="button">' + IC.prev + ' 이전</button><div class="dy-dots" id="dy-dots">' +
+            STEPS.map((s, i) => '<button type="button" aria-label="' + (i + 1) + "단계 " + s[0] + '"><i></i></button>').join("") + '</div><button class="dy-go" id="dy-fwd" type="button"></button></div></div>' +
+        '<div class="dy-pg" id="dy-ov" hidden>' +
+          '<div class="dy-cd dy-top">' + see("w1", "sun", "실제 날씨") + see("w2", "rain", "마음 날씨") + see("score", "score", "오늘의 점수") + "</div>" +
+          '<div class="dy-mid"><div class="dy-cd dy-left">' + see("good", "good", "칭찬할 것") + see("thanks", "thanks", "감사할 것") + "</div>" +
+            '<div class="dy-cd dy-main">' + BOXES.map((b) => see(b[0], b[0], b[1])).join("") +
+              '<button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button></div></div>' +
+          '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
         '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기장</h3><p id="dy-sub"></p>' +
           '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div></div>' +
@@ -133,7 +151,67 @@
       if (el.value !== v && !(soft && el === document.activeElement)) el.value = v;
       if (el.dataset.i !== undefined) dotLine(el);
     });
-    count();
+    count(); overview();
+  }
+  // ---------- 마음 기록: 네 번에 나눠 쓰고, 다 쓰면 한눈에 보기 ----------
+  const has = (k) => (k === "score" || k === "prob" ? vals[k] >= 0 : Array.isArray(vals[k]) ? vals[k].some((x) => x.trim()) : !!(vals[k] || "").trim());
+  const reached = () => ORDER.reduce((n, ks, i) => (ks.some(has) ? i + 1 : n), 0);      // 어디까지 썼는지(0: 아직 안 씀)
+  /** 한눈에 보여 줄 날: 끝까지 썼거나, 조금이라도 쓴 지난 날 */
+  const finished = () => reached() > 0 && (!!vals.done || day < today());
+  function overview() {
+    $$("#dy-ov [data-v]").forEach((el) => {
+      const k = el.dataset.v, v = vals[k];
+      el.textContent = "";
+      el.classList.toggle("is-no", !has(k));
+      if (!has(k)) el.textContent = k === "score" || k === "prob" ? "–" : "아직 안 적었어요";
+      else if (Array.isArray(v)) v.filter((x) => x.trim()).forEach((x) => { const i = document.createElement("i"); i.textContent = x; el.appendChild(i); });
+      else if (typeof v === "number") { const s = document.createElement("small"); s.textContent = "%"; el.append(String(v), s); }
+      else el.textContent = v;
+    });
+    $("#dy-ovbar").style.setProperty("--v", Math.max(0, has("prob") ? vals.prob : 0) + "%");
+  }
+  function paintStep() {
+    $("#dy-back").classList.toggle("is-gone", edit || step === 1);
+    $("#dy-fwd").innerHTML = edit ? "다 고쳤어요" : (step === 4 ? "일기 " : "다음 ") + IC.next;
+    $$("#dy-dots button").forEach((b, i) => { b.classList.toggle("is-on", i + 1 === step); b.setAttribute("aria-current", i + 1 === step ? "step" : "false"); });
+  }
+  /** 그 칸에 커서(글 끝). 줄이 여럿이면 처음 빈 줄 */
+  function focusOn(k) {
+    const all = $$('#dy-p1 [data-k="' + k + '"]'), el = all.find((x) => x.dataset.i !== undefined && !x.value.trim()) || all[0];
+    el.focus({ preventScroll: true });                // 넘어가는 중에 저절로 옆으로 밀리지 않게, 위아래만 직접 맞춤
+    if (el.value) el.setSelectionRange(el.value.length, el.value.length);
+    const pg = $("#dy-p1"), a = el.getBoundingClientRect(), b = pg.getBoundingClientRect();
+    if (a.bottom > b.bottom - 24) pg.scrollTop += a.bottom - b.bottom + 24; else if (a.top < b.top + 60) pg.scrollTop -= b.top + 60 - a.top;
+  }
+  /** n 단계로(0 은 한눈에 보기). f: 커서를 둘 칸 */
+  function goStep(n, f, now) {
+    const old = step;
+    if (n === 0) { edit = false; overview(); }
+    step = n;
+    if (n) paintStep();
+    if (page === 1) {
+      if (!old !== !n) slide(old ? $("#dy-p1") : $("#dy-ov"), n ? $("#dy-p1") : $("#dy-ov"), n ? 1 : -1, now, settle);
+      else if (old !== n) slide($("#dy-s" + old), $("#dy-s" + n), n > old ? 1 : -1, now, settle);
+      else settle();
+      if (n && old !== n) $("#dy-p1").scrollTop = 0;
+      if (!n) $("#dy-ov").scrollTop = 0;
+    }
+    if (f) focusOn(f);
+  }
+  function finish() {
+    if (reached() && !vals.done) change("done", true);
+    turn(2);
+    $(".dy-tx").focus({ preventScroll: true });
+  }
+  function forward() {
+    if (edit) goStep(0);
+    else if (step < 4) goStep(step + 1, ORDER[step][0]);
+    else finish();
+  }
+  /** 엔터: 다음 칸으로. 단계의 마지막 칸이면 다음 단계로 */
+  function nextField(k) {
+    const ks = ORDER[step - 1], nk = ks[ks.indexOf(k) + 1];
+    if (nk) focusOn(nk); else forward();
   }
   function paintLock() {
     const b = $("#dy-lk");
@@ -173,17 +251,24 @@
     if (my !== seq || !showing) return;
     if (!setState(st)) { locked = true; wipe(); view(); lockMsg("다이어리를 열지 못했어요. 잠시 뒤 다시 들어와 주세요", true); return; }
     if (locked) { wipe(); view(); return; }
-    if (!keep || !day) { const t = today(); if (day !== t) page = 1; day = t; }
-    await load(day);
+    if (keep && day) { await load(day, "same"); return; }
+    const t = today(), back = day === t;
+    if (!back) page = 1;
+    day = t;
+    await load(day, back ? "tab" : "");
   }
-  async function load(d) {
+  /** how: "same" 보던 화면 그대로 · "tab" 다른 탭에 다녀옴(쓰던 단계는 그대로) · 없으면 처음부터 고름 */
+  async function load(d, how) {
     const my = ++seq;
     const v = await call("diary_day", d);
     if (my !== seq || !showing) return;
     if (!v) { locked = true; wipe(); view(); return; }
     day = d; vals = v;
-    paintDay(); fill(false); turn(page, true);
-    $("#dy-p1").scrollTop = 0; $(".dy-tx").scrollTop = 0;
+    paintDay(); fill(false);
+    if (how !== "same") { const f = finished() ? 0 : Math.max(1, reached()); edit = false; step = how === "tab" && step && f ? step : f; }
+    if (step) paintStep();
+    turn(page, true);
+    if (how !== "same") $("#dy-p1").scrollTop = $("#dy-ov").scrollTop = $(".dy-tx").scrollTop = 0;
     view(); dot();
   }
   async function go(d) {
@@ -231,19 +316,31 @@
 
   // ---------- 마음 기록 ↔ 일기: 내용이 살짝 옆으로 비키며 스르륵 바뀜(배경은 그대로) ----------
   let moves = [];
-  function turn(n, now) {
-    const old = page; page = n;
-    $$(".dy-seg button").forEach((b) => { const on = +b.dataset.p === n; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", on); });
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim");
+  function slide(from, to, d, now, end) {
     moves.forEach((x) => x.cancel());
     moves = [];
-    const from = $("#dy-p" + old), to = $("#dy-p" + n);
-    const end = () => { moves.forEach((x) => x.cancel()); moves = []; $("#dy-p1").hidden = page !== 1; $("#dy-p2").hidden = page !== 2; };
-    if (now || old === n || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim")) { end(); return; }
+    settle();
+    if (now || from === to || still()) { end(); return; }
     from.hidden = to.hidden = false;
-    const d = n > old ? 1 : -1, o = { duration: 360, easing: "cubic-bezier(.22,.7,.25,1)", fill: "both" };
+    const o = { duration: 360, easing: "cubic-bezier(.22,.7,.25,1)", fill: "both" };
     const gone = { opacity: 0, transform: "translateX(" + -3.5 * d + "%)" }, wait = { opacity: 0, transform: "translateX(" + 4.5 * d + "%)" }, rest = { opacity: 1, transform: "none" };
+    from.style.pointerEvents = "none";
     moves = [from.animate([rest, Object.assign({ offset: 0.45 }, gone), gone], o), to.animate([wait, Object.assign({ offset: 0.2 }, wait), rest], o)];
-    moves[1].onfinish = end;
+    moves[1].onfinish = () => { moves.forEach((x) => x.cancel()); moves = []; end(); };
+  }
+  /** 지금 보일 것만 남김 */
+  function settle() {
+    $("#dy-p1").hidden = page !== 1 || !step; $("#dy-ov").hidden = page !== 1 || !!step; $("#dy-p2").hidden = page !== 2;
+    if (step) for (let i = 1; i <= 4; i++) $("#dy-s" + i).hidden = i !== step;
+    $$("#dy-book .dy-pg, .dy-st").forEach((x) => { x.style.pointerEvents = ""; });
+  }
+  function turn(n, now) {
+    const old = page, was = old === 2 ? $("#dy-p2") : step ? $("#dy-p1") : $("#dy-ov");
+    page = n;
+    $$(".dy-seg button").forEach((b) => { const on = +b.dataset.p === n; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", on); });
+    if (old !== n) { edit = false; if (finished()) { step = 0; overview(); } else if (n === 1) { if (!reached()) step = 1; paintStep(); } }
+    slide(was, n === 2 ? $("#dy-p2") : step ? $("#dy-p1") : $("#dy-ov"), n > old ? 1 : -1, now || old === n, settle);
   }
 
   // ---------- 달력 ----------
@@ -397,11 +494,24 @@
         dotLine(el); change(k, a);
       } else { change(k, el.value); if (k === "text") count(); }
     });
-    book.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing || e.target.dataset.i === undefined) return;
-      const nx = book.querySelector('input[data-k="' + e.target.dataset.k + '"][data-i="' + (+e.target.dataset.i + 1) + '"]');
-      if (nx) { e.preventDefault(); nx.focus(); }
+    $("#dy-p1").addEventListener("keydown", (e) => {
+      const el = e.target, k = el.dataset.k;
+      if (e.key === "Escape" && edit) { goStep(0); return; }
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !k) return;       // Shift+Enter: 칸 안에서 줄 바꾸기
+      e.preventDefault();
+      if (e.repeat) return;
+      const nx = el.dataset.i !== undefined && el.value.trim() && $('#dy-p1 input[data-k="' + k + '"][data-i="' + (+el.dataset.i + 1) + '"]');
+      if (nx) nx.focus(); else nextField(k);
     });
+    $("#dy-ov").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-f]");
+      if (!b) return;
+      edit = true;
+      goStep(ORDER.findIndex((ks) => ks.includes(b.dataset.f)) + 1, b.dataset.f);
+    });
+    $("#dy-back").addEventListener("click", () => goStep(step - 1));
+    $("#dy-fwd").addEventListener("click", forward);
+    $$("#dy-dots button").forEach((b, i) => b.addEventListener("click", () => goStep(i + 1)));
     book.addEventListener("focusout", () => { if (pend) flush(); });
     $$(".dy-sl").forEach((el) => {
       const k = el.dataset.k;

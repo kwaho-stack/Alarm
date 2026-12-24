@@ -140,6 +140,21 @@ class LockTest(Base):
 
 
 class SyncTest(Base):
+    def test_done(self):
+        """끝까지 쓴 표시는 계정에도 오가고, 표시만으로는 쓴 날이 되지 않음. 표시가 없는 예전 글은 다시 올리지 않음."""
+        self.login()
+        self.d.state()
+        self.assertNotIn("done", diary.clean_day({"sit": "가", "done": "x"}))
+        self.assertEqual(self.d.write(D1, {"done": True}), [])
+        self.d.write(D1, {"sit": "가", "done": True})
+        self.fs.put("diary", D2, {"sit": "나", "done": True})
+        self.c.sync(first=True)
+        self.assertIs(self.fs.get("diary", D1)["done"], True)
+        self.assertIs(self.d.day(D2)["done"], True)
+        n = self.fs.commits
+        self.c.sync()
+        self.assertEqual(self.fs.commits, n)
+
     def test_both_ways(self):
         self.login()
         self.d.state()
