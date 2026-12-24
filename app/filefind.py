@@ -7,14 +7,15 @@
 - 그 뒤로는 저장해 둔 목록을 바로 쓴다. 윈도우는 바뀐 폴더가 어디인지만 기억해 두었다가(ReadDirectoryChangesW)
   검색을 시작할 때 그 폴더만 다시 읽는다(sync). 가만히 있을 때는 목록이 바뀌지 않고, 전체를 다시 훑는 것은
   '다시 훑기'를 누를 때만. 기억해 둔 폴더는 fileindex.pending 에도 적어 갑자기 꺼져도 이어서 반영한다.
-  맥은 바뀐 폴더를 알 수 없어서, 켤 때 목록이 오래됐으면(RESCAN_AGE) 뒤에서 전체를 다시 훑는다.
+  맥은 바뀐 폴더를 알 수 없어서, 탭을 열 때 목록이 오래됐으면(RESCAN_AGE) 뒤에서 전체를 다시 훑는다.
 
 메모리(Everything 처럼 빽빽하게): 파일마다 파이썬 객체를 만들지 않는다.
   이름 = 소문자 바이트 덩어리 하나(UTF-8, 이름마다 \\n 으로 끝남) + 대문자였던 자리 표시(글자당 1비트)
   폴더 = 전체 경로 대신 '부모 번호'만 → 경로는 화면에 보일 때 거슬러 올라가 만든다
   크기·날짜·부모·표시 = 숫자 배열
-  정렬한 결과 = 숫자 배열(항목당 4바이트), 파일 찾기를 안 볼 때는 비움
-  → 파일 100만 개에 대략 50MB.
+  정렬한 결과 = 숫자 배열(항목당 4바이트)
+  → 파일 100만 개에 대략 50MB. 이것도 파일 찾기를 보는 동안만: 탭을 떠나면 목록을 통째로 메모리에서 내리고(parked)
+  바뀐 폴더 이름만 기억하다가, 다시 열면 파일에서 읽어(100만 개에 1초 안팎) 그 폴더들만 반영한다.
 
 찾기: 소문자 덩어리에서 bytes.find(C 속도)로 후보를 찾고 조건을 확인한다.
   띄어쓰기 = 모두 포함 · | = 또는 · !낱말 = 빼기 · "띄어 쓴 구절" · * ? = 이름 전체 패턴
@@ -70,6 +71,9 @@ SAVE_EVERY, SAVE_MAX, JOUR_MAX = 600, 6 * 3600, 3000
 MISSED = "?missed"      # 기록 파일에서 '놓친 변화가 있음' 표시
 ALL_AGE = 15            # 전체 목록(빈 검색)은 파일이 바뀌어도 이 초마다만 다시 정렬(100만 개 정렬 ≈ 1초)
 CAT_CODE = {c: i + 1 for i, c in enumerate(CATS)}   # 종류 → 1..6 (0 = 기타)
+PARK_JOUR, PARK_EVERY = 5000, 3600   # 목록을 내려 둔 동안 바뀐 폴더가 이만큼 쌓이면(그래도 이 초에 한 번) 잠깐 올려 정리
+PREP_DELAY = 180         # 목록이 없는 PC: 프로그램을 켜고 이만큼 뒤에 천천히 한 번 만듦
+SYNC_FIRST = 200         # 다시 올릴 때 바뀐 폴더가 이 이하면 반영까지 마친 뒤 보여 줌(보는 중에 줄이 움직이지 않게)
 RESCAN_AGE = 6 * 3600   # (맥) 저장해 둔 목록이 이보다 오래됐으면 켤 때 뒤에서 다시 훑음
 
 
@@ -593,11 +597,13 @@ class Index:
         self.roots = list(roots) if roots else None
         self.lock = threading.RLock()
         self.d = _Data()
-        self.state = "off"            # off → loading → scanning → ready
+        self.state = "off"            # off → loading → scanning → ready ↔ parked(안 보는 동안 목록을 메모리에서 내려 둠)
+        self.hold = True              # 목록을 메모리에 둘지(파일 찾기를 보는 중). False 면 틈날 때 내림
+        self._gentle = False
+        self._building = 0            # 훑어서 저장까지 끝나기 전에는 내리지 않음
         self.ver = 0                  # 내용이 바뀔 때마다 +1(화면이 다시 찾을지 판단)
         self.scan_info = {}           # 훑는 중: {root, n, done, total}
         self.updated = 0.0
-        self._started = False
         self._pending = set()         # 바뀐 폴더(소문자 아닌 원래 경로)
         self._pend_lock = threading.Lock()
         self._scan_gen = 0
@@ -619,13 +625,46 @@ class Index:
 
     # ------------------------------------------------------------ 시작
     def start(self):
-        """화면에서 '파일 찾기'를 처음 열 때 한 번: 저장해 둔 목록을 읽고(없으면 새로 훑기), 감시 시작."""
+        """화면에서 '파일 찾기'를 열 때마다: 내려 둔 목록을 다시 읽고(없으면 새로 훑기), 감시 시작."""
         with self.lock:
-            if self._started:
+            self.hold = True
+            if self.state not in ("off", "parked"):
                 return
-            self._started = True
             self.state = "loading"
         threading.Thread(target=self._boot, name="ff-boot", daemon=True).start()
+
+    def prepare(self, build=True, delay=PREP_DELAY):
+        """프로그램을 켤 때: 저장해 둔 목록이 있으면 읽지 않고 바뀐 폴더만 기억하기 시작.
+        없으면(build) 조금 뒤 낮은 우선순위로 한 번 만들어 저장하고 메모리에서 내림."""
+        with self.lock:
+            if self.state != "off":
+                return
+            self.hold = False
+            if self._saved_ok():
+                self.state = "parked"
+        if self.state == "parked":
+            self.start_watch()
+        elif build:
+            t = threading.Timer(delay, self._prepare)
+            t.daemon = True
+            t.start()
+
+    def _prepare(self):
+        with self.lock:
+            if self.state != "off":           # 그 사이 화면에서 먼저 엶
+                return
+            self.state = "loading"
+        self.start_watch()
+        self.rescan(background=True)
+
+    def _saved_ok(self):
+        """쓸 수 있는 목록 파일이 있는지(머리말만 봄)."""
+        try:
+            with open(self.path, "rb") as f:
+                t = marshal.load(f)
+            return isinstance(t, tuple) and t[0] == VERSION
+        except Exception:
+            return False
 
     def start_watch(self):
         """바뀐 폴더 기억하기 시작. 목록을 읽기 전에 먼저 켜 두어도 됨(그 사이 바뀐 것을 놓치지 않게)."""
@@ -645,30 +684,91 @@ class Index:
                 threading.Thread(target=self._watch, args=(r,), name="ff-watch", daemon=True).start()
         threading.Thread(target=self._tick_loop, name="ff-tick", daemon=True).start()
 
+    def _load(self):
+        """목록 파일 → 메모리. 항목 번호가 달라질 수 있어 epoch 를 올림."""
+        if not self.path or not os.path.exists(self.path):
+            return False
+        try:
+            with open(self.path, "rb") as f:
+                d = _Data.load(f)
+            if d.dead > max(20000, d.n // 5):
+                d = _compacted(d)
+            with self.lock:
+                self.d = d
+                self.ver += 1
+                self.epoch += 1
+                self.updated = os.path.getmtime(self.path)
+            return True
+        except Exception:
+            return False
+
     def _boot(self):
         self.start_watch()
-        loaded = False
-        if self.path and os.path.exists(self.path):
-            try:
-                with open(self.path, "rb") as f:
-                    d = _Data.load(f)
-                if d.dead > max(20000, d.n // 5):
-                    d = _compacted(d)
+        with self._apply_lock:
+            loaded = self._load()
+            if loaded:
+                if len(self._pending) <= SYNC_FIRST:
+                    self._apply()
                 with self.lock:
-                    self.d = d
-                    self.ver += 1
-                    self.updated = os.path.getmtime(self.path)
-                loaded = True
-            except Exception:
-                loaded = False
+                    self.state = "ready"
         if loaded:
-            with self.lock:
-                self.state = "ready"
             if not IS_WIN and time.time() - self.updated > RESCAN_AGE:
                 time.sleep(20)             # 켜자마자 디스크를 긁지 않게 잠깐 쉬고, 꺼져 있던 동안 바뀐 것 맞추기
+                with self.lock:
+                    if self.state != "ready" or not self.hold or self._rescanning:
+                        return             # 그 사이 탭을 떠나 목록을 내림
+                    self._rescanning = True
                 self.rescan(background=True)
         else:
             self.rescan(background=False)
+
+    def unload(self):
+        """안 보는 동안: 목록까지 메모리에서 내림. 아직 저장 안 된 변화는 '바뀐 폴더'로 되돌려 다음에 다시 읽음."""
+        if not self.path:
+            return False
+        with self._apply_lock:
+            if self.hold or self.state != "ready" or self._rescanning or self._building or not os.path.exists(self.path):
+                return False
+            if len(self._jour) > SYNC_FIRST and time.time() - self._saved_at > SAVE_EVERY:
+                self._save()                  # 많이 바뀌었으면 저장해 둬야 다음에 빨리 열림
+            with self.lock:
+                if self.hold or self.state != "ready" or self._rescanning or self._building:
+                    return False
+                self.release()
+                self.d = _Data()
+                self.epoch += 1
+                self.state = "parked"
+                with self._pend_lock:
+                    self._pending |= self._jour
+        return True
+
+    def leave(self):
+        """파일 찾기 탭을 떠남(또는 창을 트레이로 내림)."""
+        with self.lock:
+            self.hold = False
+        self.release()
+        return self.unload()                  # 훑는 중이면 끝난 뒤 _tick 이 내림
+
+    def _tidy_parked(self):
+        """오래 안 열어 바뀐 폴더가 많이 쌓임 → 잠깐 올려 반영·저장하고 다시 내림."""
+        _background_io(True)
+        try:
+            with self._apply_lock:
+                with self.lock:
+                    if self.state != "parked":
+                        return
+                if not self._load():
+                    self._saved_at = time.time()
+                    return
+                with self.lock:
+                    if self.state != "parked":    # 읽는 사이 화면에서 엶 → 그쪽이 이어서 함
+                        return
+                    self.state = "ready"
+                self.sync()
+                self._save()
+            self.unload()
+        finally:
+            _background_io(False)
 
     # ------------------------------------------------------------ 훑기
     def rescan(self, background=True):
@@ -680,6 +780,8 @@ class Index:
             first = self.d.n == 0
             if first:
                 self.state = "scanning"
+            self._building += 1
+        self._gentle = background and first       # 켜고 나서 저절로 만드는 중: 화면에서 열면 바로 제 속도로
         if background:
             _background_io(True)
         try:
@@ -711,6 +813,8 @@ class Index:
                 self.scan_info = {}
             self._save()
         finally:
+            with self.lock:
+                self._building -= 1
             with self._pend_lock:
                 self._rescanning = False
             if background:
@@ -729,11 +833,19 @@ class Index:
             top = 0
         seen_top = 0
         stack = [(rdi, root)]
-        batch = 0
+        batch = turn = 0
         while stack:
             if gen != self._scan_gen:
                 return
             di, path = stack.pop()
+            if live and self._gentle:
+                if self.hold:
+                    self._gentle = False
+                    _background_io(False)
+                else:
+                    turn += 1
+                    if turn % 25 == 0:
+                        time.sleep(0.005)         # 다른 일(알람·화면)에 자주 양보
             rows = _list_dir(path)
             if rows is None:
                 continue
@@ -778,6 +890,9 @@ class Index:
         """기억해 둔 바뀐 폴더만 다시 읽어 목록에 반영 → 달라진 것이 있는지. 검색을 시작할 때 화면이 부름."""
         if self.state != "ready":
             return False
+        return self._apply()
+
+    def _apply(self):
         with self._apply_lock:
             with self._pend_lock:
                 todo = list(self._pending)
@@ -818,6 +933,12 @@ class Index:
         """2초마다: 바뀐 폴더를 기록 파일에 덧붙임. 많이 쌓였거나 오래됐으면 반영해서 목록 파일을 새로 저장."""
         self._write_journal()
         since = time.time() - self._saved_at
+        if self.state == "parked":
+            if len(self._pending) > PARK_JOUR and since > PARK_EVERY:
+                self._tidy_parked()
+            return
+        if not self.hold and self.unload():      # 탭을 떠난 뒤 훑기가 끝남 등
+            return
         if self.state != "ready" or self._rescanning or not self._jour or \
                 not (len(self._jour) > JOUR_MAX and since > SAVE_EVERY or since > SAVE_MAX):
             return
@@ -998,10 +1119,10 @@ class Index:
             self._last_gen += 1
 
     def set_idle(self, on):
-        """창이 트레이로 내려감/다시 뜸."""
+        """창이 트레이로 내려감/다시 뜸(다시 뜨면 파일 찾기 탭을 보고 있을 때만 화면이 start 를 부름)."""
         self.idle = bool(on)
         if on:
-            self.release()
+            self.leave()
 
     def close(self):
         """프로그램을 끝낼 때: 바뀐 폴더 기록만 마저 적음(다음에 켜면 이어서 반영)."""
@@ -1020,6 +1141,8 @@ class Index:
     def search(self, q, cat="", root="", sort="mtime", desc=True, cap=200000):
         t0 = time.perf_counter()
         counts = dict.fromkeys(("all",) + CATS, 0)
+        if self.state in ("loading", "parked"):  # 아직 읽는 중 → 화면은 지금 보이는 것을 그대로 두고 기다림
+            return {"gen": -1, "ep": self.epoch, "total": 0, "counts": counts, "more": False, "ms": 0, "wait": True}
         branches = parse_query(q)
         if not branches:
             return self._search_all(cat, root, sort, desc, t0)
@@ -1350,7 +1473,8 @@ def _background_io(on):
     try:
         import ctypes
         k = ctypes.windll.kernel32
-        k.SetThreadPriority(k.GetCurrentThread(), 0x00010000 if on else 0x00020000)
+        k.GetCurrentThread.restype = ctypes.c_void_p
+        k.SetThreadPriority(ctypes.c_void_p(k.GetCurrentThread()), 0x00010000 if on else 0x00020000)
     except Exception:
         pass
 

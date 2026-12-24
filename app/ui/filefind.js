@@ -32,7 +32,7 @@
   let api = null, preview = false, wired = false, shown = false, started = false;
   let st = { state: "off" }, sep = "\\", isWin = true, canDrag = false;
   let q = "", cat = "", root = "", sort = "name", desc = false;   // 처음엔 Everything 처럼 이름 순
-  let settled = false, syncing = false, typedAt = 0, usedAt = 0;   // settled = 목록이 다 만들어진 뒤 한 번 찾음
+  let enterSeq = 0, settled = false, syncing = false, typedAt = 0, usedAt = 0;   // settled = 목록이 다 만들어진 뒤 한 번 찾음
   let ep = null, stale = false, paused = false, freeT = null, retryAt = 0, lastHtml = null;   // ep = 목록 번호(다르면 항목 번호를 못 씀)
   let gen = -1, total = 0, counts = {}, took = 0, more = false, seq = 0, searchedVer = -1, lastAuto = 0;
   let terms = [];                 // 이름에서 칠할 낱말(소문자)
@@ -139,7 +139,7 @@
     const my = ++seq, ver = st.ver;
     terms = hlTerms(q);
     const r = await call("ff_search", q, cat, root, sort, desc);
-    if (my !== seq || !r) return;
+    if (my !== seq || !r || r.wait) return;   // wait = 목록을 메모리에 올리는 중 → 다 되면 poll 이 다시 찾음
     // 보이는 줄까지 받은 뒤에 한 번에 바꿈(먼저 비우면 화면이 깜빡임)
     const fresh = new Map(), n = r.total || 0;
     if (n && r.gen >= 0) {
@@ -282,6 +282,7 @@
     const s = await call("ff_status");
     if (s) {
       st = Object.assign(st, s);
+      if (st.state === "parked" && shown && !paused) { settled = false; await call("ff_start"); st.state = "loading"; }
       foot();
       if (!q.trim()) empty();
       if (st.state === "ready") {
@@ -295,7 +296,26 @@
       }
     }
     clearTimeout(pollT);
-    if (shown && !paused) pollT = setTimeout(poll, 1000);
+    if (shown && !paused) pollT = setTimeout(poll, st.state === "loading" ? 120 : 1000);
+  }
+  // 탭에 들어올 때(또는 창이 다시 뜰 때): 내려 둔 목록을 메모리에 올림. 그동안 지난 목록은 그대로 보임
+  async function enter() {
+    const my = ++enterSeq;
+    const s = await call("ff_start");
+    if (my !== enterSeq || !shown || paused) return;
+    if (s) {
+      st = s;
+      sep = s.sep || sep;
+      isWin = s.win !== false;
+      canDrag = !!s.drag;
+    }
+    foot(); empty();
+    settled = st.state === "ready";
+    if (st.state !== "loading") {
+      const first = gen < 0 ? run(false) : stale || (ep !== null && st.ep !== ep) ? run(true) : null;   // 처음 열면 전체 목록 · 비워 둔 결과는 다시
+      if (settled) Promise.resolve(first).then(sync);
+    }
+    poll();
   }
 
   // ---------- 고르기 · 열기 ----------
@@ -621,27 +641,14 @@
       api = preview ? fakeApi() : a;
       wire();
     },
-    async show() {
+    show() {
       shown = true;
       wire();
-      if (!started) {
-        started = true;
-        const s = await call("ff_start");
-        if (s) {
-          st = s;
-          sep = s.sep || sep;
-          isWin = s.win !== false;
-          canDrag = !!s.drag;
-        }
-        foot(); empty();
-      }
       clearTimeout(pollT);
       clearTimeout(freeT);
+      started = true;
       paused = false;
-      if (st.state === "ready") settled = true;
-      const first = gen < 0 ? run(false) : stale ? run(true) : null;   // 처음 열면 전체 목록 · 비워 둔 결과는 다시
-      if (settled) Promise.resolve(first).then(sync);
-      poll();
+      enter();
       setTimeout(() => { const i = $("#fs-q"); if (i && !$("#panel-files").hidden) { i.focus(); i.select(); } }, 30);
       paint();
     },
@@ -649,9 +656,9 @@
       shown = false;
       clearTimeout(pollT);
       closeMenu();
-      // 다른 탭에 30초 넘게 있으면 찾은 결과(메모리)를 비움. 금방 돌아오면 그대로
+      // 다른 탭에 1분 넘게 있으면 목록을 메모리에서 내림. 금방 돌아오면 그대로
       clearTimeout(freeT);
-      if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 30000);
+      if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 60000);
     },
     // 창이 트레이로 내려감 / 다시 뜸(파이썬이 부름)
     pause() { paused = true; stale = gen >= 0; clearTimeout(pollT); closeMenu(); },
@@ -659,8 +666,7 @@
       if (!paused) return;
       paused = false;
       if (!shown) return;
-      if (stale) run(true).then(sync); else sync();
-      poll();
+      enter();
     },
   };
 })();

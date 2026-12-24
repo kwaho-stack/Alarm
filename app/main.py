@@ -399,6 +399,24 @@ def trim_memory():
     return bool(k.K32EmptyWorkingSet(k.GetCurrentProcess()))
 
 
+def private_mb():
+    """이 프로그램이 지금 쓰는 메모리(MB, 윈도우). 못 재면 0"""
+    if not sys.platform.startswith("win"):
+        return 0.0
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + \
+                   [(n, ctypes.c_size_t) for n in ("peak_ws", "ws", "qpp", "qp", "qpnp", "qnp", "pf", "peak_pf", "private")]
+    c = Counters()
+    c.cb = ctypes.sizeof(c)
+    k = ctypes.WinDLL("kernel32")
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    k.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+    return c.private / 1048576 if k.K32GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(c), c.cb) else 0.0
+
+
 def bring_to_front(window):
     """트레이 '열기'·두 번째 실행·일정 알림 때 창을 맨 앞으로(잠깐 항상 위 → 해제).
     크기는 그대로: 최소화돼 있으면 최소화 전 상태(보통 크기·최대화)로만 되돌린다."""
@@ -536,12 +554,9 @@ class App:
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
         if sys.platform.startswith("win"):
             threading.Thread(target=lambda: _safe(lambda: self.keep().start()), daemon=True).start()
-        # 파일 찾기를 써 본 PC 면(목록 파일 있음) 켜고 조금 뒤 목록을 읽고 바뀐 것 따라가기 시작
-        if os.path.exists(os.path.join(scheduler.data_dir(), "fileindex.dat")):
-            _safe(self.files().start_watch)          # 바뀐 폴더 기억하기는 바로(목록 읽기는 조금 뒤)
-            t = threading.Timer(30, lambda: _safe(self.files().start))
-            t.daemon = True
-            t.start()
+        # 파일 찾기: 목록은 탭을 열 때만 메모리에 올림. 켤 때는 바뀐 폴더 기억하기만 시작하고,
+        # 목록이 아직 없는 PC 면 몇 분 뒤 천천히 한 번 만들어 둠(맥은 폴더 접근 허용 창이 뜰 수 있어 탭을 열 때)
+        _safe(lambda: self.files().prepare(build=sys.platform.startswith("win")))
 
     # ------------------------------------------------ 곁두리 계정 → 화면 알림
     def _js(self, code):
@@ -644,7 +659,7 @@ class App:
 
     # ------------------------------------------------ 트레이에 있는 동안 메모리 줄이기
     def enter_tray(self, delay=10):
-        """창을 내리고 delay 초가 지나도 그대로면: 파일 찾기 결과 비우기 · 화면 메모리 절약 · 안 쓰는 메모리 돌려주기."""
+        """창을 내리고 delay 초가 지나도 그대로면: 파일 찾기 목록 내리기 · 화면 메모리 절약 · 안 쓰는 메모리 돌려주기."""
         self._tray_gen += 1
         gen = self._tray_gen
 
@@ -1141,8 +1156,8 @@ class JsApi:
         return {"changed": self._app.files().sync()}
 
     def ff_release(self):
-        """파일 찾기 탭을 떠난 지 조금 지남 → 찾은 결과를 비움."""
-        self._app.files().release()
+        """파일 찾기 탭을 떠난 지 조금 지남 → 결과와 목록을 메모리에서 내림."""
+        self._app.files().leave()
         return True
 
     # ep = 찾았을 때의 목록 번호. 그 뒤 목록을 통째로 다시 만들었으면 아무것도 하지 않음(엉뚱한 파일 방지)
@@ -1585,6 +1600,32 @@ def selftest(out_path):
             return "icons " + ",".join(str(len(b)) for b in got)
         return "ok"
     check("filefind", _filefind)
+
+    def _filepark():
+        # 탭을 떠나면 목록이 메모리에서 내려가는지(파일 30만 개짜리 가짜 목록)
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ix = filefind.Index(path=os.path.join(td, "ix.dat"), roots=[td])
+            top = ix.d.add_top(td)
+            for i in range(300000):
+                ix.d.add(f"업무 보고서 {i:06d}.hwpx", top, False, i, i)
+            ix.state = "ready"
+            ix._save()
+            ix.search("")
+            a = private_mb()
+            assert ix.leave() and ix.state == "parked" and ix.d.n == 0
+            b = private_mb()
+            ix._watching = True          # 시험이라 실제 감시는 켜지 않음
+            t = time.time()
+            ix.start()
+            while ix.state != "ready" and time.time() - t < 20:
+                time.sleep(0.01)
+            t = time.time() - t
+            assert ix.search("299999")["total"] == 1
+            if a:
+                assert a - b > 10, (a, b)
+            return f"ok; {a:.0f} -> {b:.0f} MB, reload {t:.2f}s"
+    check("filefind-park", _filepark)
 
     def _tempkeep():
         # 임시 파일 보관함: 실제 폴더 감시 → 고쳐 저장한 문서만 사본이 남는지

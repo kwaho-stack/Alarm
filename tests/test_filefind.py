@@ -216,7 +216,125 @@ class FileFindTest(unittest.TestCase):
         self.assertIsNone(self.ix.rows(r["gen"], 0, 10))
         self.assertIsNone(self.ix._allc)
         self.ix.set_idle(False)
+        self.assertEqual(self.ix.state, "parked")
+        self.open()
         self.assertEqual(self.ix.search("")["total"], r["total"])
+
+    def open(self, ix=None):
+        """탭 열기(감시·2초 확인 스레드는 켜지 않고)"""
+        ix = ix or self.ix
+        ix._watching = True
+        ix.start()
+        end = time.time() + 10
+        while ix.state != "ready" and time.time() < end:
+            time.sleep(0.005)
+        self.assertEqual(ix.state, "ready")
+
+    def test_unloaded_when_not_viewed(self):
+        """탭을 떠나면 목록을 메모리에서 내리고, 다시 열면 그동안 바뀐 것까지 반영해서 보임"""
+        self.ix.rescan(background=False)
+        work = os.path.join(self.root, "업무")
+        r = self.ix.search("최종")
+        k = self.ix.rows(r["gen"], 0, 1)[0]["k"]
+        touch(os.path.join(work, "저장 전.hwp"))
+        self.ix.touch(work)
+        self.ix.sync()                                       # 메모리에만 반영됨(목록 파일에는 아직)
+        self.assertFalse(self.ix.unload())                   # 보는 중에는 안 내림
+        self.assertTrue(self.ix.leave())
+        self.assertEqual((self.ix.state, self.ix.d.n), ("parked", 0))
+        self.assertTrue(self.ix.search("최종")["wait"])
+        self.assertIsNone(self.ix.rows(r["gen"], 0, 1))
+        self.assertEqual(self.ix.item_path(k, r["ep"]), "")
+        self.assertFalse(self.ix.sync())
+        touch(os.path.join(work, "내려 둔 사이.hwp"))
+        self.ix.touch(work)
+        self.ix._tick()
+        self.assertEqual(self.ix.state, "parked")
+        self.open()
+        self.assertEqual(self.names("저장 전")[0], ["저장 전.hwp"])
+        self.assertEqual(self.names("사이")[0], ["내려 둔 사이.hwp"])
+        self.assertEqual(self.ix.item_path(k, r["ep"]), "")  # 옛 번호는 끝까지 안 씀
+
+    def test_prepare(self):
+        """켤 때: 목록이 없으면 한 번 만들어 저장하고 내림, 있으면 읽지 않음"""
+        self.ix._watching = True
+        self.ix.prepare(build=False)
+        self.assertEqual(self.ix.state, "off")
+        self.ix.prepare(delay=0.01)
+        end = time.time() + 10
+        while not (self.ix.state == "ready" and not self.ix._building) and time.time() < end:
+            time.sleep(0.005)
+        self.ix._tick()
+        self.assertEqual((self.ix.state, self.ix.d.n), ("parked", 0))
+        ix = filefind.Index(path=self.ix.path, roots=[self.root])
+        ix._watching = True
+        ix.prepare(delay=0.01)
+        self.assertEqual((ix.state, ix.d.n), ("parked", 0))
+        self.open(ix)
+        self.assertEqual(ix.search("최종")["total"], 1)
+        # 망가진 목록 파일이면 새로 만듦
+        with open(self.ix.path, "wb") as f:
+            f.write(b"broken")
+        ix = filefind.Index(path=self.ix.path, roots=[self.root])
+        ix._watching = True
+        ix.prepare(build=False)
+        self.assertEqual(ix.state, "off")
+        self.open(ix)
+        self.assertEqual(ix.search("최종")["total"], 1)
+
+    def test_not_unloaded_before_saved(self):
+        """다 만들어 저장하기 전·저장에 실패했을 때는 내리지 않음"""
+        self.ix.hold = False
+        real, seen = self.ix._save, []
+        self.ix._save = lambda: seen.append(self.ix.unload())
+        self.ix.rescan(background=False)
+        self.assertEqual(seen, [False])
+        self.assertFalse(self.ix.unload())
+        self.ix._save = real
+        self.ix._save()
+        self.assertTrue(self.ix.unload())
+
+    def test_parked_journal_is_tidied(self):
+        """오래 안 열어 바뀐 폴더가 쌓이면 잠깐 올려 정리하고 다시 내림"""
+        self.ix.rescan(background=False)
+        self.ix.leave()
+        work = os.path.join(self.root, "업무")
+        touch(os.path.join(work, "쌓인 것.hwp"))
+        self.ix.touch(work)
+        old = filefind.PARK_JOUR
+        filefind.PARK_JOUR = 0
+        try:
+            self.ix._tick()
+            self.assertEqual(len(self.ix._pending), 1)       # 한 시간에 한 번만
+            self.ix._saved_at = 0
+            self.ix._tick()
+        finally:
+            filefind.PARK_JOUR = old
+        self.assertEqual((self.ix.state, self.ix.d.n, self.ix._pending, self.ix._jour), ("parked", 0, set(), set()))
+        self.open()
+        self.assertEqual(self.names("쌓인")[0], ["쌓인 것.hwp"])
+
+    def test_open_and_leave_quickly(self):
+        """탭을 빠르게 들락날락해도 마지막 상태로 맞춰짐"""
+        import threading
+        self.ix.rescan(background=False)
+        self.ix._watching = True
+        stop = time.time() + 1.5
+
+        def tick():
+            while time.time() < stop:
+                self.ix._tick()
+        t = threading.Thread(target=tick)
+        t.start()
+        while time.time() < stop:
+            self.ix.start()
+            time.sleep(0.001)
+            self.ix.search("보고서")
+            self.ix.leave()
+        t.join()
+        self.open()
+        self.assertEqual(self.ix.search("최종")["total"], 1)
+        self.assertTrue(self.ix.leave())
 
     def test_sync_only_when_asked(self):
         """바뀐 폴더는 기억만 해 두고, sync 를 부를 때만 목록에 반영."""
