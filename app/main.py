@@ -1356,7 +1356,8 @@ def selftest(out_path):
         box = cloud._protect("마음".encode("utf-8"))
         assert cloud._unprotect(box).decode("utf-8") == "마음"
         assert box.startswith("dpapi:") or not sys.platform.startswith("win"), box[:8]
-        lost = [n for n in diary.ICONS if not (ROOT / "ui" / "emoji" / (n + ".svg")).exists()]
+        pics = (ROOT / "ui" / "emoji.js").read_text(encoding="utf-8")
+        lost = [n for n in diary.ICONS if f"  {n}: \"<svg " not in pics]
         assert not lost, lost
         lock = diary.make_lock("1234")
         t = time.time()

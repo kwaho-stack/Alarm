@@ -1,3 +1,0 @@
-이 폴더의 그림(*.svg)은 Google Noto Emoji 입니다. (https://github.com/googlefonts/noto-emoji)
-Copyright Google LLC. Licensed under the Apache License, Version 2.0.
-https://www.apache.org/licenses/LICENSE-2.0

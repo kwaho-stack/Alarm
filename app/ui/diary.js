@@ -61,7 +61,7 @@
   }
 
   // ---------- 화면 만들기 ----------
-  const lab = (ic, t) => '<span class="dy-lab"><img src="emoji/' + ic + '.svg" alt="" draggable="false" />' + t + "</span>";
+  const lab = (ic, t) => '<span class="dy-lab"><img src="data:image/svg+xml,' + encodeURIComponent(window.DY_EMOJI[ic]) + '" alt="" draggable="false" />' + t + "</span>";
   const slider = (k, name) => '<div class="dy-sl" data-k="' + k + '" role="slider" tabindex="0" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100">' +
     "<u></u><s></s><em>0</em><em>50</em><em>100</em></div><span class=\"dy-pc\" data-pc=\"" + k + '"></span>';
   const unit = (k) => (k === "score" ? "점" : "%");
