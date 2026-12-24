@@ -1356,12 +1356,12 @@ def selftest(out_path):
         box = cloud._protect("마음".encode("utf-8"))
         assert cloud._unprotect(box).decode("utf-8") == "마음"
         assert box.startswith("dpapi:") or not sys.platform.startswith("win"), box[:8]
-        n = len(list((ROOT / "ui" / "emoji").glob("*.svg")))
-        assert n == 13, n
+        lost = [n for n in diary.ICONS if not (ROOT / "ui" / "emoji" / (n + ".svg")).exists()]
+        assert not lost, lost
         lock = diary.make_lock("1234")
         t = time.time()
         assert diary._hash("1234", lock["salt"]) == lock["hash"]
-        return f"{box.split(':')[0]}, {n} emoji, pin {time.time() - t:.2f}s"
+        return f"{box.split(':')[0]}, {len(diary.ICONS)} emoji, pin {time.time() - t:.2f}s"
     check("diary", _diary)
 
     def _resource_hooks():

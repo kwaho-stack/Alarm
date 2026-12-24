@@ -25,6 +25,7 @@ import scheduler
 LINES = 6                    # 칭찬할 것 · 감사할 것 줄 수
 TEXTS = {"w1": 60, "w2": 60, "sit": 1000, "emo": 1000, "body": 1000, "want": 1000, "fix": 1000, "worst": 1000,
          "pos": 200, "text": 20000}
+ICONS = ("sun", "rain", "score", "good", "thanks", "sit", "emo", "body", "want", "worst", "real", "prob", "fix", "pos")   # ui/emoji 의 그림
 ONE_LINE = ("w1", "w2", "pos")
 LINE_MAX = 100
 RELOCK = ("now", "5", "quit")  # 다시 잠그기: 나가면 바로 · 5분 뒤 · 프로그램 끌 때

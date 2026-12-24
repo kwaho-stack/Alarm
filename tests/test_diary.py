@@ -139,6 +139,16 @@ class LockTest(Base):
         self.assertTrue(self.fs.get("diary", "lock")["deleted"])
 
 
+class IconTest(unittest.TestCase):
+    def test_icons(self):
+        """화면이 쓰는 그림이 폴더에 빠짐없이 있고, 자체 점검(main.py)이 보는 목록과 같음."""
+        ui = os.path.join(os.path.dirname(os.path.abspath(diary.__file__)), "ui")
+        self.assertEqual({f[:-4] for f in os.listdir(os.path.join(ui, "emoji")) if f.endswith(".svg")}, set(diary.ICONS))
+        with open(os.path.join(ui, "diary.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertEqual([n for n in diary.ICONS if '"%s"' % n not in js], [])
+
+
 class SyncTest(Base):
     def test_real(self):
         """나중에 생긴 칸: 비면 두지 않고, 이것만 써도 쓴 날. 계정에도 오감."""
