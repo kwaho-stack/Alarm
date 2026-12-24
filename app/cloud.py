@@ -19,7 +19,7 @@
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
   users/{uid}/memos/{id}  = {title, body, pin, at, deleted, updatedAt}      (메모장 — PC 끼리)
-  users/{uid}/diary/{날짜} = {마음 기록 · 일기, deleted, updatedAt} · diary/lock = 비밀번호 지문      (심리 다이어리 — PC 끼리)
+  users/{uid}/diary/{날짜} = {마음 기록 · 일기, deleted, updatedAt} · diary/lock = 비밀번호 지문      (다이어리 — PC 끼리)
   users/{uid}/meta/sync   = {events, lunar, memos, diary: 고친 횟수}   (올릴 때마다 그 모음 +1)
   1) 받기: 마지막으로 받은 뒤 바뀐 문서만(updatedAt 기준) → 이 PC 파일에 반영(지움 = deleted)
   2) 올리기: 마지막으로 서버와 맞춘 내용(synced)과 다른 것만 올림, 없어진 것은 deleted 로

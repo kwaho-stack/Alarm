@@ -497,7 +497,7 @@ class App:
         if self.policy.state.get("mode") == policy.BAN:
             self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
         self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
-        self.diary = diary.Diary(self.cloud)        # 심리 다이어리(비밀번호를 풀었는지도 여기서 기억)
+        self.diary = diary.Diary(self.cloud)        # 다이어리(비밀번호를 풀었는지도 여기서 기억)
         self._keep = None                           # 임시 파일 보관함(처음 쓸 때 만듦)
         self._tray_gen = 0                          # 트레이로 내려가거나 다시 뜰 때마다 +1
 
@@ -879,7 +879,7 @@ class JsApi:
             self._app.cloud.flush()
         return True
 
-    # ---- 심리 다이어리(하루에 한 장. 잠겨 있으면 내용을 넘기지 않음)
+    # ---- 다이어리(하루에 한 장. 잠겨 있으면 내용을 넘기지 않음)
     def diary_state(self):
         return self._app.diary.state() if self._app.activated else None
 

@@ -1537,7 +1537,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .kp-v { grid-template-columns: minmax(0, 1fr) 62px auto; column-gap: 10px; padding: 0 40px 0 52px; }
 }
 
-/* ============================================================ 심리 다이어리 */
+/* ============================================================ 다이어리 */
 .dy-panel { position: relative; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px;
   display: flex; flex-direction: column; box-sizing: border-box; }
 .dy-panel button { border: 0; background: transparent; font: inherit; color: inherit; }
@@ -1566,12 +1566,10 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-lk svg { width: 18px; height: 18px; stroke-width: 1.8; }
 .dy-panel .dy-lk.is-on { background: var(--accent-soft); color: var(--accent-press); }
 
-.dy-book { position: relative; flex: 1; min-height: 0; margin: 0 0 18px; container: dybook / inline-size; }
-.dy-pg { position: relative; box-sizing: border-box; border-radius: 20px; padding: 10px; display: flex; flex-direction: column; gap: 10px;
-  background: radial-gradient(90% 80% at 0 0, #ece6ff 0, #ece6ff00 70%), radial-gradient(80% 90% at 100% 100%, #fde9f1 0, #fde9f100 70%), #eff1fd; }
+.dy-book { position: relative; flex: 1; min-height: 0; margin: 0 0 18px; border-radius: 20px; overflow: hidden; container: dybook / inline-size; }
+.dy-pg { position: relative; box-sizing: border-box; border-radius: 20px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.dy-book, .dy-lock { background: radial-gradient(90% 80% at 0 0, #ece6ff 0, #ece6ff00 70%), radial-gradient(80% 90% at 100% 100%, #fde9f1 0, #fde9f100 70%), #eff1fd; }
 .dy-book .dy-pg { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(47, 43, 74, 0.18) transparent; }
-#dy-p1 { transform-origin: 0 50%; }
-#dy-p1.is-turn { z-index: 2; overflow: hidden; box-shadow: 0 10px 40px rgba(70, 55, 150, 0.22); pointer-events: none; }
 .dy-cd { flex: none; padding: 14px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 2px rgba(70, 55, 150, 0.04), 0 6px 20px rgba(70, 55, 150, 0.06); }
 .dy-r { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .dy-lab { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 13.5px; font-weight: 700; line-height: 21px; letter-spacing: -0.01em; white-space: nowrap; color: #2f2b4a; }

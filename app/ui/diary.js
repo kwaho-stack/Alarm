@@ -1,4 +1,4 @@
-/* 심리 다이어리 — 하루에 두 장(마음 기록 · 나를 감싸주는 일기장). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
+/* 다이어리 — 하루에 두 장(마음 기록 · 나를 감싸주는 일기장). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
    비밀번호를 걸면 잠긴 동안에는 파이썬이 내용을 아예 넘기지 않는다. */
 (function () {
   "use strict";
@@ -75,7 +75,7 @@
         '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">나를 감싸주는 일기장</button></div>' +
         '<button class="dy-lk" id="dy-lk" type="button" aria-label="다이어리 비밀번호"></button>' +
       "</div>" +
-      '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>심리 다이어리</b></span></div>' +
+      '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>다이어리</b></span></div>' +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
       '<div class="dy-book" id="dy-book">' +
         '<div class="dy-pg" id="dy-p1">' +
@@ -229,19 +229,21 @@
     dot();
   }
 
-  // ---------- 책장 넘기기 ----------
+  // ---------- 마음 기록 ↔ 일기: 내용이 살짝 옆으로 비키며 스르륵 바뀜(배경은 그대로) ----------
+  let moves = [];
   function turn(n, now) {
     const old = page; page = n;
     $$(".dy-seg button").forEach((b) => { const on = +b.dataset.p === n; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", on); });
-    const a = $("#dy-p1"), b = $("#dy-p2");
-    a.getAnimations().forEach((x) => x.cancel());
-    const end = () => { a.hidden = page !== 1; b.hidden = page !== 2; a.classList.remove("is-turn"); };
+    moves.forEach((x) => x.cancel());
+    moves = [];
+    const from = $("#dy-p" + old), to = $("#dy-p" + n);
+    const end = () => { moves.forEach((x) => x.cancel()); moves = []; $("#dy-p1").hidden = page !== 1; $("#dy-p2").hidden = page !== 2; };
     if (now || old === n || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim")) { end(); return; }
-    a.hidden = b.hidden = false;
-    a.classList.add("is-turn");
-    const flat = { transform: "perspective(3200px) rotateY(0deg)", opacity: 1 }, up = { transform: "perspective(3200px) rotateY(-88deg)", opacity: 0.35 };
-    const an = a.animate(n === 2 ? [flat, up] : [up, flat], { duration: 460, easing: n === 2 ? "cubic-bezier(.45,.05,.75,.5)" : "cubic-bezier(.2,.5,.4,1)" });
-    an.onfinish = end;
+    from.hidden = to.hidden = false;
+    const d = n > old ? 1 : -1, o = { duration: 360, easing: "cubic-bezier(.22,.7,.25,1)", fill: "both" };
+    const gone = { opacity: 0, transform: "translateX(" + -3.5 * d + "%)" }, wait = { opacity: 0, transform: "translateX(" + 4.5 * d + "%)" }, rest = { opacity: 1, transform: "none" };
+    moves = [from.animate([rest, Object.assign({ offset: 0.45 }, gone), gone], o), to.animate([wait, Object.assign({ offset: 0.2 }, wait), rest], o)];
+    moves[1].onfinish = end;
   }
 
   // ---------- 달력 ----------
@@ -311,8 +313,8 @@
       else if (s === "again") t = "확인을 위해 한 번 더 눌러 주세요";
       else if (s === "relock") t = "다이어리에서 나간 뒤 언제 다시 물어볼지 골라 주세요";
       else if (!set) t = "새 비밀번호 네 자리를 눌러 주세요";
-      else if (account) t = "심리 다이어리에 들어갈 때 물어봐요. 잊어버리면 구글 로그인으로 다시 정할 수 있어요.";
-      else t = "심리 다이어리에 들어갈 때 물어봐요. 지금은 로그인하지 않아서, 잊어버리면 다시 정할 수 없어요.";
+      else if (account) t = "다이어리에 들어갈 때 물어봐요. 잊어버리면 구글 로그인으로 다시 정할 수 있어요.";
+      else t = "다이어리에 들어갈 때 물어봐요. 지금은 로그인하지 않아서, 잊어버리면 다시 정할 수 없어요.";
     }
     const p = $("#dy-dp");
     p.textContent = t;
