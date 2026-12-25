@@ -1347,7 +1347,7 @@ def selftest(out_path):
         css = (ROOT / "ui" / "style.css").read_text(encoding="utf-8")
         assert "://" not in css, "style.css 가 인터넷에서 무언가를 받음"
         sizes = {f: (ROOT / "ui" / "fonts" / f).stat().st_size
-                 for f in ("PretendardVariable.woff2", "WantedSansVariable.woff2")}
+                 for f in ("PretendardVariable.woff2", "WantedSansVariable.woff2", "GowunBatang-Bold.woff2")}
         return sizes
     check("fonts (local)", _fonts)
 
