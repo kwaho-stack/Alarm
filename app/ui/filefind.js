@@ -230,7 +230,7 @@
     const busy = st.state === "scanning" || st.state === "loading";
     let html = "";
     if (st.state === "locked") {
-      html = "<h3>비밀번호 인증 후 쓸 수 있어요</h3>";
+      html = "<h3>지금은 쓸 수 없는 버전이에요</h3>";
     } else if (!q.trim()) {
       if (total > 0) {
         html = "";                          // 전체 목록이 보임(Everything 처럼)
@@ -260,7 +260,7 @@
     const busy = st.state === "scanning" || st.state === "loading";
     dot.classList.toggle("busy", busy);
     const drv = (st.roots || []).map((r) => (isWin ? r.replace(/\\$/, "") : r.split("/").pop() || r)).join(" ");
-    if (st.state === "locked") t.textContent = "비밀번호 인증 후 쓸 수 있어요";
+    if (st.state === "locked") t.textContent = "지금은 쓸 수 없는 버전이에요";
     else if (st.state === "loading") t.textContent = "저장해 둔 목록 읽는 중…";
     else if (st.state === "scanning") t.textContent = `목록 만드는 중 · ${fmtN(st.count)}개 · ${(st.scan && st.scan.root) || ""}`;
     else if (st.state === "ready") t.textContent = `파일 ${fmtN(st.count)}개 · ${drv} · ${st.rescanning ? "다시 훑는 중…" : isWin ? (st.missed ? "빠진 파일이 있을 수 있어요" : "검색할 때 바뀐 파일 반영") : ago(st.updated) + " 갱신"}`;

@@ -271,7 +271,6 @@
     const mode = p.mode;
     blk.mode = mode;
     $("#block").hidden = false;
-    $("#lock").hidden = true;
     $("#polwarn").hidden = true;
     const card = $("#block .block__card"), btn = $("#block-btn");
     card.classList.toggle("is-ban", mode === "ban");
@@ -357,27 +356,6 @@
     if (!$("#block").hidden) { location.reload(); return; }   // 풀림 → 처음부터 다시
     showPolWarn(p);
   };
-
-  // ---------- 최초 1회 비밀번호 ----------
-  function waitForUnlock() {
-    return new Promise((resolve) => {
-      const lock = $("#lock"), form = $("#lock-form"), pw = $("#lock-pw"), err = $("#lock-err"), btn = $("#lock-btn");
-      lock.hidden = false;
-      setTimeout(() => pw.focus(), 50);
-      pw.addEventListener("input", () => { err.textContent = ""; pw.classList.remove("is-error"); });
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (!pw.value) { pw.focus(); return; }
-        btn.disabled = true; btn.textContent = "확인 중…";
-        let ok = false;
-        try { ok = preview ? true : !!(await api().unlock(pw.value)).ok; } catch (x) { ok = false; }
-        btn.disabled = false; btn.textContent = "확인";
-        if (ok) { lock.hidden = true; pw.value = ""; resolve(); return; }
-        err.textContent = "비밀번호가 올바르지 않습니다";
-        pw.classList.add("is-error"); pw.select();
-      });
-    });
-  }
 
   // ---------- 설정(톱니바퀴): 업데이트 ----------
   const upd = { latest: null, busy: false, timer: null };
@@ -1599,16 +1577,12 @@
           try { p = await api().policy_recheck(); } catch (x) { p = null; }
           if (p) window.onPolicy(p);
         });
-        let st = await api().get_state();
+        const st = await api().get_state();
         if (st && st.blocked) {
           showBlock(st.blocked);
           return;                          // 막힌 버전: 아무것도 열지 않음
         }
         try { showPolWarn(await api().policy_state()); } catch (x) { /* 무시 */ }
-        if (st && st.locked) {
-          await waitForUnlock();          // 최초 1회 비밀번호
-          st = await api().get_state();
-        }
         kl = st.keylock || {};
         desktop = !!st.desktop;
         mac = !!st.mac;

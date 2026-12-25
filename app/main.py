@@ -37,7 +37,6 @@ else:
     ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-import auth  # noqa: E402
 import cloud  # noqa: E402
 import diary  # noqa: E402
 import filefind  # noqa: E402
@@ -482,7 +481,6 @@ class App:
         self.store = scheduler.Store()
         self.scheduler = scheduler.Scheduler(self.store, self.fire)
         self.last_done = self.store.last_fired()   # 마지막 자동 작동 시각
-        self.activated = auth.is_activated()        # 최초 1회 비밀번호 인증 여부
         self._services_started = False
         self.updater = updater.Updater(on_restart=self.quit)   # 새 exe 를 띄운 뒤 지금 프로그램 종료
         self._ev_fired = set()      # 이미 알린 일정(오늘 날짜|id|시각|미리)
@@ -494,8 +492,6 @@ class App:
         self.gcal = gcal.GImport(self.cloud, on_status=self._gcal_status, on_change=self._gcal_changed)
         # 이전 버전 막기: 서버 설정(policy.json)에서 이 버전을 막으면 화면을 덮고 알림·동기화를 멈춤
         self.policy = policy.Guard(on_change=self._policy_changed)
-        if self.policy.state.get("mode") == policy.BAN:
-            self.activated = False                  # 영구 금지된 버전 → 인증도 없던 것으로
         self._files = None                          # 파일 찾기 색인(처음 쓸 때 만듦)
         self.diary = diary.Diary(self.cloud)        # 다이어리(비밀번호를 풀었는지도 여기서 기억)
         self._keep = None                           # 임시 파일 보관함(처음 쓸 때 만듦)
@@ -524,23 +520,26 @@ class App:
         self._js("window.onKeepChanged && window.onKeepChanged()")
 
     @property
+    def usable(self):
+        """영구 금지된 버전이 아님(금지되면 화면 요청도 받지 않음)."""
+        return self.policy.state.get("mode") != policy.BAN
+
+    @property
     def blocked(self):
         return self.policy.blocked()
 
     def _policy_changed(self, state):
         if self.policy.blocked():
             self.cloud.halted = True                # 막힌 버전은 계정 서버에 더 쓰지 않음
-            if state.get("mode") == policy.BAN:
-                self.activated = False
             self.show()
         else:
             self.cloud.halted = False
-            if self.activated and not self._services_started:
+            if self.usable and not self._services_started:
                 self.start_services()               # 막혔다가 풀림(인터넷 다시 연결 등)
         self._js("window.onPolicy && window.onPolicy(" + json.dumps(state, ensure_ascii=False) + ")")
 
     def start_services(self):
-        """인증된 뒤에만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
+        """막힌 버전이 아닐 때만: 키 잠금 적용 · 자동 실행 등록 · 트레이 · 알람 스케줄러."""
         if self._services_started or self.blocked:
             return
         self._services_started = True
@@ -647,18 +646,6 @@ class App:
                 return True
         return False
 
-    def unlock(self, password):
-        if self.blocked:
-            return False
-        if self.activated:
-            return True
-        if not auth.activate(password):
-            time.sleep(1.0)   # 마구 대입 방지용 지연
-            return False
-        self.activated = True
-        self.start_services()
-        return True
-
     # ------------------------------------------------ 트레이에 있는 동안 메모리 줄이기
     def enter_tray(self, delay=10):
         """창을 내리고 delay 초가 지나도 그대로면: 파일 찾기 목록 내리기 · 화면 메모리 절약 · 안 쓰는 메모리 돌려주기."""
@@ -698,11 +685,11 @@ class App:
         threading.Thread(target=self._wake_from_tray, daemon=True).start()   # 창 뜨는 것을 기다리게 하지 않음
 
     def on_closing(self):
-        if IS_MAC and not self.quitting and self.activated and not self.blocked:
+        if IS_MAC and not self.quitting and self.usable and not self.blocked:
             # 맥 빨간 단추: 끄지 않고 Dock 으로 내림(알람은 계속). 끝내기는 ⌘Q
             _safe(self.window.minimize)
             return False
-        if self.quitting or self.tray is None or not self.activated or self.blocked:
+        if self.quitting or self.tray is None or not self.usable or self.blocked:
             return True
         try:
             self.window.hide()
@@ -822,13 +809,10 @@ class JsApi:
     def __init__(self, app):
         self._app = app
 
-    def unlock(self, password):
-        return {"ok": self._app.unlock(password)}
-
     def get_state(self):
         if self._app.blocked:
             return {"blocked": self._app.policy.state}
-        if not self._app.activated:
+        if not self._app.usable:
             return {"locked": True}
         try:
             kl = keylock._load() or {}
@@ -842,62 +826,62 @@ class JsApi:
 
     def events_load(self):
         """캘린더 일정 {"YYYY-MM-DD": [{id, title, color}]} (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
-        if not self._app.activated:
+        if not self._app.usable:
             return {}
         return self._app.cloud.load_for_ui("events")
 
     def events_save(self, events):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         return self._app.cloud.save_from_ui("events", events)
 
     def lunar_load(self):
         """음력 일정 [{id, title, color, lm, ld, yearly, ly}] (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
-        if not self._app.activated:
+        if not self._app.usable:
             return []
         return self._app.cloud.load_for_ui("lunar")
 
     def lunar_save(self, items):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         return self._app.cloud.save_from_ui("lunar", items)
 
     def memos_load(self):
         """메모장 {items:[{id, title, body, pin, at}]} (이 컴퓨터에 저장, 로그인하면 계정과 동기화)."""
-        if not self._app.activated:
+        if not self._app.usable:
             return scheduler.clean_memos({})
         return self._app.cloud.load_for_ui("memos")
 
     def memos_save(self, data):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         return self._app.cloud.save_from_ui("memos", data)
 
     def memos_flush(self):
         """미뤄 둔 메모를 지금 서버에 올림(다른 메모로 넘어갈 때 · 탭을 나갈 때 · 창을 내릴 때)."""
-        if self._app.activated:
+        if self._app.usable:
             self._app.cloud.flush()
         return True
 
     # ---- 다이어리(하루에 한 장. 잠겨 있으면 내용을 넘기지 않음)
     def diary_state(self):
-        return self._app.diary.state() if self._app.activated else None
+        return self._app.diary.state() if self._app.usable else None
 
     def diary_day(self, day):
-        return self._app.diary.day(day) if self._app.activated else None
+        return self._app.diary.day(day) if self._app.usable else None
 
     def diary_save(self, day, patch):
-        return self._app.diary.write(day, patch) if self._app.activated else None
+        return self._app.diary.write(day, patch) if self._app.usable else None
 
     def diary_unlock(self, pin):
-        return self._app.diary.unlock(pin) if self._app.activated else None
+        return self._app.diary.unlock(pin) if self._app.usable else None
 
     def diary_check(self, pin):
-        return self._app.diary.check_pin(pin) if self._app.activated else None
+        return self._app.diary.check_pin(pin) if self._app.usable else None
 
     def diary_leave(self, day=None, patch=None):
         """다른 탭으로 가거나 창을 내림: 쓰던 것을 저장하고 미룬 것을 올린 뒤 '다시 잠그기' 시간을 재기 시작."""
-        if not self._app.activated:
+        if not self._app.usable:
             return None
         if day and patch:
             self._app.diary.write(day, patch)
@@ -905,40 +889,40 @@ class JsApi:
         return self._app.diary.leave()
 
     def diary_lock(self):
-        return self._app.diary.lock() if self._app.activated else None
+        return self._app.diary.lock() if self._app.usable else None
 
     def diary_set_pin(self, pin, relock, cur):
-        return self._app.diary.set_pin(pin, relock, cur) if self._app.activated else None
+        return self._app.diary.set_pin(pin, relock, cur) if self._app.usable else None
 
     def diary_clear_pin(self, cur):
-        return self._app.diary.clear_pin(cur) if self._app.activated else None
+        return self._app.diary.clear_pin(cur) if self._app.usable else None
 
     def diary_relock(self, relock):
-        return self._app.diary.set_relock(relock) if self._app.activated else None
+        return self._app.diary.set_relock(relock) if self._app.usable else None
 
     def diary_forgot(self):
         """비밀번호를 잊음 → 브라우저에서 구글 로그인을 다시 하면 비밀번호를 없앰."""
-        return self._app.diary.forgot() if self._app.activated else None
+        return self._app.diary.forgot() if self._app.usable else None
 
     def todos_load(self):
         """할 일 목록 {lists, items, cur, sort} (이 컴퓨터에만 저장)."""
-        if not self._app.activated:
+        if not self._app.usable:
             return scheduler.clean_todos({})
         return scheduler.load_todos()
 
     def todos_save(self, data):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         return scheduler.save_todos(data)
 
     # ---- 곁두리 계정(구글 로그인 · 동기화)
     def account_info(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"account": None}
         return self._app.cloud.info()
 
     def login_start(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"account": None}
         return self._app.cloud.login_start()
 
@@ -952,19 +936,19 @@ class JsApi:
         return self._app.cloud.logout()
 
     def sync_now(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"account": None}
         threading.Thread(target=self._app.cloud.sync, daemon=True).start()
         return self._app.cloud.info()
 
     # ---- 구글 캘린더 일정 가져오기
     def gcal_info(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"configured": False}
         return self._app.gcal.info()
 
     def gcal_import(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"configured": False}
         return self._app.gcal.start()
 
@@ -975,7 +959,7 @@ class JsApi:
         return self._app.gcal.cancel()
 
     def event_snooze(self, event_id, minutes=10):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         return self._app.snooze_event(str(event_id), max(1, min(120, int(minutes))))
 
@@ -994,31 +978,31 @@ class JsApi:
         return out
 
     def get_status(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"locked": True}
         return self._app.status()
 
     def set_minute(self, minute):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"locked": True}
         self._app.store.set_minute(minute)
         return self._app.status()
 
     def toggle_day(self):
         """오늘 평일↔휴일 전환(오늘만, 알람 시간도 그에 맞게)."""
-        if not self._app.activated:
+        if not self._app.usable:
             return {"locked": True}
         self._app.store.toggle_day(_dt.datetime.now())
         return self._app.status()
 
     def set_enabled(self, on):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"locked": True}
         self._app.scheduler.set_enabled(bool(on))
         return self._app.status()
 
     def open_page(self):
-        if not self._app.activated:
+        if not self._app.usable:
             return False
         try:
             webbrowser.open(scheduler.URL)
@@ -1028,7 +1012,7 @@ class JsApi:
 
     # ---- 설정: 업데이트
     def update_check(self, fresh=False):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"ok": False, "error": "locked"}
         r = updater.check(use_cache=not fresh)
         r.pop("release", None)
@@ -1038,7 +1022,7 @@ class JsApi:
         st = self._app.policy.state.get("mode")
         if st == policy.BAN:
             return {"ok": False, "error": "사용할 수 없는 버전입니다"}
-        if not self._app.activated and st != policy.UPDATE:
+        if not self._app.usable and st != policy.UPDATE:
             return {"ok": False, "error": "locked"}
         return self._app.updater.start()
 
@@ -1133,10 +1117,10 @@ class JsApi:
 
     def close_window(self):
         # 맥: 트레이가 없으니 X 는 Dock 으로 내리기(알람은 계속). 끝내기는 ⌘Q
-        if IS_MAC and self._app.activated and not self._app.blocked:
+        if IS_MAC and self._app.usable and not self._app.blocked:
             _safe(self._app.window.minimize)
             return True
-        # X 와 같음: 인증 후에는 트레이로, 인증 전이면 종료
+        # X 와 같음: 트레이로, 막힌 버전이면 종료
         if self._app.on_closing():
             self._app.quit()
         return True
@@ -1158,7 +1142,7 @@ class JsApi:
         return out
 
     def ff_start(self):
-        if not self._app.activated or self._app.blocked:
+        if not self._app.usable or self._app.blocked:
             return {"state": "locked"}
         ix = self._app.files()
         ix.start()
@@ -1194,7 +1178,7 @@ class JsApi:
 
     def ff_sync(self):
         """검색을 시작할 때: 그동안 바뀐 폴더만 다시 읽음 → 달라졌으면 화면이 한 번 다시 찾음."""
-        if not self._app.activated or self._app.blocked:
+        if not self._app.usable or self._app.blocked:
             return {"changed": False}
         return {"changed": self._app.files().sync()}
 
@@ -1237,7 +1221,7 @@ class JsApi:
 
     # ---------------- 임시 파일 보관함
     def _keep_ok(self):
-        return sys.platform.startswith("win") and self._app.activated and not self._app.blocked
+        return sys.platform.startswith("win") and self._app.usable and not self._app.blocked
 
     def keep_state(self):
         if not self._keep_ok():
@@ -1291,7 +1275,7 @@ class JsApi:
         return os.path.isdir(d) and filefind.open_path(d)
 
     def keylock_set(self, config):
-        if not self._app.activated:
+        if not self._app.usable:
             return {"ok": False, "error": "locked"}
         try:
             return {"ok": bool(keylock.apply(config or {}))}
@@ -1722,7 +1706,6 @@ def selftest(out_path):
         assert trim_memory(), "EmptyWorkingSet failed"
         return f"ok; {Level.Low} / {Level.Normal}"
     check("memory", _memory)
-    check("auth", lambda: (auth.verify("wrong-password") is False and auth.machine_id() != "") or 1 / 0)
 
     def _policy():
         # 차단 설정 판단 + 받기(첫 설정 올리기 전이면 404 — 그래도 HTTPS 연결까지는 된 것)
@@ -1774,8 +1757,7 @@ def main():
     if "--keylock-worker" in sys.argv:
         i = sys.argv.index("--keylock-worker")
         ppid = sys.argv[i + 1] if len(sys.argv) > i + 1 else "0"
-        if auth.is_activated():          # 비밀번호 인증된 PC 에서만
-            keylock.worker_main(int(ppid) if ppid.isdigit() else 0)
+        keylock.worker_main(int(ppid) if ppid.isdigit() else 0)
         return
 
     if "--selftest" in sys.argv:
@@ -1799,8 +1781,8 @@ def main():
         return
 
     app = App()
-    # 인증 전이면 자동 실행(--background)이라도 비밀번호 화면을 띄운다
-    background = "--background" in sys.argv and app.activated and not app.blocked
+    # 막힌 버전이면 자동 실행(--background)이라도 안내 화면을 띄운다
+    background = "--background" in sys.argv and not app.blocked
 
     window = webview.create_window(
         APP_TITLE,
@@ -1823,8 +1805,7 @@ def main():
     window.events.loaded += lambda: drop_resource_hooks(window)
 
     app.policy.start()       # 켤 때 + 3시간마다 이 버전을 막았는지 확인
-    if app.activated:
-        app.start_services()
+    app.start_services()
     if background:
         app.enter_tray(delay=60)     # 켜자마자 트레이로: 파일 목록을 읽고 난 뒤 정리
     _start_single_listener(app.show)

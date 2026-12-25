@@ -499,19 +499,7 @@
     </section>
   </div>
 
-  <!-- 최초 1회 비밀번호 -->
-  <div class="lock" id="lock" hidden>
-    <form class="lock__card" id="lock-form" autocomplete="off">
-      <div class="lock__brand">곁두리<br />데스크</div>
-      <h1 class="lock__title">처음 한 번만 확인할게요</h1>
-      <p class="lock__hint">비밀번호를 입력하면 이 PC에서 계속 사용할 수 있습니다.</p>
-      <input class="input" type="password" id="lock-pw" placeholder="비밀번호" aria-label="비밀번호" />
-      <p class="lock__err" id="lock-err" aria-live="polite"></p>
-      <button class="btn btn--primary lock__btn" id="lock-btn" type="submit">확인</button>
-    </form>
-  </div>
-
-  <!-- 이전 버전 막기(서버 설정 policy.json) — 비밀번호 화면보다 위 -->
+  <!-- 이전 버전 막기(서버 설정 policy.json) -->
   <div class="lock block" id="block" hidden>
     <div class="lock__card block__card">
       <div class="block__ic" id="block-ic"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 20h14" /></svg></div>

@@ -65,7 +65,7 @@ class PolicyTest(unittest.TestCase):
         g = self.guard()
         st = g.check()
         self.assertEqual((st["mode"], st["msg"]), (policy.BAN, "보안 문제"))
-        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "activation.json")))   # 인증도 지움
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "activation.json")))   # 비밀번호를 묻던 예전 버전의 인증 기록도 지움
         # 서버 설정을 되돌려도 · 인터넷을 끊어도 이 버전은 계속 금지
         self.pol = {}
         self.assertEqual(self.guard().check()["mode"], policy.BAN)

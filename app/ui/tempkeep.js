@@ -75,7 +75,7 @@
     if (s && s.docs) apply(s); else draw();
   }
   function fail(t) {
-    const m = t === "locked" ? "비밀번호 인증 후 쓸 수 있어요" : t || "";
+    const m = t === "locked" ? "지금은 쓸 수 없는 버전이에요" : t || "";
     $("#kp-err").textContent = m;
     $("#kp-dlg-err").textContent = m;
     if (m && !$("#kp-main").hidden && $("#kp-dlg").hidden) say(m);
