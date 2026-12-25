@@ -104,7 +104,7 @@
           '<div class="dy-cd dy-top">' + see("w1", "sun", "실제 날씨") + see("w2", "rain", "마음 날씨") + see("score", "score", "오늘의 점수") + "</div>" +
           '<div class="dy-mid"><div class="dy-cd dy-left">' + see("good", "good", "칭찬할 것") + see("thanks", "thanks", "감사할 것") + "</div>" +
             '<div class="dy-cd dy-main">' + BOXES.slice(0, 6).map((b) => see(b[0], b[0], b[1])).join("") +
-              '<button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div>" +
+              '<div class="dy-end"><button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div></div>" +
           '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
         '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기</h3><p id="dy-sub"></p>' +
