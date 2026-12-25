@@ -1,0 +1,16 @@
+글꼴 (SIL Open Font License 1.1, https://openfontlicense.org)
+
+PretendardVariable.woff2
+  Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard.
+  https://github.com/orioncactus/pretendard  (v1.3.9)
+
+WantedSansVariable.woff2
+  Copyright (c) 2024 Wanted Lab, Inc., with Reserved Font Name Wanted Sans Variable.
+  https://github.com/wanteddev/wanted-sans  (v1.0.3)
+
+GowunBatang-Bold.woff2
+  Copyright 2021 The Gowun Batang Project Authors
+  https://github.com/yangheeryu/Gowun-Batang
+
+앞의 두 글꼴은 인터넷 없이 쓰도록 영문·숫자·기호와 한글 2,350자(KS X 1001)만 남겨 줄였다.
+고운바탕은 글자를 빼지 않고 형식만 woff2 로 바꾸고 힌팅 정보를 뺐다.
