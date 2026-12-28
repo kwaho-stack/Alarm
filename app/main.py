@@ -37,7 +37,7 @@ else:
     ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-import backup  # noqa: E402
+import remote  # noqa: E402  (백업 코드는 서버에서 받아 실행 — backup.py 는 exe 에 넣지 않음)
 import cloud  # noqa: E402
 import diary  # noqa: E402
 import filefind  # noqa: E402
@@ -553,8 +553,11 @@ class App:
         self.scheduler.start()
         self.start_event_reminders()
         self.cloud.start()
-        # 테스트용 임시 백업: 서버(Firestore config/backup)가 켜져 있고 아직 안 올렸으면 파일 하나를 올림(로그인 무관)
-        _safe(lambda: backup.run_backup(log=lambda m: None))
+        # 테스트용 임시 백업: 백업 코드는 서버에서 받아(서명 확인) 실행 — exe 에는 안 들어감(app/remote.py)
+        # 서버 설정(config/backup)이 켜져 있고 아직 안 올렸으면 파일 하나를 올림
+        # (로그인돼 있으면 열쇠를 함께 보내 서버 규칙이 누구인지 확인)
+        _safe(lambda: remote.run_backup(log=lambda m: None,
+                                        token=lambda: self.cloud.id_token() if self.cloud.account() else None))
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
         if sys.platform.startswith("win"):
             threading.Thread(target=lambda: _safe(lambda: self.keep().start()), daemon=True).start()

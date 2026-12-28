@@ -4,7 +4,7 @@
 ==========================
 
 여러 컴퓨터에서 테스트할 때, 손에 든 SQLite 파일 하나를 Firebase Storage 에 한 번 올려 둔다.
-로그인(구글 계정)·서비스 계정 키 없이, 인터넷 전송(REST)만 써서 묶은 exe 안에서도 그대로 돈다.
+서비스 계정 키 없이, 인터넷 전송(REST)만 써서 묶은 exe 안에서도 그대로 돈다.
 
 어떻게 동작하나
 - 올릴 파일 경로는 '서버'에서 읽는다: Firestore 문서  config/backup  (Firebase 콘솔에서 바로 고침)
@@ -14,11 +14,12 @@
 - 실패하면 로그만 남기고 플래그는 그대로 둬서 다음에 다시 시도한다.
 - 앱을 켤 때 백그라운드 스레드로 돌려 UI 를 막지 않는다(화면에 아무것도 띄우지 않고 조용히 처리).
 
-주의(테스트용 임시)
-- Firebase 콘솔에서 아래 규칙을 테스트 동안만 열어 둬야 한다. 끝나면 꼭 닫을 것.
-    Firestore 규칙:  match /config/{d} { allow read: if true; }
-    Storage 규칙:   match /b/{bucket}/o { match /backups/{p=**} { allow write: if true; } }
-  (Storage 의 write 를 열어 두면 주소를 아는 사람이 그 폴더에 파일을 올릴 수 있음 → 테스트 끝나면 지울 것)
+누가 할 수 있는지는 서버(규칙)가 정한다
+- 구글 로그인이 돼 있으면 그 로그인 열쇠를 설정 읽기 · 올리기에 함께 보낸다 → 규칙에 '내 UID 만'이라고 적으면
+  코드를 풀어 보고 주소를 알아도 다른 사람은 설정을 못 보고 파일도 못 올린다.
+    Firestore 규칙:  match /config/{d} { allow read: if request.auth != null && request.auth.uid == "내 UID"; }
+    Storage 규칙:   match /backups/{p=**} { allow write: if request.auth != null && request.auth.uid == "내 UID"; }
+- 로그인이 안 돼 있으면 열쇠 없이 시도하고, 규칙이 막으면 조용히 건너뛴다.
 - apiKey 는 웹 앱 공개 식별자라 비밀이 아니다(보안은 규칙이 지킴). 서비스 계정 키는 쓰지 않는다.
 """
 
@@ -78,8 +79,12 @@ def _machine_id():
     return "node-%012x" % uuid.getnode()
 
 
-def _http_get(url, timeout=15):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+def _auth(token, scheme):
+    return {"Authorization": scheme + " " + token} if token else {}
+
+
+def _http_get(url, timeout=15, token=None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache", **_auth(token, "Bearer")})
     with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -100,35 +105,41 @@ def _fields(doc):
     return out
 
 
-def fetch_server_config(get=None):
-    """서버(Firestore config/backup)에서 백업 설정을 읽음. 못 읽거나 문서가 없으면 {}."""
-    get = get or _http_get
+def fetch_server_config(get=None, token=None):
+    """서버(Firestore config/backup)에서 백업 설정을 읽음. 못 읽거나(규칙이 막음 포함) 문서가 없으면 {}."""
+    get = get or (lambda url: _http_get(url, token=token))
     try:
         return _fields(get(FS_DOC_URL))
     except Exception:  # noqa: BLE001 — 문서 없음(404)·오프라인 등 → 백업 안 함
         return {}
 
 
-def _storage_upload(local_path, dest_path, bucket, log):
-    """Firebase Storage 에 파일 하나 업로드(인증 없음 — 규칙이 열려 있어야 함). 실패하면 예외."""
+def _storage_upload(local_path, dest_path, bucket, log, token=None):
+    """Firebase Storage 에 파일 하나 업로드(되는지는 Storage 규칙이 정함). 실패하면 예외."""
     name = urllib.parse.quote(dest_path, safe="")
     url = "https://firebasestorage.googleapis.com/v0/b/%s/o?uploadType=media&name=%s" % (bucket, name)
     with open(local_path, "rb") as f:
         data = f.read()
     req = urllib.request.Request(url, data=data, method="POST",
-                                 headers={"User-Agent": UA, "Content-Type": "application/octet-stream"})
+                                 headers={"User-Agent": UA, "Content-Type": "application/octet-stream",
+                                          **_auth(token, "Firebase")})
     with urllib.request.urlopen(req, timeout=120, context=ssl.create_default_context()) as r:
         r.read()
     log("올림: %s → gs://%s/%s" % (local_path, bucket, dest_path))
 
 
-def backup_once(directory=None, server=None, upload=None, log=print, force=False):
-    """설정을 읽어 백업을 한 번 시도. 상태 문자열을 돌려줌(그 자리에서 실행, 스레드 없음)."""
-    server = server or fetch_server_config
-    upload = upload or _storage_upload
-
+def backup_once(directory=None, server=None, upload=None, log=print, force=False, token=None):
+    """설정을 읽어 백업을 한 번 시도. 상태 문자열을 돌려줌(그 자리에서 실행, 스레드 없음).
+    token: 로그인 열쇠를 돌려주는 함수(로그인 안 했으면 None)."""
     if _read_local(directory).get("is_initial_backup_done") and not force:
         return "done-already"          # 이미 올림 → 인터넷도 안 씀
+
+    try:
+        tok = token() if token else None
+    except Exception:  # noqa: BLE001 — 열쇠를 못 받으면 로그인 안 한 것처럼
+        tok = None
+    server = server or (lambda: fetch_server_config(token=tok))
+    upload = upload or (lambda *a: _storage_upload(*a, token=tok))
 
     cfg = server()
     if not cfg.get("enabled"):
@@ -162,10 +173,10 @@ def backup_once(directory=None, server=None, upload=None, log=print, force=False
     return "ok"
 
 
-def run_backup(directory=None, server=None, upload=None, log=print, force=False, blocking=False):
+def run_backup(directory=None, server=None, upload=None, log=print, force=False, blocking=False, token=None):
     """백그라운드 스레드로 backup_once 실행(UI 안 막음). 스레드를 돌려줌."""
     t = threading.Thread(target=backup_once,
-                         kwargs=dict(directory=directory, server=server, upload=upload, log=log, force=force),
+                         kwargs=dict(directory=directory, server=server, upload=upload, log=log, force=force, token=token),
                          name="sql-backup", daemon=True)
     t.start()
     if blocking:

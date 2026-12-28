@@ -115,6 +115,34 @@ class T(unittest.TestCase):
             raise RuntimeError("404")
         self.assertEqual(backup.fetch_server_config(get=boom), {})
 
+    def test_login_token_goes_to_server(self):
+        # 로그인돼 있으면 설정 읽기 · 올리기 모두 열쇠를 함께 보냄(서버 규칙이 누구인지 확인)
+        self._local()
+        seen = []
+
+        class R:
+            def __init__(self, b): self.b = b
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return self.b
+
+        def fake(req, timeout=0, context=None):
+            seen.append((req.get_method(), req.get_header("Authorization")))
+            return R(json.dumps({"fields": {"enabled": {"booleanValue": True},
+                                            "path": {"stringValue": self.db}}}).encode())
+        old, backup.urllib.request.urlopen = backup.urllib.request.urlopen, fake
+        try:
+            self.assertEqual(backup.backup_once(self.dir, log=lambda *a: None, token=lambda: "TK"), "ok")
+            self.assertEqual(seen, [("GET", "Bearer TK"), ("POST", "Firebase TK")])
+            seen.clear()
+
+            def boom():
+                raise RuntimeError("로그인 만료")
+            self.assertEqual(backup.backup_once(self.dir, log=lambda *a: None, token=boom, force=True), "ok")
+            self.assertEqual(seen, [("GET", None), ("POST", None)])
+        finally:
+            backup.urllib.request.urlopen = old
+
     def test_run_backup_threaded_nonblocking(self):
         self._local(is_initial_backup_done=False)
         t = backup.run_backup(self.dir, server=self._server(enabled=True, path=self.db, uid="pc1"),
