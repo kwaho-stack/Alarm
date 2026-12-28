@@ -433,9 +433,13 @@
   // 로그인: 기본 브라우저에서 구글 로그인 → 프로그램이 받아서 저장(main.py · cloud.py)
   const loginStep = (s) => ["start", "wait", "acct"].forEach((k) => { $("#login-step-" + k).hidden = k !== s; });
   function openLogin(step) { loginStep(step); $("#login-dlg").hidden = false; }
-  let acct = null, justLogged = false;
+  let acct = null, justLogged = false, acctKey = "";
   function setAccount(u) {
     acct = u || null;
+    // 동기화할 때마다 불리므로, 계정이 그대로면 다시 그리지 않음(사진을 지웠다 다시 불러오면 깜빡임)
+    const key = u ? JSON.stringify([u.uid, u.name, u.email, u.photo]) : "";
+    if (u && key === acctKey) return;
+    acctKey = key;
     const on = !!u;
     $("#login-btn").hidden = on;
     $("#acct-btn").hidden = !on;
@@ -447,7 +451,8 @@
       if (u.photo) {
         const img = new Image();
         img.alt = ""; img.referrerPolicy = "no-referrer";
-        img.onload = () => { el.textContent = ""; el.appendChild(img); };
+        img.onload = () => { if (acctKey === key) { el.textContent = ""; el.appendChild(img); } };
+        img.onerror = () => { if (acctKey === key) acctKey = ""; };   // 오프라인 등: 다음 동기화 때 다시 불러옴
         img.src = u.photo;
       }
     });
@@ -455,6 +460,7 @@
     $("#acct-mail").textContent = u.email || "";
   }
   const SYNC_TXT = { idle: "동기화 준비 중", syncing: "동기화 중…", offline: "오프라인 — 인터넷이 연결되면 다시 맞춰요" };
+  let dotTimer = 0;
   function setSync(s) {
     s = s || {};
     let cls = "", t = SYNC_TXT[s.state] || "";
@@ -462,8 +468,11 @@
     if (s.state === "syncing") cls = "is-pending";
     if (s.state === "offline") cls = "is-off";
     if (s.state === "error") { cls = "is-err"; t = "동기화 오류: " + (s.error || "알 수 없음"); }
-    ["#acct-dot", "#sync-dot"].forEach((x) => { $(x).className = "acct__dot " + cls; });
-    $("#acct-dot").title = t;
+    $("#sync-dot").className = "acct__dot " + cls;
+    // 사이드바 점: 금방 끝나는 동기화엔 색을 바꾸지 않음(1초 넘게 걸릴 때만 주황)
+    const side = () => { dotTimer = 0; $("#acct-dot").className = "acct__dot " + cls; $("#acct-dot").title = t; };
+    if (s.state !== "syncing") { clearTimeout(dotTimer); side(); }
+    else if (!dotTimer) dotTimer = setTimeout(side, 1000);
     $("#sync-text").textContent = t;
     if (justLogged && s.state === "ok" && s.uploaded !== null && s.uploaded !== undefined) {
       justLogged = false;
