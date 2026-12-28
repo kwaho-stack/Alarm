@@ -10,8 +10,8 @@
 - 올릴 파일 경로는 '서버'에서 읽는다: Firestore 문서  config/backup  (Firebase 콘솔에서 바로 고침)
     fields: enabled(boolean) · path(string, 올릴 파일) · uid(string, 선택: 올릴 폴더 이름)
 - 그 파일을  backups/{uid}/{파일이름}  에 올린다. uid 를 서버에서 안 주면 이 PC 고유값(테스트 PC마다 폴더가 나뉨).
-- 한 번 성공하면 이 PC 의 config.json 에 is_initial_backup_done=true 를 남겨 다음부터 건너뛴다(그 뒤엔 인터넷도 안 씀).
-- 실패하면 로그만 남기고 플래그는 그대로 둬서 다음에 다시 시도한다.
+- 앱을 켤 때마다 확인한다: 그 파일이 이미 서버에 있으면 올리지 않고 넘어가고, 없으면 올린다.
+- 실패하면 로그만 남기고 다음에 다시 시도한다.
 - 앱을 켤 때 백그라운드 스레드로 돌려 UI 를 막지 않는다(화면에 아무것도 띄우지 않고 조용히 처리).
 
 누가 할 수 있는지는 서버(규칙)가 정한다
@@ -63,16 +63,6 @@ def _read_local(directory):
         return d if isinstance(d, dict) else {}
     except Exception:
         return {}
-
-
-def _mark_done(directory):
-    """is_initial_backup_done 만 true 로. 다른 설정값은 그대로."""
-    cfg = _read_local(directory)
-    cfg["is_initial_backup_done"] = True
-    p = _config_path(directory)
-    with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False)
-    os.replace(p + ".tmp", p)
 
 
 def _machine_id():
@@ -128,18 +118,31 @@ def _storage_upload(local_path, dest_path, bucket, log, token=None):
     log("올림: %s → gs://%s/%s" % (local_path, bucket, dest_path))
 
 
-def backup_once(directory=None, server=None, upload=None, log=print, force=False, token=None):
-    """설정을 읽어 백업을 한 번 시도. 상태 문자열을 돌려줌(그 자리에서 실행, 스레드 없음).
-    token: 로그인 열쇠를 돌려주는 함수(로그인 안 했으면 None)."""
-    if _read_local(directory).get("is_initial_backup_done") and not force:
-        return "done-already"          # 이미 올림 → 인터넷도 안 씀
+def _storage_exists(dest_path, bucket, token=None):
+    """그 파일이 이미 서버에 있으면 True. 확인 못 하면(없음·권한 없음·오프라인) False → 올리기로 감."""
+    name = urllib.parse.quote(dest_path, safe="")
+    url = "https://firebasestorage.googleapis.com/v0/b/%s/o/%s" % (bucket, name)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache",
+                                               **_auth(token, "Firebase")})
+    try:
+        with urllib.request.urlopen(req, timeout=15, context=ssl.create_default_context()) as r:
+            r.read()
+        return True
+    except Exception:  # noqa: BLE001 — 404·403 등 → 확인 못 함 → 올림
+        return False
 
+
+def backup_once(directory=None, server=None, upload=None, exists=None, log=print, force=False, token=None):
+    """설정을 읽어 백업을 한 번 시도. 그 파일이 이미 서버에 있으면 올리지 않고 넘어감.
+    상태 문자열을 돌려줌(그 자리에서 실행, 스레드 없음).
+    token: 로그인 열쇠를 돌려주는 함수(로그인 안 했으면 None)."""
     try:
         tok = token() if token else None
     except Exception:  # noqa: BLE001 — 열쇠를 못 받으면 로그인 안 한 것처럼
         tok = None
     server = server or (lambda: fetch_server_config(token=tok))
     upload = upload or (lambda *a: _storage_upload(*a, token=tok))
+    exists = exists or (lambda dest, bucket: _storage_exists(dest, bucket, token=tok))
 
     cfg = server()
     if not cfg.get("enabled"):
@@ -151,32 +154,31 @@ def backup_once(directory=None, server=None, upload=None, log=print, force=False
         log("서버 설정에 path 가 없음 → 건너뜀")
         return "no-path"
     if not os.path.isfile(path):
-        log("파일이 없음: %s → 건너뜀(플래그 유지, 다음에 다시 시도)" % path)
+        log("파일이 없음: %s → 건너뜀(다음에 다시 시도)" % path)
         return "missing"
 
     uid = str(cfg.get("uid") or _read_local(directory).get("backup_uid") or _machine_id())
     bucket = str(cfg.get("bucket") or BUCKET)
     dest = "backups/%s/%s" % (uid, os.path.basename(path))
 
-    try:
-        upload(path, dest, bucket, log)
-    except Exception as e:  # noqa: BLE001 — 실패하면 로그만, 플래그 유지(다음에 재시도)
-        log("백업 실패(로그만 남기고 플래그 유지): %s" % e)
-        return "fail"
+    if not force and exists(dest, bucket):
+        log("이미 서버에 있음: %s → 건너뜀" % dest)
+        return "exists"
 
     try:
-        _mark_done(directory)
-    except Exception as e:  # noqa: BLE001
-        log("업로드는 됐지만 플래그 기록 실패: %s" % e)
-        return "ok-no-flag"
-    log("백업 성공, is_initial_backup_done=true 로 기록함")
+        upload(path, dest, bucket, log)
+    except Exception as e:  # noqa: BLE001 — 실패하면 로그만(다음에 재시도)
+        log("백업 실패(다음에 다시 시도): %s" % e)
+        return "fail"
+    log("백업 올림: %s" % dest)
     return "ok"
 
 
-def run_backup(directory=None, server=None, upload=None, log=print, force=False, blocking=False, token=None):
+def run_backup(directory=None, server=None, upload=None, exists=None, log=print, force=False, blocking=False, token=None):
     """백그라운드 스레드로 backup_once 실행(UI 안 막음). 스레드를 돌려줌."""
     t = threading.Thread(target=backup_once,
-                         kwargs=dict(directory=directory, server=server, upload=upload, log=log, force=force, token=token),
+                         kwargs=dict(directory=directory, server=server, upload=upload, exists=exists,
+                                     log=log, force=force, token=token),
                          name="sql-backup", daemon=True)
     t.start()
     if blocking:

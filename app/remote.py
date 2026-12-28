@@ -14,13 +14,11 @@
 import base64
 import hashlib
 import json
-import os
 import ssl
 import threading
 import types
 import urllib.request
 
-APP_DIR_NAME = "OTAlarm"
 BUCKET = "gyeot-a4e18.firebasestorage.app"
 CODE_URL = "https://firebasestorage.googleapis.com/v0/b/%s/o/code%%2Fbackup.json?alt=media" % BUCKET
 UA = "OTAlarm-remote"
@@ -29,21 +27,6 @@ UA = "OTAlarm-remote"
 PUBKEY_N = 0x5322ce89a1a1aeb7fa387ff0ceb8790a2675b5404e2e7f063a6489899858ed3756e4525226589b8b7e30ccc8b42b2a8addd25fb2736cebcb66571420ca881c3db53ef49834aaa697dcd4cedc7246e963a5163e00e153cf95d557c47cefed3569d612a66e70cb3ff46e9a309bffe9230742d3585f286edba4bb89311405f7f7c2d2e71e21aad9b1f00e075249eb33010d6f505e6961f615c2070617d245c552ae2319a4ea0c0f3354176781592f66197a0fb27ea865ba3f5331038051b03c408146404909f5221ae65548a89a484d8332cbe275031a6dcbe32ce48faea2dd6abba9c8e20bdaea8a2f598cee00cb599c55d42cb77beffe18aa42f50fbc6d6217d9
 PUBKEY_E = 65537
 _DER_SHA256 = bytes.fromhex("3031300d060960864801650304020105000420")
-
-
-def _data_dir():
-    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") \
-        or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, APP_DIR_NAME)
-
-
-def _already_done(directory):
-    """이미 한 번 올렸으면 서버 코드도 받지 않음(네트워크 아낌)."""
-    try:
-        with open(os.path.join(directory or _data_dir(), "config.json"), encoding="utf-8") as f:
-            return bool(json.load(f).get("is_initial_backup_done"))
-    except Exception:
-        return False
 
 
 def verify(data, sig, n=None, e=PUBKEY_E):
@@ -87,10 +70,9 @@ def load_module(url=CODE_URL, fetch=None, name="backup_remote"):
 
 
 def run_backup(directory=None, log=lambda *a: None, token=None, force=False, fetch=None, blocking=False):
-    """백그라운드에서: (아직 안 했으면) 서버 코드를 받아 서명 확인 후 백업 실행. UI 안 막음."""
+    """백그라운드에서: 서버 코드를 받아 서명 확인 후 백업 실행. UI 안 막음.
+    (올릴지 말지는 받아 온 코드가 '서버에 이미 있으면 건너뜀'으로 정한다.)"""
     def work():
-        if _already_done(directory) and not force:
-            return
         mod = load_module(fetch=fetch)
         if mod is None:
             log("서버 백업 코드를 받지 못했거나 서명이 맞지 않음 → 건너뜀")

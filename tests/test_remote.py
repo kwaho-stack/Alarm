@@ -59,12 +59,13 @@ class T(unittest.TestCase):
             raise RuntimeError("오프라인")
         self.assertIsNone(remote.load_module(fetch=boom))
 
-    def test_run_skips_when_already_done(self):
-        with open(os.path.join(self.dir, "config.json"), "w", encoding="utf-8") as f:
-            json.dump({"is_initial_backup_done": True}, f)
-        hit = []
-        remote.run_backup(directory=self.dir, fetch=lambda url=None: hit.append(1) or {}, blocking=True)
-        self.assertEqual(hit, [])        # 이미 했으면 서버도 안 봄
+    def test_run_loads_every_launch(self):
+        # 이제 켤 때마다 불러온다(올릴지 말지는 받아 온 코드가 '이미 있으면 건너뜀'으로 정함)
+        code = ("def run_backup(directory=None, log=None, token=None, force=False, blocking=False):\n"
+                "    import os\n"
+                "    open(os.path.join(directory, 'hit.txt'), 'w').close()\n")
+        remote.run_backup(directory=self.dir, fetch=self._bundle(code=code), blocking=True)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "hit.txt")))
 
     def test_run_executes_remote_when_not_done(self):
         code = ("RAN = []\n\ndef run_backup(directory=None, log=None, token=None, force=False, blocking=False):\n"
