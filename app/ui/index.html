@@ -44,10 +44,14 @@
 
   <!-- ===== 좌측 사이드바 ===== -->
   <aside class="sidebar">
-    <!-- 로고 + 오른쪽 얇은 접기 버튼(로고와 같은 높이). 접으면 '곁/데'만 남고 버튼이 따라 들어감 -->
-    <div class="sidebar__brand">
-      <span class="brand__t"><span>곁<span class="brand__rest">두리</span></span><span>데<span class="brand__rest">스크</span></span></span>
-      <!-- 접힘: 로고 대신 얇은 >| 버튼(접기 버튼과 같은 크기, 누르면 펼침) -->
+    <!-- 검색칸(search.js). 윗선 = 오른쪽 첫 박스 윗선 -->
+    <div class="sidebar__top">
+      <label class="sq">
+        <input id="sq-in" type="text" placeholder="검색" autocomplete="off" spellcheck="false" maxlength="60"
+          role="combobox" aria-label="일정·할 일·메모 검색" aria-controls="sq-pop" aria-expanded="false" />
+        <button class="sq__go" id="sq-go" type="button" tabindex="-1" aria-label="검색"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg></button>
+      </label>
+      <!-- 접힘: 검색칸 대신 얇은 >| 버튼(누르면 펼침) -->
       <button class="sideopen" id="side-open" type="button" aria-label="사이드바 펼치기" title="사이드바 펼치기" tabindex="-1">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M7 7l5 5-5 5" /></svg>
       </button>
@@ -606,6 +610,9 @@
     </div>
   </div>
 
+  <!-- 검색 결과(검색칸 바로 아래) -->
+  <div class="sq-pop" id="sq-pop" role="listbox" aria-label="검색 결과" hidden></div>
+
   <!-- ===== 임시 파일 보관함 설정 ===== -->
   <div class="settings" id="kp-dlg" hidden>
     <div class="settings__card kp-card" role="dialog" aria-modal="true" aria-labelledby="kp-dlg-title">
@@ -627,6 +634,7 @@
   <script src="diary.js"></script>
   <script src="filefind.js"></script>
   <script src="tempkeep.js"></script>
+  <script src="search.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

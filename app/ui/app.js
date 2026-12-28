@@ -957,6 +957,57 @@
     }
   }
 
+  // ----- 검색(search.js): 모든 일정(음력 포함)을 앞으로 올 것 먼저(가까운 순), 지난 것은 뒤에(최근 순) -----
+  function calAll() {
+    const t0 = d2k(new Date()), out = [];
+    // 반복 일정이 다음에 오는 날(오늘 진행 중이면 오늘). 2월 29일도 있어 넉넉히 8년
+    const next = (base, ev) => {
+      if (!ev.repeat) return t0 > base && occStart(base, ev, t0) ? t0 : base;
+      if (occStart(base, ev, t0)) return t0;
+      for (let i = 0, k = t0 > base ? t0 : base; i < 2930; i++, k = addDays(k, 1)) if (startsOn(base, ev, k)) return k;
+      return base;
+    };
+    const when = (key, ev) => {
+      const n = diffDays(t0, key), y = +key.slice(0, 4);
+      return (n === 0 ? "오늘" : n === 1 ? "내일" : (y === new Date().getFullYear() ? "" : y + "년 ") + longDate(key)) + (ev.time ? " " + ev.time : "");
+    };
+    const add = (base, ev, find) => {
+      let key = null;                    // 날짜는 찾은 것만 셈(음력·반복은 계산이 있음)
+      const at = () => key || (key = find() || t0);
+      out.push({ id: ev.id, base, ev, at, title: ev.title, text: ev.memo || "", right: () => when(at(), ev) });
+    };
+    Object.keys(calEvents).forEach((b) => calEvents[b].forEach((ev) => add(b, ev, () => next(b, ev))));
+    lunEvents.forEach((ev) => add("lunar", ev, () => { const r = ev.yearly ? lunNext(+ev.lm, +ev.ld) : null; return r ? r.key : ev.yearly ? null : lunSolar(+ev.ly, +ev.lm, +ev.ld); }));
+    return out;
+  }
+  const calSort = (list) => {
+    const t0 = d2k(new Date());
+    return list.sort((a, b) => {
+      const x = a.at(), y = b.at(), px = x < t0, py = y < t0;
+      return px - py || (px ? y.localeCompare(x) : x.localeCompare(y)) || (a.ev.time || "").localeCompare(b.ev.time || "");
+    });
+  };
+  async function calOpen(x) {
+    const key = x.at();
+    closePop(); closeLun();
+    calY = +key.slice(0, 4); calM = +key.slice(5, 7) - 1; calSel = key;
+    goTab("calendar");
+    await renderCal();
+    if (x.base === "lunar") openLun(x.id); else openPop(key, x.id, x.base);
+  }
+  const goTab = (t) => $('.navitem[data-tab="' + t + '"]').click();
+  function wireFind() {
+    window.Find.init({
+      ready: loadEvents,
+      groups: [
+        { name: "일정", all: calAll, sort: calSort, open: calOpen },
+        { name: "할 일", all: () => window.Todo.all(), open: (x) => { goTab("todo"); window.Todo.openItem(x.id); } },
+        { name: "메모", all: () => window.Memo.all(), open: (x) => { goTab("memo"); window.Memo.openItem(x.id); } },
+      ],
+      files: (q) => { goTab("files"); window.Files.find(q); },
+    });
+  }
+
   // ----- 일정 끌어서 다른 날로 옮기기(Ctrl 누르고 놓으면 복사) -----
   // (브라우저 기본 끌기 대신 마우스로 직접: 4px 이상 움직이면 시작, 놓은 칸으로 이동)
   let drag = null, dragJustEnded = false;
@@ -1610,6 +1661,7 @@
     if (window.Diary) window.Diary.init(preview ? null : api(), preview);
     if (window.Files) window.Files.init(preview ? null : api(), preview);
     if (window.Keep) window.Keep.init(preview ? null : api(), preview);
+    wireFind();
     $("#keylock-unavail").hidden = desktop;
     setInterval(refresh, 30000);
   }

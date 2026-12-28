@@ -652,6 +652,14 @@
       setTimeout(() => { const i = $("#fs-q"); if (i && !$("#panel-files").hidden) { i.focus(); i.select(); } }, 30);
       paint();
     },
+    // 왼쪽 위 검색칸에서 넘어옴(show 다음에 부름): 드라이브·종류 고른 것은 풀고 그 낱말로 찾음
+    find(text) {
+      q = text;
+      $("#fs-q").value = text;
+      root = ""; $("#fs-drv").value = "";
+      cat = ""; $$("#fs-seg button").forEach((x) => x.classList.toggle("on", !x.dataset.c));
+      schedule(0);
+    },
     hide() {
       shown = false;
       clearTimeout(pollT);

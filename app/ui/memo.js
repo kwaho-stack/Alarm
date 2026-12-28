@@ -439,6 +439,19 @@
       const el = $("#mm-saved");
       if (el && el.classList.contains("is-ok")) setSaved("ok");
     },
+    // 검색(search.js): 고정 · 최근 순(목록과 같은 순서). 오른쪽엔 찾은 낱말 둘레 글
+    all() {
+      return sorted().filter((m) => !isEmpty(m)).map((m) => ({ id: m.id, title: nameOf(m), text: m.body,
+        right: (ws) => window.Find.snippet(m.title.trim() ? m.body : m.body.replace(firstLine(m), ""), ws) }));
+    },
+    openItem(id) {
+      if (!memoOf(id)) return;
+      q = ""; $("#mm-q").value = "";
+      setFilter("all");
+      select(id);
+      render();
+      cover(true);
+    },
     // 다른 PC 에서 바뀐 메모가 들어옴 → 다시 불러옴(지금 적고 있는 메모는 적던 그대로 둠)
     async reload() {
       if (!loaded) return;

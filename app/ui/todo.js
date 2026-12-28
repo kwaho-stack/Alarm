@@ -669,11 +669,18 @@
     openItem(id) {
       const it = itemOf(id);
       if (!it) return;
+      openTok++;                        // 접히던 박스가 있으면 그 마무리가 방금 연 것을 닫지 않게
       D.cur = it.list; openId = it.id; selId = it.id; animId = it.id;
       if (it.done) showDone = true;
       render();
       const r = document.querySelector('.td-it[data-id="' + id + '"]');
       if (r) r.scrollIntoView({ block: "center" });
+    },
+    // 검색(search.js): 남은 일 먼저(마감 빠른 순), 완료한 일은 뒤에
+    all() {
+      return D.items.slice().sort((a, b) => a.done - b.done || (a.done ? b.doneAt - a.doneAt : (a.end || "9999").localeCompare(b.end || "9999") || b.order - a.order))
+        .map((it) => ({ id: it.id, title: it.title, done: it.done, text: it.memo + "\n" + it.subs.map((s) => s.t).join("\n"),
+          right: () => { const b = badge(it); return it.done ? "완료" : b ? b[0] : listOf(it.list).name; } }));
     },
     parseWhen,   // 시험용
   };

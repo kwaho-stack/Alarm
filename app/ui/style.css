@@ -149,22 +149,41 @@ button { font-family: inherit; cursor: pointer; }
 /* 상단바(60px)와 같은 높이 — 첫 줄이 상단바 제목과 수평 */
 .sidebar > * { pointer-events: auto; }
 .is-side-min .sidebar { background: transparent; }   /* 내용 박스 그림자가 사이드바 쪽으로 번져도 잘리지 않게 */
-.sidebar__brand {
-  display: flex; align-items: flex-start; gap: 6px;
-  height: 90.5px; padding: 19.5px 0 0 12px; transition: padding-left 0.28s var(--ease);
-  font-family: var(--font-display);
-  font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em;
-  color: var(--ink);
-}
+.sidebar__top { position: relative; flex: none; display: flex; align-items: flex-start; width: 156px; height: 68px; padding-top: 20px; }   /* 검색칸 윗선 = 오른쪽 첫 박스 윗선(60) */
+/* 검색칸: 평소 회색 테두리, 누르면 보라 → 하늘 그라데이션 테두리 + 옅은 빛 */
+.sq { position: relative; flex: 0 0 156px; height: 32px; border-radius: 16px; background: #dfdfe6; cursor: text; transition: box-shadow 0.22s var(--ease), opacity 0.2s var(--ease); }
+.sq::before, .sq::after { content: ""; position: absolute; }
+.sq::before { inset: 0; border-radius: 16px; background: linear-gradient(100deg, #8b6dff, #c9a7ff 55%, #9fd0ff); opacity: 0; transition: opacity 0.22s var(--ease); }
+.sq::after { inset: 1px; border-radius: 15px; background: #fff; }
+.sq:focus-within { box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.14); }
+.sq:focus-within::before { opacity: 1; }
+.sq input { position: absolute; z-index: 1; inset: 0 auto 0 0; width: 128px; padding: 0 0 0 14px; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); caret-color: var(--accent); }
+.sq input::placeholder { color: #a9a9b3; }
+.sq__go { position: absolute; z-index: 1; right: 4px; top: 4px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); display: grid; place-items: center; cursor: pointer; transition: background 0.12s var(--ease); }
+.sq__go:hover { background: var(--accent-press); }
+.sq__go svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; }
+.is-side-min .sq { opacity: 0; pointer-events: none; }
+.sq-pop { position: fixed; z-index: 60; left: 10px; top: 100px; width: 360px; max-height: calc(100vh - 124px); overflow-y: auto; box-sizing: border-box; padding: 8px; border-radius: 16px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 14px 44px rgba(28, 27, 51, 0.2); user-select: none; }
+.sq-pop h4 { margin: 0; padding: 9px 10px 5px; font-size: 11px; font-weight: 700; color: var(--ink-faint); }
+.sq-pop hr { border: 0; border-top: 1px solid #efeff3; margin: 6px 4px; }
+.sq-r { display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 10px; border-radius: 9px; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.sq-r.is-sel { background: var(--accent-soft); }
+.sq-r b { font-weight: 700; color: var(--accent); }
+.sq-r > span { overflow: hidden; text-overflow: ellipsis; }
+.sq-r > span:first-child { flex: 0 1 auto; min-width: 0; }
+.sq-r > span:last-child { flex: none; max-width: 55%; margin-left: auto;   /* 날짜는 잘리지 않게(긴 이름이 줄어듦) */
+  font-size: 12px; font-weight: 500; color: var(--ink-soft); }
+.sq-r > span:last-child b { font-weight: 600; }
+.sq-r.is-done > span:first-child { text-decoration: line-through; color: var(--ink-soft); }
+.sq-r.sq-more { font-size: 12.5px; color: var(--accent); }
+.sq-none { margin: 0; padding: 14px 10px; font-size: 12.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
 
-.brand__t { display: flex; flex-direction: column; flex: 0 0 auto; white-space: nowrap; transition: opacity 0.2s var(--ease); }
 /* 맨 윗줄 '곁데' 글자 시작 = 22px(펼쳤을 때와 같은 자리) */
 .is-side-min .titlebar__name { padding-left: calc(var(--bm) + 8px); }
-/* 접힘: 로고는 사라지고 그 자리(사이드바 가운데, 로고 두 줄 높이 가운데)에 > 버튼 */
-.sidebar__brand { position: relative; }
-.is-side-min .brand__t { opacity: 0; pointer-events: none; }
+/* 접힘(지금은 꺼 둠 — app.js SIDE_MIN_ENABLED): 검색칸은 사라지고 그 자리에 > 버튼. 다시 켜려면 접기 버튼(.sidetog) 자리부터 정할 것 */
 .sideopen {
-  position: absolute; left: 50%; top: 19.5px; width: 18px; height: 45.6px; margin-left: -9px; padding: 0;   /* 접기 버튼과 같은 크기(로고 두 줄 높이) */
+  position: absolute; left: 20px; top: 20px; width: 18px; height: 32px; margin-left: -9px; padding: 0;
   display: flex; align-items: center; justify-content: center;
   border: 0; border-radius: 6px; background: var(--surface-2); color: var(--ink); cursor: pointer;
   opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease), background 0.12s var(--ease);
@@ -177,9 +196,9 @@ button { font-family: inherit; cursor: pointer; }
 .sidetog { transition: background 0.12s var(--ease), color 0.12s var(--ease), opacity 0.15s var(--ease); }
 /* 접으면 첫 글자 뒤('두리'·'스크')가 왼쪽으로 스르륵 줄어듦 */
 .brand__rest { display: inline-block; vertical-align: top; max-width: 2.2em; overflow: hidden; transition: max-width 0.28s var(--ease), opacity 0.2s var(--ease); }
-/* 접기 버튼: 로고와 같은 높이(두 줄), 얇게. 올리면 회색 바탕 + |< (접힘이면 >|) */
+/* 접기 버튼: 얇게. 올리면 회색 바탕 + |< (접힘이면 >|) */
 .sidetog {
-  flex: 0 0 18px; width: 18px; height: 2.4em; padding: 0; border: 0; border-radius: 6px; background: var(--surface-2);   /* 배경 박스 늘 보이게 */
+  flex: 0 0 18px; width: 18px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: var(--surface-2);   /* 배경 박스 늘 보이게 */
   display: flex; align-items: center; justify-content: center; color: var(--ink-soft); cursor: pointer;
   font-size: inherit; transition: background 0.12s var(--ease), color 0.12s var(--ease);
   margin: 0 0 0 auto;   /* 오른쪽 끝 = 로그인 버튼 오른쪽 끝 */
@@ -212,7 +231,7 @@ button { font-family: inherit; cursor: pointer; }
   letter-spacing: 0.02em; padding: 11px 12px 4px; white-space: nowrap;
 }
 /* 첫 그룹(알람) 글씨 윗선 = 안녕하세요 박스 윗선 */
-.sidebar__group:first-child { padding-top: 0; }
+.sidebar__group:first-child { padding-top: 0; line-height: 14px; }
 .navitem {
   display: flex; align-items: center; gap: 8px; width: 100%;
   border: none; background: transparent;
@@ -341,7 +360,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* ===== 홈 히어로 (for-officer 와 동일) ===== */
 /* 세로줄(205px) ~ 박스 = 박스 ~ 창 오른쪽 끝 = 130.5px (박스 폭 610 유지) */
-.home { padding: 20px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 첫 박스 윗선 = 왼쪽 큰 글씨 윗선 */
+.home { padding: 20px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 첫 박스 윗선 = 왼쪽 검색칸 윗선 */
 .home-hero {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between;
@@ -454,7 +473,7 @@ button { font-family: inherit; cursor: pointer; }
 .card__hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
 /* ===== 일정관리 · 캘린더 ===== */
 /* 크기 = 초과근무 기록 알람 첫 박스 윗선 ~ 마지막 박스 아랫선(168 + 24 + 192 + 24 + 168) */
-.cal-panel { padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* '12월' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선 */
+.cal-panel { padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* '12월' 글씨 윗선 = 왼쪽 검색칸 윗선 */
 /* 세로: 캘린더 아랫선 ~ 창 아랫선(22px) = 제목줄 ~ '12월' 글씨 사이 → 창 높이 따라 늘고 줄어듦 */
 .cal { position: relative; height: calc(100vh - 79px); min-height: 420px; display: flex; flex-direction: column; }   /* 감싸는 흰 박스 없이 박스 자리까지 꽉 */
 /* 12월 2026 줄: 아래 선 없이 살짝 띄움. 글씨 왼쪽 끝 = 위 제목 '캘린더' 왼쪽 끝 */
@@ -744,7 +763,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .calpop__del { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--surface-2); color: #e5647a; font-size: 13px; font-weight: 600; }
 .calpop__del:hover { background: #fdeef1; }
 
-.keylock-panel { padding: 13.5px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 큰 글씨 윗선 */
+.keylock-panel { padding: 13.5px var(--side) 0 calc(29px - var(--pull) + var(--side)); }   /* 안내 글씨 윗선 = 왼쪽 검색칸 윗선 */
 .keylock-head { margin-bottom: 18px; }
 .keylock-note {
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
@@ -928,7 +947,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .mdays button.is-on { background: var(--accent); color: #fff; box-shadow: none; }
 
 /* ===== 할 일 ===== */
-/* 좌우 폭 = 초과근무 기록 알람 화면과 같음(--side 규칙). 위: '할 일' 글씨 윗선 = 왼쪽 '곁두리' 글씨 윗선, 아래: 입력칸 ~ 창 아랫선 22px */
+/* 좌우 폭 = 초과근무 기록 알람 화면과 같음(--side 규칙). 위: '할 일' 글씨 윗선 = 왼쪽 검색칸 윗선, 아래: 입력칸 ~ 창 아랫선 22px */
 .td-panel { position: relative; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px; display: flex; flex-direction: column; }
 /* 위: 목록 탭(메모장과 같은 회색 알약 탭 — 큰 '할 일' 글씨는 맨 윗줄에 이미 있어 뺌) + 남은 개수 + 정렬 */
 .td-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
