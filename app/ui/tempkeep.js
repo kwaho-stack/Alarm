@@ -183,7 +183,31 @@
       if (askTwice(id)) { await call("keep_delete", id); say("삭제했어요"); load(); }
     }
   }
-  function toggle(id) { open = open === id ? "" : id; sure = ""; list(); }
+  // 펼치기·접기: 새로 그린 뒤 '보이던 높이 → 새 높이'로 움직임. 접히는 기록은 잠깐 남겨 두었다가 치움
+  const SLIDE = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim");
+  function toggle(id) {
+    const el = $("#kp-list"), was = {};
+    el.querySelectorAll(".kp-vs").forEach((v) => { const cd = v.closest(".kp-cd"); was[cd.dataset.id] = [v, cd.offsetHeight]; });
+    const top = el.scrollTop;
+    open = open === id ? "" : id;
+    sure = "";
+    list();
+    if (still()) return;
+    el.querySelectorAll(".kp-cd").forEach((cd) => {
+      const on = cd.classList.contains("open"), old = was[cd.dataset.id];
+      if (!on && !old) return;
+      const to = cd.offsetHeight, from = old ? old[1] : cd.querySelector(".kp-r").offsetHeight;
+      const vs = on ? cd.querySelector(".kp-vs") : old[0];
+      if (!on) { vs.classList.add("bye"); vs.inert = true; cd.append(vs); }
+      cd.animate([{ height: from + "px" }, { height: to + "px" }], SLIDE).onfinish = () => { if (!on) vs.remove(); };
+      vs.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], SLIDE);
+      cd.querySelector(".kp-chev").animate([{ transform: `rotate(${on ? 45 : 225}deg) translate(-2px, -2px)` }, { transform: `rotate(${on ? 225 : 45}deg) translate(-2px, -2px)` }], SLIDE);
+      cd.querySelectorAll(".kp-act, .kp-sub.r").forEach((x) => x.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE));
+      if (on) cd.animate([{ opacity: 0 }, { opacity: 1 }], Object.assign({ pseudoElement: "::after" }, SLIDE));
+    });
+    el.scrollTop = top;
+  }
   function dlg(on) { $("#kp-dlg").hidden = !on; sure = ""; fail(""); draw(); if (on) $("#kp-dlg-close").focus(); }
 
   function wire() {
