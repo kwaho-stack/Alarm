@@ -160,7 +160,7 @@
     covered = on;
     $("#mm-body").classList.toggle("is-cover", on);
     $("#mm-peek").tabIndex = on ? 0 : -1;
-    if (on) { placeMark(true); return; }
+    if (on) { renderEditor(); placeMark(true); return; }
     flush();
     dropEmpty(null);
     render();
@@ -201,11 +201,12 @@
     $("#mm-list").hidden = !has;
     $("#mm-ed").hidden = !has || !m;
     if (!m) { cover(false); return; }
+    disarm();
+    if (!covered) return;     // 닫히는 종이에 다음 메모가 비치지 않게 보던 내용 그대로 둠(열 때 cover 가 채움)
     if ($("#mm-title").value !== m.title) $("#mm-title").value = m.title;
     if ($("#mm-text").value !== m.body) $("#mm-text").value = m.body;
     $("#mm-pin").classList.toggle("is-on", !!m.pin);
     $("#mm-pin").title = m.pin ? "고정 풀기" : "맨 위에 고정";
-    disarm();
     renderMeta(m);
     if (focus === "title") $("#mm-title").focus({ preventScroll: true });
     else if (focus === "body") { const t = $("#mm-text"); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); }
@@ -252,7 +253,7 @@
     body.classList.remove("is-now");
   }
   function edit(field, value) {
-    const m = memoOf(curId);
+    const m = covered && memoOf(curId);   // 닫히는 종이에서 누른 건 무시(다른 메모가 바뀌지 않게)
     if (!m) return;
     m[field] = value;
     m.at = Date.now();
@@ -266,7 +267,7 @@
     if (b) { b.classList.remove("is-armed"); b.querySelector("span").textContent = ""; }
   }
   function remove() {
-    const m = memoOf(curId);
+    const m = covered && memoOf(curId);
     if (!m) return;
     const b = $("#mm-del");
     if (!delArm && !isEmpty(m)) {
@@ -285,7 +286,7 @@
     saveNow().then(flush);
   }
   function togglePin() {
-    const m = memoOf(curId);
+    const m = covered && memoOf(curId);
     if (!m) return;
     m.pin = m.pin ? 0 : Date.now();
     render();
@@ -380,7 +381,7 @@
       }
     });
     $("#mm-pin").addEventListener("click", togglePin);
-    document.querySelectorAll("#mm-seg button").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.f); cover(false); }));
+    document.querySelectorAll("#mm-seg button").forEach((b) => b.addEventListener("click", () => { cover(false); setFilter(b.dataset.f); }));
     $("#mm-copy").addEventListener("click", copy);
     $("#mm-del").addEventListener("click", remove);
     document.addEventListener("keydown", (e) => {
