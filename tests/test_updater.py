@@ -93,6 +93,9 @@ class ManifestTest(unittest.TestCase):
         e = urllib.error.HTTPError("u", 403, "rate", {}, None)
         self.assertIn("(403)", updater.error_text(e))
         self.assertIn("연결 실패", updater.error_text(urllib.error.URLError(OSError("no route"))))
+        import ssl
+        self.assertIn("(인증서)", updater.error_text(urllib.error.URLError(ssl.SSLCertVerificationError("expired"))))
+        self.assertIn("(SSL)", updater.error_text(urllib.error.URLError(ssl.SSLError("eof"))))
 
 
 if __name__ == "__main__":

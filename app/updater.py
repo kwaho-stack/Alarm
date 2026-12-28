@@ -22,7 +22,7 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
+import netopen
 
 REPO = "kwaho-stack/Alarm"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"          # 예비(1시간 60번 제한)
@@ -85,9 +85,7 @@ def is_newer(latest, current):
 
 # ---------------------------------------------------------------- 최신 릴리스 확인
 def _open(url, timeout):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
-    ctx = ssl.create_default_context()      # 윈도우 인증서 저장소 사용(기관 보안 장비 인증서 포함)
-    return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+    return netopen.open_url(url, {"User-Agent": UA, "Accept": "application/vnd.github+json"}, timeout)
 
 
 def pick_release(data):
@@ -141,8 +139,10 @@ def error_text(e):
             return "기관 인터넷 프록시가 막았습니다 (407)"
         return f"GitHub 서버 응답 오류입니다 ({code})"
     reason = getattr(e, "reason", e)
-    if isinstance(reason, ssl.SSLError) or isinstance(e, ssl.SSLError):
-        return "보안 연결에 실패했습니다. 보안 프로그램이 막았을 수 있습니다 (SSL)"
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "보안 인증서를 확인하지 못했습니다. PC 날짜와 시간이 맞는지 확인해 주세요 (인증서)"
+    if isinstance(reason, ssl.SSLError):
+        return "보안 연결이 끊겼습니다. 보안 프로그램이나 인터넷망이 막았을 수 있습니다 (SSL)"
     if isinstance(reason, (socket.timeout, TimeoutError)) or isinstance(e, (socket.timeout, TimeoutError)):
         return "응답이 너무 늦습니다. 인터넷 연결을 확인해 주세요 (시간 초과)"
     if isinstance(e, urllib.error.URLError) or isinstance(e, OSError):

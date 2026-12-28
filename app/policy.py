@@ -20,12 +20,11 @@
 
 import json
 import os
-import ssl
 import sys
 import threading
 import time
-import urllib.request
 
+import netopen
 import scheduler
 import updater
 
@@ -68,8 +67,7 @@ def evaluate(pol, key, cur):
 
 
 def _open(url, timeout, accept):
-    req = urllib.request.Request(url, headers={"User-Agent": updater.UA, "Accept": accept, "Cache-Control": "no-cache"})
-    return urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context())
+    return netopen.open_url(url, {"User-Agent": updater.UA, "Accept": accept, "Cache-Control": "no-cache"}, timeout)
 
 
 def fetch(timeout=15):

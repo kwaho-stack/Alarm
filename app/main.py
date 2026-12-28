@@ -43,6 +43,7 @@ import diary  # noqa: E402
 import filefind  # noqa: E402
 import gcal  # noqa: E402
 import keylock  # noqa: E402
+import netopen  # noqa: E402
 import policy  # noqa: E402
 import scheduler  # noqa: E402
 import tempkeep  # noqa: E402
@@ -1728,6 +1729,30 @@ def selftest(out_path):
                 return f"HTTP {e.code}"
             raise
     check("policy", _policy)
+
+    def _win_connect():
+        # 파이썬이 인증서를 못 믿는 PC 흉내(믿는 인증서 0개) → 윈도우 연결로 버전 확인 · 새 exe 받기 · 차단 설정
+        if not sys.platform.startswith("win"):
+            return "skip"
+        import ssl
+        import urllib.error
+        keep, netopen._context = netopen._context, lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        try:
+            rel = updater.pick_manifest(updater._read_json(updater.MANIFEST_URL, 20))
+            assert rel and rel["sha256"], rel
+            with tempfile.TemporaryDirectory() as td:
+                updater.Updater(lambda: None)._download(rel, os.path.join(td, "new.exe"))   # 크기·SHA-256 까지 확인
+            pol = policy.fetch(timeout=20)
+            assert "win" in pol, pol
+            try:
+                netopen.open_url(updater.DOWNLOAD_URL.format(version="0.0.0", file="none"), {}, 20).close()
+                raise AssertionError("no 404")
+            except urllib.error.HTTPError as e:
+                assert e.code == 404, e.code
+        finally:
+            netopen._context = keep
+        return f"ok; v{rel['version']} {rel['size']} bytes"
+    check("win-connect", _win_connect)
 
     def _cloud():
         # 로그인 키 암호화(DPAPI) · Firestore 값 변환 · 로그인 받는 127.0.0.1 서버가 exe 에서도 되는지
