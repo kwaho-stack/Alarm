@@ -435,6 +435,22 @@ button { font-family: inherit; cursor: pointer; }
 }
 .alarm__label { font-size: 15px; font-weight: 600; }
 
+/* 켜져 있을 때(자동 알람 · 키 비활성화): 상자 바탕에 보라가 은은하게 흐름 — 캘린더 띠(cal__flow)와 같은 색을 더 연하고 느리게.
+   꺼지면 그 자리에 멈춘 채 스르륵 사라짐 */
+.alarm, .keylock-item { position: relative; z-index: 0; overflow: hidden; }
+.alarm::before, .keylock-item::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 -855px 0 0; pointer-events: none; opacity: 0; transition: opacity 0.6s var(--ease);
+  background: linear-gradient(90deg, #f5f2ff 0, #ede7ff 18%, #e2d9ff 36%, #e4e2ff 50%, #e6eeff 66%, #eff1ff 84%, #f5f2ff 100%) 0 0 / 855px 100% repeat-x;
+  animation: onFlow 8.4s linear infinite paused;
+}
+@keyframes onFlow { from { transform: translateX(-855px); } to { transform: none; } }
+.alarm:has(#alarm-on:checked)::before, .keylock-item:has(input:checked)::before { opacity: 1; animation-play-state: running; }
+:root.is-away .alarm::before, :root.is-away .keylock-item::before { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .alarm::before, .keylock-item::before { animation: none; } }
+.alarm:has(#alarm-on:checked) .alarm__next { color: #6f55ea; }
+.alarm:has(#alarm-on:checked) .alarm__row { border-top-color: rgba(90, 70, 170, 0.14); }
+.alarm:has(#alarm-on:checked) .stepper { background: rgba(255, 255, 255, 0.75); }
+
 .stepper { display: inline-flex; align-items: center; gap: 2px; padding: 2px;   /* 높이 30 = 로그인 버튼 */
   border-radius: 10px; background: var(--surface-2); }
 .stepper__btn {

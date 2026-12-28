@@ -251,9 +251,13 @@
       else if (e.key === "ArrowDown") { e.preventDefault(); setMinute(minute - 1); }
     });
 
+    // 창이 가려지면 켜진 상자의 흐름을 멈춤
+    document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("is-away", document.hidden));
+
     // 키 비활성화 — for-officer 와 동일
     KL_KEYS.forEach((k) => {
       $("#kl-" + k).addEventListener("change", async () => {
+        flowTogether();
         const c = {};
         KL_KEYS.forEach((x) => { c[x] = $("#kl-" + x).checked; });
         if (preview) { try { localStorage.setItem("otalarm.keylock", JSON.stringify(c)); } catch (e) { /* 무시 */ } return; }
@@ -263,6 +267,13 @@
           ? (r && r.ok ? "적용됨 ✓" : "적용 실패 — 관리자 권한이 필요할 수 있습니다") : "";
       });
     });
+  }
+
+  /** 나중에 켠 줄도 먼저 켠 줄과 같은 자리에서 흐르게 */
+  function flowTogether() {
+    const on = document.getAnimations().filter((a) => a.animationName === "onFlow" && a.playState === "running");
+    const lead = on.find((a) => a.startTime !== null);
+    if (lead) on.forEach((a) => { if (a.startTime === null) a.startTime = lead.startTime; });
   }
 
   // ---------- 이전 버전 막기(서버 설정) ----------
