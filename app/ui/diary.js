@@ -531,6 +531,33 @@
     if (typed.length === 4) unlock(typed);
   }
 
+  // 칭찬할 것 · 감사할 것: ↑↓ 로 그 목록 안의 위아래 칸(첫 칸에서 ↑, 마지막 칸에서 ↓ 는 그대로)
+  function hop(el, by) {
+    const to = $('#dy-p1 input[data-k="' + el.dataset.k + '"][data-i="' + (+el.dataset.i + by) + '"]');
+    if (!to) return;
+    const at = Math.min(el.selectionStart, to.value.length);   // 커서는 같은 자리에(글이 짧으면 끝에)
+    to.focus();
+    to.setSelectionRange(at, at);
+  }
+  function wireUpDown() {
+    let wait = null;   // 한글 마지막 글자를 짓는 중에 누름 → 글자가 다 지어지면 옮김
+    const p1 = $("#dy-p1");
+    p1.addEventListener("keydown", (e) => {
+      const el = e.target, key = e.key === "Process" ? e.code : e.key, by = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+      wait = null;
+      if (!by || el.dataset.i === undefined || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.isComposing || e.key === "Process") { wait = { el, by, t: Date.now() }; return; }
+      e.preventDefault();
+      hop(el, by);
+    });
+    // 글자를 지은 뒤 같은 키가 한 번 더 오는 입력기도 있음 → 조금 기다려, 그 키가 오면(wait 가 비워짐) 두 칸 가지 않게
+    p1.addEventListener("compositionend", () => {
+      const w = wait;
+      if (!w || Date.now() - w.t > 150) return;   // 한자 고르기처럼 오래 짓던 것은 옮기지 않음
+      setTimeout(() => { if (wait === w) { wait = null; if (document.activeElement === w.el) hop(w.el, w.by); } }, 30);
+    });
+  }
+
   // ---------- 조작 ----------
   function wire() {
     const book = $("#dy-book");
@@ -553,6 +580,7 @@
       const nx = el.dataset.i !== undefined && el.value.trim() && $('#dy-p1 input[data-k="' + k + '"][data-i="' + (+el.dataset.i + 1) + '"]');
       if (nx) nx.focus(); else nextField(k);
     });
+    wireUpDown();
     $("#dy-ov").addEventListener("click", (e) => {
       const b = e.target.closest("[data-f]");
       if (!b) return;
