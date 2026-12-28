@@ -1273,9 +1273,13 @@ class JsApi:
             return False
         return self._app.keep().delete(None if doc == "*" else str(doc))
 
-    def keep_folder(self):
+    def keep_folder(self, doc=None):
+        """보관 폴더 열기. 문서를 주면 그 문서의 마지막 사본을 골라 둔 채로"""
         if not self._keep_ok():
             return False
+        if doc:
+            got = self._app.keep().find(str(doc))
+            return bool(got) and filefind.reveal_path(got[1])
         d = self._app.keep().cfg["dir"]
         return os.path.isdir(d) and filefind.open_path(d)
 

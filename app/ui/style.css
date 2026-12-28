@@ -1483,19 +1483,20 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .kp-sub.r { text-align: right; }
 .kp-chev { width: 8px; height: 8px; border: solid #a4a4ae; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg) translate(-2px, -2px); justify-self: end; }
 .kp-cd.open .kp-chev { transform: rotate(-135deg) translate(-2px, -2px); border-color: var(--accent); }
-.kp-act { grid-column: 3 / 5; display: flex; gap: 6px; justify-content: flex-end; }
-.kp-b { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+/* 위 단추 · 저장 기록 · 맨 아래 줄이 같은 두 칸을 써서 세로로 가운데가 맞음 */
+.kp-act, .kp-two { display: grid; grid-template-columns: 96px 56px; gap: 6px; justify-content: end; }
+.kp-act { grid-column: 3 / 5; }
+.kp-b { height: 30px; padding: 0; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .kp-b:hover { background: #e9e9ee; }
 .kp-b.pri { background: var(--accent); color: #fff; }
 .kp-b.pri:hover { background: var(--accent-press); }
 .kp-vs { border-top: 1px solid #ececf2; background: #fafafc; padding: 4px 0; }
-.kp-v { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; column-gap: 18px; min-height: 34px; padding: 0 44px 0 52px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.kp-v { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; column-gap: 18px; min-height: 34px; padding: 0 34px 0 52px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .kp-v b { color: var(--ink); font-weight: 600; margin-right: 6px; }
 .kp-v > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kp-v .r { text-align: right; }
-.kp-v .fs-link { font-size: 12.5px; }
-.kp-v .fs-link + .fs-link { margin-left: 8px; }
-.kp-del { display: flex; justify-content: flex-end; padding: 2px 44px 6px 52px; }
+.kp-two .fs-link { padding: 0; font-size: 12.5px; text-align: center; white-space: nowrap; }
+.kp-del .ask { grid-column: 1 / 3; font-weight: 600; color: #d64545; }
 .kp-del .fs-link { color: var(--ink-soft); }
 .kp-del .fs-link.sure, .kp-link.sure { color: #d64545; }
 .kp-none { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
@@ -1528,7 +1529,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .kp-r { grid-template-columns: minmax(0, 1fr) 84px 84px 18px; }
   .kp-r .from { display: none; }
   .kp-act { grid-column: 2 / 4; }
-  .kp-v { grid-template-columns: minmax(0, 1fr) 62px auto; column-gap: 10px; padding: 0 40px 0 52px; }
+  .kp-v { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; }
 }
 
 /* ============================================================ 다이어리 */

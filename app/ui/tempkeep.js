@@ -131,8 +131,9 @@
         html += '<div class="kp-vs">' + d.vers.map((v, i) => {
           const same = dayKey(v.t) === k, dt = new Date(v.t * 1000);
           return `<div class="kp-v"><span><b>${same ? "" : `${dt.getMonth() + 1}월 ${dt.getDate()}일 `}${fmtTime(v.t)}</b>${i ? "" : "마지막 저장"}</span><span class="r">${fmtSize(v.size)}</span>` +
-            `<span><button class="fs-link" type="button" data-a="save" data-v="${v.k}">다른 곳에 저장</button><button class="fs-link" type="button" data-a="open" data-v="${v.k}">열기</button></span></div>`;
-        }).join("") + `<div class="kp-del"><button class="fs-link${sure === d.id ? " sure" : ""}" type="button" data-a="del">${sure === d.id ? "한 번 더 누르면 삭제" : `${d.left}일 뒤 자동 삭제 · 지금 삭제`}</button></div></div>`;
+            `<span class="kp-two"><button class="fs-link" type="button" data-a="save" data-v="${v.k}">다른 곳에 저장</button><button class="fs-link" type="button" data-a="open" data-v="${v.k}">열기</button></span></div>`;
+        }).join("") + `<div class="kp-v kp-del"><span class="ask" aria-live="polite">${sure === d.id ? `한 번 더 누르면 ${d.vers.length > 1 ? d.vers.length + "개 모두 " : ""}삭제` : ""}</span>` +
+          `<span class="kp-two"><button class="fs-link" type="button" data-a="folder">폴더 열기</button><button class="fs-link${sure === d.id ? " sure" : ""}" type="button" data-a="del">지금 삭제</button></span></div></div>`;
       }
       html += "</div>";
     });
@@ -171,6 +172,7 @@
   }
   async function act(a, id, v) {
     if (a === "open") { if (!(await call("keep_open", id, v || null))) { say("사본을 열지 못했어요"); load(); } }
+    else if (a === "folder") { if (!(await call("keep_folder", id))) { say("폴더를 열지 못했어요"); load(); } }
     else if (a === "save") {
       if (busy) return;
       busy = true;
