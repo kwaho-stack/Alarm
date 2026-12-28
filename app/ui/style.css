@@ -1696,8 +1696,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-panel .dy-go--w:hover { background: #fff; color: #2f2b4a; }
 
 .dy-wrap { flex: 1 0 260px; min-height: 0; display: flex; padding: 14px; border-radius: 30px; background: rgba(255, 255, 255, 0.34); }
-.dy-wrap2 { flex: 1; min-width: 0; display: flex; padding: 14px; border-radius: 26px; background: rgba(255, 255, 255, 0.5); }
-.dy-paper { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 16px 48px 12px; border-radius: 20px; background: #fff; box-shadow: 0 10px 36px rgba(90, 65, 180, 0.1); overflow: hidden; }
+.dy-paper { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 30px 62px 26px; border-radius: 26px; background: #fff; box-shadow: 0 10px 36px rgba(90, 65, 180, 0.1); overflow: hidden; }
 .dy-paper::before { content: ""; position: absolute; left: 50%; top: -190px; width: 640px; height: 270px; margin-left: -320px; border-radius: 50%; background: radial-gradient(closest-side, #ece5ff, #fff0); }
 .dy-paper > * { position: relative; }
 .dy-paper h3 { margin: 0; font-family: var(--font-display); font-size: 23px; font-weight: 800; line-height: 28px; letter-spacing: -0.035em; color: #2f2b4a; }
@@ -1784,7 +1783,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .dy-top .dy-see + .dy-see::before { left: -16px; }
   .dy-mid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .dy-left { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; }
-  .dy-paper { padding: 16px 28px 12px; }
+  .dy-paper { padding: 30px 42px 26px; }
 }
 @container dybook (max-width: 520px) {
   .dy-book .dy-steps { padding: 0 16px 16px; }
@@ -1799,5 +1798,5 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   .dy-top .dy-see + .dy-see::before { display: none; }
   .dy-panel .dy-see--pos { flex-direction: column; gap: 6px; }
   .dy-wrap { padding: 8px; border-radius: 22px; }
-  .dy-wrap2 { padding: 8px; border-radius: 20px; }
+  .dy-paper { padding: 24px 36px 20px; border-radius: 20px; }
 }

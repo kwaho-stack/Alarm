@@ -573,7 +573,7 @@ class Cloud:
                     raise CloudError("계정 정보가 맞지 않아요")
                 if verify is not None:
                     if uid != (self.account() or {}).get("uid"):
-                        raise CloudError("이 다이어리를 쓰던 계정이 아니에요")
+                        raise CloudError("하루 돌보기를 쓰던 계정이 아니에요")
                     verify(uid)
                     self._login_state = {"state": "done"}
                     self._emit()

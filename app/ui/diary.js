@@ -1,4 +1,4 @@
-/* 다이어리 — 하루에 두 장(마음 기록 · 나를 감싸주는 일기). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
+/* 하루 돌보기(다이어리) — 하루에 두 장(마음 기록 · 하루를 돌아보며). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
    비밀번호를 걸면 잠긴 동안에는 파이썬이 내용을 아예 넘기지 않는다. */
 (function () {
   "use strict";
@@ -85,10 +85,10 @@
         '<button class="dy-nv" id="dy-next" type="button" title="하루 뒤" aria-label="하루 뒤">' + IC.next + "</button>" +
         '<button class="dy-td" id="dy-today" type="button">오늘</button>' +
         '<span class="dy-sp"></span>' +
-        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">나를 감싸주는 일기</button></div>' +
-        '<button class="dy-lk" id="dy-lk" type="button" aria-label="다이어리 비밀번호"></button>' +
+        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">하루를 돌아보며</button></div>' +
+        '<button class="dy-lk" id="dy-lk" type="button" aria-label="하루 돌보기 비밀번호"></button>' +
       "</div>" +
-      '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>다이어리</b></span></div>' +
+      '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>하루 돌보기</b></span></div>' +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
       '<div class="dy-book" id="dy-book">' +
         '<div class="dy-pg dy-steps" id="dy-p1"><div class="dy-flow" id="dy-flow" tabindex="-1"><div class="dy-sts">' + [
@@ -107,11 +107,11 @@
               '<div class="dy-end"><button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div></div>" +
           '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
-        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기</h3><p>사랑하는 사람을 다독이듯, 오늘의 나에게 써 주세요</p>' +
-          '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div></div>' +
+        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-paper"><h3>하루를 돌아보며</h3><p>사랑하는 사람을 다독이듯, 오늘의 나에게 써 주세요</p>' +
+          '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div>' +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-go1" type="button">' + IC.prev + ' 마음 기록</button><span id="dy-cnt"></span><button class="dy-go" id="dy-done" type="button">완료</button></div></div>' +
       "</div>" +
-      '<div class="dy-pg dy-lock" id="dy-lock" hidden><span class="dy-lock__ic">' + IC.lock + '</span><h3>다이어리가 잠겨 있어요</h3><p id="dy-lmsg" aria-live="polite"></p>' +
+      '<div class="dy-pg dy-lock" id="dy-lock" hidden><span class="dy-lock__ic">' + IC.lock + '</span><h3>하루 돌보기가 잠겨 있어요</h3><p id="dy-lmsg" aria-live="polite"></p>' +
         '<div class="dy-pin" id="dy-lpin"><i></i><i></i><i></i><i></i></div><button class="dy-forgot" id="dy-forgot" type="button">비밀번호를 잊었어요</button></div>';
     const d = document.createElement("div");
     d.className = "dy-dim"; d.id = "dy-dim"; d.hidden = true;
@@ -299,7 +299,7 @@
     let st = await call("diary_state");
     for (let i = 0; !st && i < 5 && my === seq; i++) { await new Promise((r) => setTimeout(r, 400)); st = await call("diary_state"); }
     if (my !== seq || !showing) return;
-    if (!setState(st)) { locked = true; wipe(); view(); lockMsg("다이어리를 열지 못했어요. 잠시 뒤 다시 들어와 주세요", true); return; }
+    if (!setState(st)) { locked = true; wipe(); view(); lockMsg("하루 돌보기를 열지 못했어요. 잠시 뒤 다시 들어와 주세요", true); return; }
     if (locked) { wipe(); view(); return; }
     if (keep && day) { await load(day, "same"); return; }
     const t = today(), back = day === t;
@@ -436,7 +436,7 @@
     if (!r) return;
     resetting = !!r.ok;
     if (r.ok) lockMsg("열린 브라우저에서 구글 로그인을 다시 하면 비밀번호가 없어져요");
-    else if (r.why === "login") lockMsg("이 다이어리를 쓰던 구글 계정으로 먼저 로그인한 뒤 다시 눌러 주세요", true);
+    else if (r.why === "login") lockMsg("하루 돌보기를 쓰던 구글 계정으로 먼저 로그인한 뒤 다시 눌러 주세요", true);
     else lockMsg("로그인하지 않고 건 비밀번호라 다시 정할 수 없어요", true);
   }
 
@@ -451,15 +451,15 @@
   function closeDlg() { dlg = null; const d = $("#dy-dim"); if (d) d.hidden = true; }
   function drawDlg(msg) {
     const s = dlg.step, set = dlg.mode === "set";
-    $("#dy-dt").textContent = { set: "다이어리 비밀번호", change: "비밀번호 바꾸기", clear: "비밀번호 없애기", relock: "다시 잠그기" }[dlg.mode];
+    $("#dy-dt").textContent = { set: "하루 돌보기 비밀번호", change: "비밀번호 바꾸기", clear: "비밀번호 없애기", relock: "다시 잠그기" }[dlg.mode];
     let t = msg;
     if (!t) {
       if (s === "cur") t = "지금 비밀번호 네 자리를 눌러 주세요";
       else if (s === "again") t = "확인을 위해 한 번 더 눌러 주세요";
-      else if (s === "relock") t = "다이어리에서 나간 뒤 언제 다시 물어볼지 골라 주세요";
+      else if (s === "relock") t = "하루 돌보기에서 나간 뒤 언제 다시 물어볼지 골라 주세요";
       else if (!set) t = "새 비밀번호 네 자리를 눌러 주세요";
-      else if (account) t = "다이어리에 들어갈 때 물어봐요. 잊어버리면 구글 로그인으로 다시 정할 수 있어요.";
-      else t = "다이어리에 들어갈 때 물어봐요. 지금은 로그인하지 않아서, 잊어버리면 다시 정할 수 없어요.";
+      else if (account) t = "하루 돌보기에 들어갈 때 물어봐요. 잊어버리면 구글 로그인으로 다시 정할 수 있어요.";
+      else t = "하루 돌보기에 들어갈 때 물어봐요. 지금은 로그인하지 않아서, 잊어버리면 다시 정할 수 없어요.";
     }
     const p = $("#dy-dp");
     p.textContent = t;
