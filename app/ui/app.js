@@ -831,10 +831,12 @@
     }
     // 일정 층을 칸 격자와 같은 자리·크기로 맞추고, 위치는 격자 대비 %로(창 크기를 바꾸는 동안 칸과 함께 움직이게)
     const calEl = $(".cal");
-    layer.style.top = grid.offsetTop + "px";
-    layer.style.left = grid.offsetLeft + "px";
-    layer.style.right = (calEl.clientWidth - grid.offsetLeft - grid.offsetWidth) + "px";
-    layer.style.bottom = (calEl.clientHeight - grid.offsetTop - grid.offsetHeight) + "px";
+    [layer, $("#cal-flow")].forEach((el) => {
+      el.style.top = grid.offsetTop + "px";
+      el.style.left = grid.offsetLeft + "px";
+      el.style.right = (calEl.clientWidth - grid.offsetLeft - grid.offsetWidth) + "px";
+      el.style.bottom = (calEl.clientHeight - grid.offsetTop - grid.offsetHeight) + "px";
+    });
     const gs = getComputedStyle(grid);
     const GX = parseFloat(gs.columnGap) || 0, GY = parseFloat(gs.rowGap) || 0;
     const colX = (c) => `(100% - ${6 * GX}px) * ${c / 7} + ${c * GX}px`;
@@ -949,8 +951,9 @@
       }
     }
     // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
-    if (!$("#calpop").hidden && pop.key) markSel();
+    if (!$("#calpop").hidden && pop.key) markSel(); else markRange(null);
     if (picking) {
+      pickTo = null;
       markPickable();
       const s = grid.querySelector('.cal__cell[data-key="' + pop.from + '"]');
       if (s) s.classList.add("is-sel");
@@ -1092,8 +1095,37 @@
     range = { k0: key, k1: key, on: false };
   }
   function markRange(a, b) {
-    const lo = a < b ? a : b, hi = a < b ? b : a;
-    $$(".cal__cell").forEach((c) => c.classList.toggle("is-range", !!a && c.dataset.key >= lo && c.dataset.key <= hi));
+    const lo = a < b ? a : b, hi = a < b ? b : a, cells = Array.from($$(".cal__cell"));
+    const on = cells.map((c) => !!a && c.dataset.key >= lo && c.dataset.key <= hi);
+    cells.forEach((c, i) => c.classList.toggle("is-range", on[i]));
+    drawFlow(cells, on, lo, hi, a > b);
+  }
+  // 고른 칸들을 잇는 흐르는 띠. back = 뒤 날짜에서 앞으로 끄는 중(새 줄이 오른쪽부터 늘어나게)
+  function drawFlow(cells, on, lo, hi, back) {
+    const box = $("#cal-flow"), grid = $("#cal-grid"), ROWS = cells.length / 7;
+    while (box.children.length < ROWS) box.appendChild(document.createElement("div"));
+    box.classList.toggle("is-on", on.includes(true));
+    const gs = getComputedStyle(grid), GX = parseFloat(gs.columnGap) || 0, GY = parseFloat(gs.rowGap) || 0;
+    const colX = (c) => `(100% - ${6 * GX}px) * ${c / 7} + ${c * GX}px`;   // 왼쪽에서 c번째 칸 자리(창 크기를 바꾸는 동안에도 칸과 함께 움직이게 %로)
+    Array.from(box.children).forEach((el, r) => {
+      const row = on.slice(r * 7, r * 7 + 7), c0 = row.indexOf(true), c1 = row.lastIndexOf(true);
+      if (c0 < 0) { el.classList.remove("is-on"); return; }
+      const rl = cells[r * 7 + c0].dataset.key === lo ? 11 : 0, rr = cells[r * 7 + c1].dataset.key === hi ? 11 : 0;   // 시작·끝만 둥글게(칸 10 + 위아래로 넓힌 1)
+      // 위아래는 1px 넓게 자름: 칸 높이가 소수일 때 clip-path 가 가장자리를 흐리게 만들어 턱이 비침(칸 높이대로 자르는 건 overflow)
+      const clip = (left, right) => `inset(-1px calc(${right}) -1px calc(${left}) round ${rl}px ${rr}px ${rr}px ${rl}px)`;
+      const L = colX(c0), R = colX(6 - c1);
+      el.style.top = `calc((100% - ${(ROWS - 1) * GY}px) * ${r / ROWS} + ${r * GY}px)`;
+      el.style.height = `calc((100% - ${(ROWS - 1) * GY}px) / ${ROWS})`;
+      el.style.setProperty("--o", -r * grid.clientWidth + "px");
+      if (!el.classList.contains("is-on")) {   // 새로 생기는 줄: 이어지는 쪽 끝에서부터 늘어남
+        el.style.transition = "none";
+        el.style.clipPath = back ? clip(`100% - (${R})`, R) : clip(L, `100% - (${L})`);
+        el.classList.add("is-on");
+        void el.offsetWidth;
+        el.style.transition = "";
+      }
+      el.style.clipPath = clip(L, R);
+    });
   }
   document.addEventListener("mousemove", (x) => {
     if (!range) return;
@@ -1398,12 +1430,23 @@
   const spanHead = (a, b) => longDate(a) + " ~ " + (k2d(b).getMonth() === k2d(a).getMonth() ? "" : (k2d(b).getMonth() + 1) + "월 ") + k2d(b).getDate() + "일";
 
   // ----- 끝나는 날 고르기: 입력창을 잠시 숨기고, 고를 수 있는 칸이 하얗게 깜빡임 → 누르면 설정 -----
-  let picking = false;
+  let picking = false, pickTo = null;   // pickTo: 지금 띠가 이어진 칸
   function markPickable() {
     const max = pop.from ? addDays(pop.from, 365) : "";
     $$(".cal__cell").forEach((c) => c.classList.toggle("is-pickable", picking && c.dataset.key > pop.from && c.dataset.key <= max));
   }
+  // 고르는 중 커서를 올린 칸까지 시작일부터 띠로 이음(칸 사이 틈에서는 그대로, 달력 밖·시작일 앞이면 지움)
+  document.addEventListener("mousemove", (x) => {
+    if (!picking) return;
+    const c = cellAt(x.clientX, x.clientY), g = $("#cal-grid").getBoundingClientRect();
+    if (!c && x.clientX >= g.left && x.clientX <= g.right && x.clientY >= g.top && x.clientY <= g.bottom) return;
+    const k = c && c.classList.contains("is-pickable") ? c.dataset.key : null;
+    if (k === pickTo) return;
+    pickTo = k;
+    if (k) markRange(pop.from, k); else markRange(null);
+  });
   function startPick() {
+    pickTo = null;
     picking = true;
     $("#calpop").hidden = true;
     $("#calpop-dim").hidden = true;
@@ -1547,7 +1590,7 @@
       markSel(); syncMulti();
     });
     // 고르는 동안 Esc·캘린더 밖 누르면 취소(마우스 올린 칸 보라색은 CSS)
-    document.addEventListener("keydown", (e) => { if (picking && e.key === "Escape") endPick(null); });
+    document.addEventListener("keydown", (e) => { if (picking && e.key === "Escape") { e.stopImmediatePropagation(); endPick(null); } });   // 뒤의 Esc(입력창 닫기)까지 가면 쓰던 창이 닫힘
     document.addEventListener("mousedown", (e) => {
       if (!picking) return;
       if (e.target.closest(".cal__cell") || e.target.closest("#cal-prev") || e.target.closest("#cal-next") || e.target.closest("#cal-today")) return;
