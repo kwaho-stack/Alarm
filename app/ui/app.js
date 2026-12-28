@@ -776,7 +776,7 @@
 
   // 칸 위에 일정·기간 막대·휴일 이름·'+N'을 줄(lane) 단위로 얹음(막대가 여러 칸에 이어지도록)
   // 줄 높이 24 = 꼬리표 21 + 간격 3. 첫 줄은 칸 윗선에서 33(여백 4 + 날짜 26 + 간격 3)
-  const LANE = 24, LANE_TOP = 33;
+  const LANE = 24, LANE_TOP = 33, PAD = 3;   // PAD: 칸 옆선과 막대 사이(막대끼리 위아래 간격과 같음)
   let calOrder = {};   // 날짜 → 그 칸에 위에서부터 보이는 일정 순서
   async function renderCal() {
     await loadEvents();
@@ -887,7 +887,7 @@
         const h = document.createElement("span");
         h.className = "cal__hol";
         h.textContent = dd.holName;
-        put(h, r, c, c, 0, 5, 5);
+        put(h, r, c, c, 0, PAD, PAD);
       }
       // 5) 일정·막대: 보이는 칸이 이어진 만큼씩 그림(주가 바뀌거나 가려진 칸에서 끊김 → 그쪽 모서리는 각지게)
       segs.forEach((s) => {
@@ -936,7 +936,7 @@
             if (nbL) el.style.paddingLeft = (6 + W) + "px";    // 제목은 이번 달 칸에서 시작(흐린 쪽 말고)
             if (nbR) el.style.paddingRight = (6 + W) + "px";
           }
-          put(el, r, c, e, s.lane, fl !== null ? fl : contL ? 0 : 5, fr !== null ? fr : contR ? 0 : 5);
+          put(el, r, c, e, s.lane, fl !== null ? fl : contL ? 0 : PAD, fr !== null ? fr : contR ? 0 : PAD);
           c = e + 1;
         }
       });
@@ -947,7 +947,7 @@
         const mo = document.createElement("span");
         mo.className = "cal__more" + (days[r * 7 + c].inMonth ? "" : " is-out");
         mo.textContent = "+" + hidden;
-        put(mo, r, c, c, limit[c], 5, 5);
+        put(mo, r, c, c, limit[c], PAD, PAD);
       }
     }
     // 창 크기가 바뀌어 다시 그렸으면 열린 입력창의 칸 테두리·위치도 다시
