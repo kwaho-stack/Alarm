@@ -107,7 +107,7 @@
               '<div class="dy-end"><button type="button" class="dy-see dy-see--prob" data-f="prob" title="눌러서 고치기">' + lab("prob", "최악의 상황 발생 확률") + '<u id="dy-ovbar"></u><span class="dy-v" data-v="prob"></span></button>' + see("fix", "fix", "해결 방법") + "</div></div></div>" +
           '<div class="dy-r dy-bot"><div class="dy-cd">' + see("pos", "pos", "긍정적 세뇌") + '</div><button class="dy-go" id="dy-go2" type="button">일기 ' + IC.next + "</button></div>" +
         "</div>" +
-        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기</h3><p id="dy-sub"></p>' +
+        '<div class="dy-pg" id="dy-p2" hidden><div class="dy-wrap"><div class="dy-wrap2"><div class="dy-paper"><h3>나를 감싸주는 일기</h3><p>사랑하는 사람을 다독이듯, 오늘의 나에게 써 주세요</p>' +
           '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div></div>' +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-go1" type="button">' + IC.prev + ' 마음 기록</button><span id="dy-cnt"></span><button class="dy-go" id="dy-done" type="button">완료</button></div></div>' +
       "</div>" +
@@ -127,7 +127,6 @@
     const d = parse(day), md = (d.getMonth() + 1) + "월 " + d.getDate() + "일", w = WD[d.getDay()] + "요일";
     $("#dy-md").textContent = md;
     $("#dy-yw").textContent = d.getFullYear() + "년 " + w;
-    $("#dy-sub").textContent = d.getFullYear() + "년 " + md + " " + w;
     $("#dy-next").disabled = day >= today();
     $("#dy-today").disabled = day === today();
   }
