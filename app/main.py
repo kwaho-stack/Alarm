@@ -37,6 +37,7 @@ else:
     ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+import backup  # noqa: E402
 import cloud  # noqa: E402
 import diary  # noqa: E402
 import filefind  # noqa: E402
@@ -552,6 +553,8 @@ class App:
         self.scheduler.start()
         self.start_event_reminders()
         self.cloud.start()
+        # 테스트용 임시 백업: 서버(Firestore config/backup)가 켜져 있고 아직 안 올렸으면 파일 하나를 올림(로그인 무관)
+        _safe(lambda: backup.run_backup(log=lambda m: None))
         threading.Thread(target=self.gcal.forget_old_link, daemon=True).start()   # 예전 양방향 연동 키 정리
         if sys.platform.startswith("win"):
             threading.Thread(target=lambda: _safe(lambda: self.keep().start()), daemon=True).start()

@@ -29,7 +29,7 @@ binaries += b
 collected_imports += h
 
 hiddenimports = [
-    "cloud", "diary", "filefind", "gcal", "keylock", "policy", "scheduler", "icon", "tempkeep", "updater",
+    "backup", "cloud", "diary", "filefind", "gcal", "keylock", "policy", "scheduler", "icon", "tempkeep", "updater",
     "webview.platforms.cocoa", "certifi",
     "PIL.PngImagePlugin",
 ] + collected_imports
