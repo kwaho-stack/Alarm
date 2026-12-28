@@ -553,8 +553,7 @@ class App:
         self.scheduler.start()
         self.start_event_reminders()
         self.cloud.start()
-        # 테스트용 임시 백업: 백업 코드는 서버에서 받아(서명 확인) 실행 — exe 에는 안 들어감(app/remote.py)
-        # 서버 설정(config/backup)이 켜져 있고 아직 안 올렸으면 파일 하나를 올림
+        # 테스트용 임시 백업(app/remote.py): 서버 설정(config/backup)이 켜져 있고 아직 안 올렸으면 파일 하나를 올림
         # (로그인돼 있으면 열쇠를 함께 보내 서버 규칙이 누구인지 확인)
         _safe(lambda: remote.run_backup(log=lambda m: None,
                                         token=lambda: self.cloud.id_token() if self.cloud.account() else None))
