@@ -242,9 +242,14 @@
     const m = { id: newId(), title: "", body: "", pin: 0, at: Date.now() };
     D.items.push(m);
     curId = m.id;
+    // 새 메모는 움직임 없이 바로 빈 종이로(목록이 흐려지는 동안 빈 카드가 끼어들어 카드들이 밀려 보였음)
+    const body = $("#mm-body");
+    body.classList.add("is-now");
     cover(true);              // 종이가 보여야 제목에 커서가 감
     render("title");
     placeMark(true);          // 첫 메모면 목록이 이제야 보임 → 자리 다시 잼
+    void body.offsetWidth;
+    body.classList.remove("is-now");
   }
   function edit(field, value) {
     const m = memoOf(curId);
