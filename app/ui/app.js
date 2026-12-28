@@ -936,7 +936,17 @@
             if (nbL) el.style.paddingLeft = (6 + W) + "px";    // 제목은 이번 달 칸에서 시작(흐린 쪽 말고)
             if (nbR) el.style.paddingRight = (6 + W) + "px";
           }
-          put(el, r, c, e, s.lane, fl !== null ? fl : contL ? 0 : PAD, fr !== null ? fr : contR ? 0 : PAD);
+          const pl = fl !== null ? fl : contL ? 0 : PAD, pr = fr !== null ? fr : contR ? 0 : PAD;
+          // 나뉜 막대의 그라데이션은 그 주의 막대 전체에 걸쳐 한 번만(나뉜 곳에서 색이 다시 시작하지 않게)
+          const col = (layer.clientWidth - 6 * GX) / 7;
+          if ((nbL || nbR) && col > 0) {
+            const at = (i, pad) => i * (col + GX) + pad, to = (i, pad) => i * (col + GX) + col - pad;
+            const f0 = at(s.c0, s.o.start < days[r * 7 + s.c0].key ? 0 : PAD), full = to(s.c1, s.o.end > days[r * 7 + s.c1].key ? 0 : PAD) - f0;
+            const x0 = at(c, pl), own = to(e, pr) - x0;
+            el.style.backgroundSize = full / own * 100 + "% 100%";
+            el.style.backgroundPosition = (x0 - f0) / (full - own) * 100 + "% 0";
+          }
+          put(el, r, c, e, s.lane, pl, pr);
           c = e + 1;
         }
       });
