@@ -99,7 +99,7 @@
           box(BOXES[6]) + '<label class="dy-cd dy-r dy-pos">' + lab("pos", "긍정적 세뇌") + line("pos", "나에게 해 주고 싶은 한마디", 200) + "</label>",
         ].map((h, i) => '<section class="dy-st" id="dy-s' + (i + 1) + '"><h3>' + STEPS[i][0] + "</h3><p>" + STEPS[i][1] + '</p><div class="dy-bd">' + h + "</div></section>").join("") + "</div></div>" +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-back" type="button">' + IC.prev + ' 이전</button><div class="dy-dots" id="dy-dots">' +
-            STEPS.map((s, i) => '<button type="button" aria-label="' + (i + 1) + "단계 " + s[0] + '"><i></i></button>').join("") + '</div><button class="dy-go" id="dy-fwd" type="button"></button></div></div>' +
+            STEPS.map((s, i) => '<button type="button" aria-label="' + (i + 1) + "단계 " + s[0] + '"><i></i></button>').join("") + '</div><button class="dy-go" id="dy-fwd" type="button"></button></div><i class="dy-at" id="dy-at" aria-hidden="true"></i></div>' +
         '<div class="dy-pg" id="dy-ov" hidden>' +
           '<div class="dy-cd dy-top">' + see("w1", "sun", "실제 날씨") + see("w2", "rain", "마음 날씨") + see("score", "score", "오늘의 점수") + "</div>" +
           '<div class="dy-mid"><div class="dy-cd dy-left">' + see("good", "good", "칭찬할 것") + see("thanks", "thanks", "감사할 것") + "</div>" +
@@ -198,6 +198,11 @@
     };
     ride = requestAnimationFrame(tick);
   }
+  /** 오른쪽 끝 작은 네모: 어디쯤인지(맨 위 0 ~ 맨 아래 1) */
+  function paintAt() {
+    const fl = $("#dy-flow"), max = fl.scrollHeight - fl.clientHeight;
+    $("#dy-at").style.setProperty("--p", max > 1 ? Math.min(1, fl.scrollTop / max) : 0);
+  }
   function place(now) {
     const fl = $("#dy-flow"), h = fl.clientHeight;
     if (!step || !h) return;
@@ -207,6 +212,7 @@
     const sec = $("#dy-s" + step), el = aim && aim.dataset.k !== "w1" && aim.dataset.k !== "w2" ? aim.closest(".dy-cd") : sec;
     const r = el.getBoundingClientRect();
     glide(fl.scrollTop + r.top - fl.getBoundingClientRect().top - Math.max(40, (h - r.height) / 2), now);
+    paintAt();
   }
   const stepOf = (k) => ORDER.findIndex((ks) => ks.includes(k)) + 1;
   function wireFlow() {
@@ -227,6 +233,7 @@
     }));
     fl.addEventListener("wheel", () => { cancelAnimationFrame(ride); ride = 0; roam = true; }, { passive: true });
     fl.addEventListener("scroll", () => {
+      paintAt();
       if (!roam) return;
       const b = fl.getBoundingClientRect(), mid = b.top + b.height / 2;
       let best = step, gap = Infinity;
