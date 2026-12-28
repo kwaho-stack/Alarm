@@ -1119,33 +1119,59 @@
     const lo = a < b ? a : b, hi = a < b ? b : a, cells = Array.from($$(".cal__cell"));
     const on = cells.map((c) => !!a && c.dataset.key >= lo && c.dataset.key <= hi);
     cells.forEach((c, i) => c.classList.toggle("is-range", on[i]));
-    drawFlow(cells, on, lo, hi, a > b);
+    drawFlow(cells, on.includes(true) ? a : null, b);
   }
-  // 고른 칸들을 잇는 흐르는 띠. back = 뒤 날짜에서 앞으로 끄는 중(새 줄이 오른쪽부터 늘어나게)
-  function drawFlow(cells, on, lo, hi, back) {
-    const box = $("#cal-flow"), grid = $("#cal-grid"), ROWS = cells.length / 7;
-    while (box.children.length < ROWS) box.appendChild(document.createElement("div"));
-    box.classList.toggle("is-on", on.includes(true));
-    const gs = getComputedStyle(grid), GX = parseFloat(gs.columnGap) || 0, GY = parseFloat(gs.rowGap) || 0;
-    const colX = (c) => `(100% - ${6 * GX}px) * ${c / 7} + ${c * GX}px`;   // 왼쪽에서 c번째 칸 자리(창 크기를 바꾸는 동안에도 칸과 함께 움직이게 %로)
+  // 고른 칸들을 잇는 흐르는 띠: 여러 주에 걸쳐도 하나로 이어진 끈. 누른 칸(from)은 처음부터 꽉 차 있고, 다른 쪽 끝(at)만 커서가 있는 칸(to)으로 미끄러짐.
+  // 자리는 날짜 번호(소수 = 칸 사이)로 세어, 줄을 넘을 때도 한 주를 다 지난 뒤 다음 주로 넘어감
+  const flow = { from: null, to: 0, at: 0, day0: 0, rows: 0, raf: 0, t: 0 };
+  const dayNo = (k) => { const a = k.split("-"); return Math.round(Date.UTC(+a[0], +a[1] - 1, +a[2]) / 864e5); };
+  function drawFlow(cells, a, b) {
+    const box = $("#cal-flow"), on = a !== null;
+    box.classList.toggle("is-on", on);
+    if (!on) {
+      cancelAnimationFrame(flow.raf);
+      flow.raf = 0; flow.from = null;
+      Array.from(box.children).forEach((el) => el.classList.remove("is-on"));
+      return;
+    }
+    let from = dayNo(a), to = dayNo(b);
+    if (flow.from === to && flow.to === from) [from, to] = [to, from];   // 같은 기간을 앞뒤만 바꿔 부름(거꾸로 끌다 놓을 때): 움직이던 대로 둠
+    flow.day0 = dayNo(cells[0].dataset.key);
+    flow.rows = cells.length / 7;
+    if (flow.from !== from) flow.at = Math.max(from, Math.min(to, flow.day0));   // 새로 시작: 누른 칸부터(앞 달에서 시작했으면 달력 첫 칸부터)
+    flow.from = from; flow.to = to;
+    while (box.children.length < flow.rows) box.appendChild(document.createElement("div"));
+    const grid = $("#cal-grid"), GY = parseFloat(getComputedStyle(grid).rowGap) || 0, R = flow.rows;
     Array.from(box.children).forEach((el, r) => {
-      const row = on.slice(r * 7, r * 7 + 7), c0 = row.indexOf(true), c1 = row.lastIndexOf(true);
-      if (c0 < 0) { el.classList.remove("is-on"); return; }
-      const rl = cells[r * 7 + c0].dataset.key === lo ? 11 : 0, rr = cells[r * 7 + c1].dataset.key === hi ? 11 : 0;   // 시작·끝만 둥글게(칸 10 + 위아래로 넓힌 1)
-      // 위아래는 1px 넓게 자름: 칸 높이가 소수일 때 clip-path 가 가장자리를 흐리게 만들어 턱이 비침(칸 높이대로 자르는 건 overflow)
-      const clip = (left, right) => `inset(-1px calc(${right}) -1px calc(${left}) round ${rl}px ${rr}px ${rr}px ${rl}px)`;
-      const L = colX(c0), R = colX(6 - c1);
-      el.style.top = `calc((100% - ${(ROWS - 1) * GY}px) * ${r / ROWS} + ${r * GY}px)`;
-      el.style.height = `calc((100% - ${(ROWS - 1) * GY}px) / ${ROWS})`;
+      el.style.top = `calc((100% - ${(R - 1) * GY}px) * ${r / R} + ${r * GY}px)`;
+      el.style.height = `calc((100% - ${(R - 1) * GY}px) / ${R})`;
       el.style.setProperty("--o", -r * grid.clientWidth + "px");
-      if (!el.classList.contains("is-on")) {   // 새로 생기는 줄: 이어지는 쪽 끝에서부터 늘어남
-        el.style.transition = "none";
-        el.style.clipPath = back ? clip(`100% - (${R})`, R) : clip(L, `100% - (${L})`);
-        el.classList.add("is-on");
-        void el.offsetWidth;
-        el.style.transition = "";
-      }
-      el.style.clipPath = clip(L, R);
+    });
+    if (document.documentElement.classList.contains("no-anim") || matchMedia("(prefers-reduced-motion: reduce)").matches) flow.at = to;
+    cutFlow();
+    if (!flow.raf && flow.at !== flow.to) { flow.t = performance.now(); flow.raf = requestAnimationFrame(slideFlow); }
+  }
+  function slideFlow(t) {
+    const d = flow.to - flow.at;
+    flow.at += d * (1 - Math.exp(-Math.max(0, t - flow.t) / 42));   // 커서를 바로 뒤쫓되 툭툭 끊기지 않게
+    flow.t = t;
+    if (Math.abs(flow.to - flow.at) < 0.01) flow.at = flow.to;
+    cutFlow();
+    flow.raf = flow.at === flow.to ? 0 : requestAnimationFrame(slideFlow);
+  }
+  /** 띠를 지금 자리만큼 줄마다 잘라 보여 줌 */
+  function cutFlow() {
+    const GX = parseFloat(getComputedStyle($("#cal-grid")).columnGap) || 0;
+    const x = (c) => `(100% - ${6 * GX}px) * ${(c / 7).toFixed(5)} + ${(c * GX).toFixed(2)}px`;   // 왼쪽에서 c번째 칸 자리(창 크기를 바꾸는 동안에도 칸과 함께 움직이게 %로)
+    const lo = Math.min(flow.from, flow.at) - flow.day0, hi = Math.max(flow.from, flow.at) + 1 - flow.day0;
+    Array.from($("#cal-flow").children).forEach((el, r) => {
+      const a = lo - r * 7, b = hi - r * 7, c0 = Math.max(0, a), c1 = Math.min(7, b);
+      const show = r < flow.rows && c1 - c0 > 0.05;
+      el.classList.toggle("is-on", show);
+      if (!show) return;
+      const rl = a >= 0 ? 11 : 0, rr = b <= 7 ? 11 : 0;   // 시작·끝만 둥글게(칸 10 + 위아래로 넓힌 1)
+      // 위아래는 1px 넓게 자름: 칸 높이가 소수일 때 clip-path 가 가장자리를 흐리게 만들어 턱이 비침(칸 높이대로 자르는 건 overflow)
+      el.style.clipPath = `inset(-1px calc(${x(7 - c1)}) -1px calc(${x(c0)}) round ${rl}px ${rr}px ${rr}px ${rl}px)`;
     });
   }
   document.addEventListener("mousemove", (x) => {
