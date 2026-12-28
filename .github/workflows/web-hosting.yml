@@ -1,0 +1,68 @@
+name: Deploy Login Page (Firebase Hosting)
+
+# PC 로그인 페이지를 만들어 Firebase 호스팅에 올린다 → https://gyeot-a4e18.web.app/desktop-login.html
+# 저장소 Settings > Secrets and variables > Actions 에 FIREBASE_SERVICE_ACCOUNT(배포 전용 서비스 계정 JSON)가 있어야 한다.
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "web/**"
+      - "firebase.json"
+      - "tools/build_web.py"
+      - "app/ui/fonts/**"
+      - "app/ui/logo-mark.svg"
+      - ".github/workflows/web-hosting.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-hosting
+  cancel-in-progress: false
+
+env:
+  SITE: https://gyeot-a4e18.web.app
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 의존성 설치(Firebase SDK·esbuild)
+        working-directory: web
+        run: npm ci
+
+      - name: 배포 폴더 만들기(web/dist)
+        run: python3 tools/build_web.py
+
+      - name: Firebase 호스팅에 올리기
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::error::저장소 비밀값 FIREBASE_SERVICE_ACCOUNT 가 없어 올리지 못했습니다"
+            exit 1
+          fi
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          (umask 077; printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS")
+          npx --yes firebase-tools@16.0.1 deploy --only hosting --project gyeot-a4e18 --non-interactive
+
+      - name: 올라간 화면 확인
+        run: |
+          for f in desktop-login.html desktop-login.js style.css fb.js; do
+            curl -sSf --retry 5 --retry-delay 3 --retry-all-errors "$SITE/$f" -o "$RUNNER_TEMP/live"
+            cmp "$RUNNER_TEMP/live" "web/dist/$f"
+            echo "확인: $SITE/$f"
+          done

@@ -55,7 +55,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 구글 로그인 + 클라우드 동기화 — 데스크톱 프로그램(cloud.py) · 웹 캘린더와 같은 Firebase 계정 · 같은 일정.
+ * 구글 로그인 + 클라우드 동기화 — 데스크톱 프로그램(cloud.py)과 같은 Firebase 계정 · 같은 일정.
  * 로그인: 안드로이드 계정 고르기(Credential Manager) → 구글 ID 토큰 → Firebase(signInWithIdp) → refresh token 보관.
  * 동기화: Firestore REST(데스크톱과 같은 방식) — 고칠 때마다 + 다른 곳에서 바뀌면 곧바로(실시간 연결, core/Live.kt).
  *        실시간 연결이 안 되는 곳에서는 1분마다.

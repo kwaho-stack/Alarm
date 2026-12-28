@@ -8,7 +8,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /**
- * 구글 캘린더 일정 → 곁두리 일정(가져오기 한 번 하고 끝). PC(app/gcal.py) · 웹(web/gimport.js)과 같은 규칙.
+ * 구글 캘린더 일정 → 곁두리 일정(가져오기 한 번 하고 끝). PC(app/gcal.py)와 같은 규칙.
  *  - 곁두리 id = "g" + sha1(구글 일정 번호) 앞 16자, 구글 번호는 gid 칸 → 어느 기기에서 가져와도 하나
  *  - 매일 · 매주(요일) · 매월(같은 날) · 매년 반복은 반복 일정 하나로, 나머지 반복은 회차마다 따로
  */

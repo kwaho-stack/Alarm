@@ -29,7 +29,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * 구글 캘린더 일정 가져오기(누를 때 한 번 복사하고 끝 — 연결 정보는 앱에 남기지 않음).
  * 구글 허락(처음이면 허락 창) → 기본 캘린더의 1년 전부터 앞으로 일정을 읽어 곁두리 일정으로 넣음
- * → 계정 동기화로 PC · 웹에도. 변환 규칙은 core/GImport(PC · 웹과 같음).
+ * → 계정 동기화로 PC 에도. 변환 규칙은 core/GImport(PC 와 같음).
  */
 object GImporter {
     sealed interface St {

@@ -262,9 +262,9 @@ class CloudTest(unittest.TestCase):
         self.assertFalse(self.fs.get("events", "p")["deleted"])
         self.assertEqual(self.fs.get("events", "n")["title"], "PC에서 추가")
 
-    def test_web_style_doc_without_empty_fields(self):
-        # 웹은 빈 값(end·days 등)을 안 보냄 → PC 는 검증된 모양으로 받고, 다시 올리지 않음
-        self.fs.put("events", "w", {"base": "2026-12-04", "title": "웹", "alarm": False, "before": 0})
+    def test_doc_without_empty_fields(self):
+        # 서버 문서에 빈 값(end·days 등)이 없을 수 있음 → PC 는 검증된 모양으로 받고, 다시 올리지 않음
+        self.fs.put("events", "w", {"base": "2026-12-04", "title": "빈 값 없음", "alarm": False, "before": 0})
         self.c.sync(first=True)
         n = len(self.fs.docs)
         t = self.fs.docs["events|w"]["updateTime"]

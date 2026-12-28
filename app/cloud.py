@@ -4,7 +4,7 @@
 =========================================================
 
 로그인
-  프로그램 창 안에서는 구글 로그인이 막혀 있어서, 기본 브라우저로 웹의 로그인 페이지
+  프로그램 창 안에서는 구글 로그인이 막혀 있어서, 기본 브라우저로 로그인 페이지
   (desktop-login.html)를 연다. 그 페이지에서 구글 로그인을 마치면 로그인 키(refresh token)를
   이 PC 안 주소(http://127.0.0.1:임시포트)로 넘겨 받는다. 키는 Windows DPAPI 로 암호화해
   %LOCALAPPDATA%\\OTAlarm\\account.json 에 둔다(다른 PC·다른 Windows 사용자는 못 풂).
@@ -15,7 +15,7 @@
   연결 감시는 '마지막으로 맞춘 시각 이후 바뀐 문서'만 보므로 다시 붙어도 읽기(요금)가 거의 없다.
   연결이 안 되는 곳(회사 프록시 등)에서는 예전처럼 1분마다 확인.
 
-동기화(웹과 같은 저장 구조)
+동기화(폰 앱과 같은 저장 구조)
   users/{uid}/events/{id} = {base(시작일), title, color, time, repeat, days, end, alarm, before, deleted, updatedAt}
   users/{uid}/lunar/{id}  = {title, color, lm, ld, yearly, ly, deleted, updatedAt}
   users/{uid}/memos/{id}  = {title, body, pin, at, deleted, updatedAt}      (메모장 — PC 끼리)
@@ -53,8 +53,7 @@ import scheduler
 
 API_KEY = "AIzaSyAVmekAxw5WCusZIYkSl52WI3IUNkbMyJk"   # 웹 앱 공개용 식별자(비밀 아님)
 PROJECT = "gyeot-a4e18"
-LOGIN_PAGE = "https://kwaho-stack.github.io/Alarm/desktop-login.html"
-WEB_URL = "kwaho-stack.github.io/Alarm"
+LOGIN_PAGE = "https://gyeot-a4e18.web.app/desktop-login.html"
 FS_ROOT = f"projects/{PROJECT}/databases/(default)/documents"
 FS_URL = "https://firestore.googleapis.com/v1/" + FS_ROOT
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token?key=" + API_KEY
@@ -533,7 +532,7 @@ class Cloud:
 
     def info(self):
         """화면용: 계정 · 로그인 진행 · 동기화 상태."""
-        return {"account": self.account(), "login": dict(self._login_state), "sync": dict(self._status), "web": WEB_URL}
+        return {"account": self.account(), "login": dict(self._login_state), "sync": dict(self._status)}
 
     def _refresh_token(self):
         a = self._read("account.json", None)

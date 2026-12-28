@@ -1020,7 +1020,7 @@ fun AccountSheet(onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("PC 프로그램 · 웹 캘린더와 같은 계정이면 일정이 자동으로 같아져요. 상태 칸을 누르면 바로 맞춰요.",
+        Text("PC 프로그램과 같은 계정이면 일정이 자동으로 같아져요. 상태 칸을 누르면 바로 맞춰요.",
             style = ts(12.5.sp, W5, G.InkFaint), modifier = Modifier.padding(horizontal = 4.dp))
         // 구글 캘린더 일정 가져오기(한 번 복사하고 끝)
         val act = ctx as? android.app.Activity

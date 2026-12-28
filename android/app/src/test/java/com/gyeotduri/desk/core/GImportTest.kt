@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
-/** 구글 일정 → 곁두리 일정 변환이 PC(app/gcal.py) · 웹(web/gimport.js)과 같은지. */
+/** 구글 일정 → 곁두리 일정 변환이 PC(app/gcal.py)와 같은지. */
 class GImportTest {
     private val seoul = ZoneId.of("Asia/Seoul")
 

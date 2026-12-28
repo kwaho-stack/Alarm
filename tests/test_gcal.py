@@ -69,7 +69,7 @@ class GImportTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ids_same_everywhere(self):
-        # 폰 · 웹도 "g" + sha1(구글 번호) 앞 16자
+        # 폰도 "g" + sha1(구글 번호) 앞 16자
         self.assertEqual(gcal.app_id_for("abc123"), "g6367c48dd193d56e")
         old = "gdk" + base64.b32hexencode(b"mk3x9z-abc").decode().lower().rstrip("=")
         self.assertTrue(gcal._old_copy(old))

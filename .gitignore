@@ -9,3 +9,5 @@ app/framehelper.dll
 app/version.json
 node_modules/
 app/gsecret.py
+.firebase/
+firebase-debug.log

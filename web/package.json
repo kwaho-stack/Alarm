@@ -1,7 +1,7 @@
 {
   "name": "gyeot-web",
   "private": true,
-  "description": "곁두리 캘린더(웹) — Firebase SDK 묶기용",
+  "description": "곁두리 데스크 PC 로그인 페이지 — Firebase SDK 묶기용",
   "scripts": {
     "build:fb": "esbuild src/fb.js --bundle --minify --format=iife --target=es2019 --outfile=dist/fb.js"
   },
