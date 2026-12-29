@@ -1596,7 +1596,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-panel .dy-date { display: inline-flex; align-items: baseline; gap: 8px; height: 34px; padding: 0 6px 0 2px; border-radius: 9px; line-height: 34px; white-space: nowrap; color: var(--ink); }
 .dy-date b { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
 .dy-date small { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
-.dy-date:not(.dy-date--t):hover b { color: var(--accent-press); }
+.dy-date:hover b { color: var(--accent-press); }
 .dy-panel .dy-nv { width: 30px; height: 30px; padding: 0; border-radius: 9px; display: grid; place-items: center; color: var(--ink-soft); flex: none; }
 .dy-nv:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .dy-panel .dy-nv:disabled { color: var(--ink-faint); cursor: default; }
@@ -1754,14 +1754,14 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .dy-panel .dy-menu button.is-red { color: #d9485f; }
 
 /* 잠금 화면 · 비밀번호 창 */
-.dy-lock { flex: 1; min-height: 0; margin: 0 0 18px; align-items: center; justify-content: center; gap: 0; text-align: center; }
+.dy-lock { flex: 1; min-height: 0; margin: 3px 0 18px;   /* 윗선 = 왼쪽 검색칸 윗선 */ align-items: center; justify-content: center; gap: 0; text-align: center; }
 .dy-lock__ic { width: 64px; height: 64px; margin-bottom: 18px; border-radius: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.9); box-shadow: 0 10px 30px rgba(90, 65, 180, 0.14); }
 .dy-lock__ic svg { width: 28px; height: 28px; fill: none; stroke: #7857f5; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .dy-lock h3 { margin: 0; font-family: var(--font-display); font-size: 23px; font-weight: 800; letter-spacing: -0.035em; color: #2f2b4a; }
 .dy-lock p { margin: 7px 0 0; font-size: 13.5px; color: #7d7995; }
 .dy-lock p.is-bad, .dy-dg p.is-bad { color: #d9485f; }
 .dy-pin { display: flex; gap: 10px; justify-content: center; margin: 20px 0 6px; }
-.dy-pin i { width: 52px; height: 58px; border-radius: 14px; background: #f5f3fc; display: grid; place-items: center; }
+.dy-pin i { width: 56px; height: 56px; border-radius: 16px; background: #f5f3fc; display: grid; place-items: center; }
 .dy-pin i.is-v::after { content: ""; width: 11px; height: 11px; border-radius: 50%; background: #6f55ea; }
 .dy-pin i.is-c { background: #fff; box-shadow: 0 0 0 1.5px #8b6dff, 0 0 0 5px rgba(139, 109, 255, 0.13); }
 .dy-pin.is-shake { animation: dy-shake 0.36s var(--ease); }

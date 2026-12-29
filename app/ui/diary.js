@@ -88,7 +88,6 @@
         '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">하루를 돌아보며</button></div>' +
         '<button class="dy-lk" id="dy-lk" type="button" aria-label="하루 돌보기 비밀번호"></button>' +
       "</div>" +
-      '<div class="dy-head" id="dy-lhead" hidden><span class="dy-date dy-date--t"><b>하루 돌보기</b></span></div>' +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
       '<div class="dy-book" id="dy-book">' +
         '<div class="dy-pg dy-steps" id="dy-p1"><div class="dy-flow" id="dy-flow" tabindex="-1"><div class="dy-sts">' + [
@@ -111,7 +110,7 @@
           '<textarea class="dy-tx" data-k="text" maxlength="20000" spellcheck="false" aria-label="일기"></textarea></div></div>' +
           '<div class="dy-foot"><button class="dy-go dy-go--w" id="dy-go1" type="button">' + IC.prev + ' 마음 기록</button><span id="dy-cnt"></span><button class="dy-go" id="dy-done" type="button">완료</button></div></div>' +
       "</div>" +
-      '<div class="dy-pg dy-lock" id="dy-lock" hidden><span class="dy-lock__ic">' + IC.lock + '</span><h3>하루 돌보기가 잠겨 있어요</h3><p id="dy-lmsg" aria-live="polite"></p>' +
+      '<div class="dy-pg dy-lock" id="dy-lock" hidden><span class="dy-lock__ic">' + IC.lock + '</span><h3>하루 돌보기</h3><p id="dy-lmsg" aria-live="polite"></p>' +
         '<div class="dy-pin" id="dy-lpin"><i></i><i></i><i></i><i></i></div><button class="dy-forgot" id="dy-forgot" type="button">비밀번호를 잊었어요</button></div>';
     const d = document.createElement("div");
     d.className = "dy-dim"; d.id = "dy-dim"; d.hidden = true;
@@ -279,7 +278,7 @@
   function pinBoxes(box, n) { box.querySelectorAll("i").forEach((x, i) => { x.className = i < n ? "is-v" : i === n ? "is-c" : ""; }); }
   function view() {
     $("#dy-head").hidden = $("#dy-book").hidden = locked;
-    $("#dy-lhead").hidden = $("#dy-lock").hidden = !locked;
+    $("#dy-lock").hidden = !locked;
     if (locked) { closePops(); typed = ""; pinBoxes($("#dy-lpin"), 0); if (!resetting) lockMsg(); }
   }
   function lockMsg(t, bad) {
@@ -683,7 +682,6 @@
       if (showing) return;
       showing = true; away = 0; resetting = false;
       $("#dy-head").hidden = $("#dy-book").hidden = $("#dy-lock").hidden = true;   // 잠겼는지 알기 전에는 아무것도 안 보임
-      $("#dy-lhead").hidden = false;
       enter(false);
     },
     hide() {
