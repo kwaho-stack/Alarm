@@ -37,20 +37,21 @@ import time
 
 IS_WIN = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
-VERSION = 3
+VERSION = 4                # 3 = 종류 번호만 옛것(읽을 때 새로 매김)
 ENC = "surrogatepass"      # 윈도우 파일 이름엔 짝 없는 UTF-16 글자가 있을 수 있음
 
-# 종류 칸 — 문서에 한컴(한글·한셀·한쇼) 파일 포함
+# 종류 — 한컴 파일도 하는 일에 맞춰(한셀은 엑셀에, 한쇼는 PPT 에). 여기 없는 것(메모장 · 웹 문서 · 프로그램 · 바로가기 …)은 모두 기타
 CAT_EXT = {
-    "doc": set("hwp hwpx hwt hml hwtx cell nxl nxt show hpt hcdt txt pdf doc docx docm dot dotx rtf odt ods odp "
-               "xls xlsx xlsm xlsb xlt xltx csv ppt pptx pptm pps ppsx pot potx md xml htm html mht mhtml "
-               "epub xps oxps json ini log".split()),
+    "hwp": set("hwp hwpx hwt hml hwtx".split()),
+    "xls": set("xls xlsx xlsm xlsb xlt xltx csv ods cell nxl nxt".split()),
+    "pdf": set("pdf".split()),
+    "doc": set("doc docx docm dot dotx rtf odt".split()),
+    "ppt": set("ppt pptx pptm pps ppsx pot potx odp show hpt hcdt".split()),
     "img": set("jpg jpeg jpe png gif bmp tif tiff webp heic heif ico svg psd ai raw cr2 nef dng wmf emf".split()),
     "zip": set("zip 7z rar alz egg tar gz tgz bz2 xz cab iso lzh lha arj jar".split()),
-    "exe": set("exe msi bat cmd com lnk ps1 vbs scr app".split()),
     "media": set("mp3 wav wma m4a aac flac ogg mid midi mp4 avi mkv mov wmv flv webm m4v mpg mpeg ts 3gp".split()),
 }
-CATS = ("folder", "doc", "img", "zip", "exe", "media")
+CATS = ("etc", "folder", "hwp", "xls", "pdf", "doc", "ppt", "img", "zip", "media")   # 자리 = 종류 번호(0 = 기타)
 EXT_CAT = {x: c for c, xs in CAT_EXT.items() for x in xs}
 EXT_CAT_B = {x.encode(): c for x, c in EXT_CAT.items()}
 
@@ -70,7 +71,7 @@ _UPPER = re.compile(rb"[A-Z]").finditer
 SAVE_EVERY, SAVE_MAX, JOUR_MAX = 600, 6 * 3600, 3000
 MISSED = "?missed"      # 기록 파일에서 '놓친 변화가 있음' 표시
 ALL_AGE = 15            # 전체 목록(빈 검색)은 파일이 바뀌어도 이 초마다만 다시 정렬(100만 개 정렬 ≈ 1초)
-CAT_CODE = {c: i + 1 for i, c in enumerate(CATS)}   # 종류 → 1..6 (0 = 기타)
+CAT_CODE = {c: i for i, c in enumerate(CATS)}
 PARK_JOUR, PARK_EVERY = 5000, 3600   # 목록을 내려 둔 동안 바뀐 폴더가 이만큼 쌓이면(그래도 이 초에 한 번) 잠깐 올려 정리
 PREP_DELAY = 180         # 목록이 없는 PC: 프로그램을 켜고 이만큼 뒤에 천천히 한 번 만듦
 SYNC_FIRST = 200         # 다시 올릴 때 바뀐 폴더가 이 이하면 반영까지 마친 뒤 보여 줌(보는 중에 줄이 움직이지 않게)
@@ -97,7 +98,7 @@ def _ext_b(low):
 def cat_of(name, is_dir):
     if is_dir:
         return "folder"
-    return EXT_CAT.get(ext_of(name), "")
+    return EXT_CAT.get(ext_of(name), "etc")
 
 
 def _enc(name):
@@ -297,7 +298,7 @@ class _Data:
             self._add_dir(k, self.droot[pdi])
             f = F_ALIVE | F_DIR | CAT_CODE["folder"] << CAT_SHIFT
         else:
-            f = F_ALIVE | CAT_CODE.get(EXT_CAT_B.get(_ext_b(lo), ""), 0) << CAT_SHIFT
+            f = F_ALIVE | CAT_CODE[EXT_CAT_B.get(_ext_b(lo), "etc")] << CAT_SHIFT
         self.flags.append(f)
         self.first[pdi] = k
         return k
@@ -361,12 +362,25 @@ class _Data:
             for i in range(0, n, 1 << 20):
                 f.write(src[i:min(n, i + (1 << 20))])
 
+    def _recat(self):
+        """옛 목록 파일의 종류 번호를 지금 것으로(디스크를 다시 훑지 않게 이름만 보고)."""
+        lb, fl, offs, end = self.lb, self.flags, self.offs, len(self.lb)
+        codes = {x: CAT_CODE[c] << CAT_SHIFT for x, c in EXT_CAT_B.items()}
+        for k in range(len(fl)):
+            f = fl[k] & (F_ALIVE | F_DIR)
+            if f & F_DIR:
+                fl[k] = f | CAT_CODE["folder"] << CAT_SHIFT
+                continue
+            s, e = offs[k], (offs[k + 1] if k + 1 < len(offs) else end) - 1
+            i = lb.rfind(b".", s, e)
+            fl[k] = f | (codes.get(bytes(lb[i + 1:e]), 0) if i > s else 0)
+
     @classmethod
     def load(cls, f):
         t = marshal.load(f)
-        if not isinstance(t, tuple) or t[0] != VERSION:
+        if not isinstance(t, tuple) or t[0] not in (3, VERSION):
             raise ValueError("version")
-        _, n, lens, nup, odd, big, tops, topdi = t
+        ver, n, lens, nup, odd, big, tops, topdi = t
         d = cls()
 
         def blob(size):
@@ -384,6 +398,8 @@ class _Data:
             raise ValueError("broken")
         if d.lb.count(b"\n") != n or len(d.up) < (len(d.lb) + 7) >> 3:
             raise ValueError("broken names")
+        if ver != VERSION:
+            d._recat()
         d.first = array.array("i", [-1]) * len(d.ditem)
         d.nxt = array.array("i", [-1]) * n
         first, nxt, par, fl = d.first, d.nxt, d.parent, d.flags
@@ -662,7 +678,7 @@ class Index:
         try:
             with open(self.path, "rb") as f:
                 t = marshal.load(f)
-            return isinstance(t, tuple) and t[0] == VERSION
+            return isinstance(t, tuple) and t[0] in (3, VERSION)
         except Exception:
             return False
 
@@ -1158,7 +1174,7 @@ class Index:
             flags, droot, parent = d.flags, d.droot, d.parent
             nhit = 0
             hits = array.array("i")
-            tally = [0] * (len(CATS) + 1)
+            tally = [0] * len(CATS)
             want = CAT_CODE.get(cat, -1)
             for terms in branches:
                 for k, low in _cands(d, terms):
@@ -1208,7 +1224,7 @@ class Index:
             droot, parent = d.droot, d.parent
             order = array.array("i", (k for k in order if droot[parent[k]] == ri))
         counts = dict.fromkeys(("all",) + CATS, 0)
-        tally = [0] * (len(CATS) + 1)
+        tally = [0] * len(CATS)
         for k in order:
             tally[flags[k] >> CAT_SHIFT] += 1
         _tally(counts, tally)
@@ -1302,7 +1318,7 @@ def _compacted(d):
 def _tally(counts, tally):
     counts["all"] = sum(tally)
     for i, c in enumerate(CATS):
-        counts[c] = tally[i + 1]
+        counts[c] = tally[i]
 
 
 def _sort(d, ks, sort, desc):

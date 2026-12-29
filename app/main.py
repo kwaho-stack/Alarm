@@ -1653,7 +1653,7 @@ def selftest(out_path):
             ix = filefind.Index(roots=[td])
             ix.rescan(background=False)
             r = ix.search("보고서")
-            assert r["total"] == 1 and r["counts"]["doc"] == 1, r
+            assert r["total"] == 1 and r["counts"]["hwp"] == 1, r
         if sys.platform.startswith("win"):
             got = list(file_shell().Icons(_net_strings(["f", "e.txt", "p" + sys.executable]), False))
             assert all(len(b) > 100 for b in got), [len(b) for b in got]

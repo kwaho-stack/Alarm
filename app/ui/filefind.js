@@ -2,7 +2,8 @@
    이름 목록(색인)은 파이썬(filefind.py)이 만들고 이 PC 안에만 저장. 화면은 보이는 줄만 받아 그림(백만 개도 가볍게).
    목록은 가만히 있을 때 저절로 바뀌지 않음: 탭을 열 때·글씨를 치기 시작할 때만 바뀐 폴더를 읽어 한 번 반영(sync).
    - 띄어쓰기 = 모두 포함 · \ 나 / 가 든 낱말은 위치(경로)에서도 찾음
-   - 칸 제목 경계를 끌면 너비 조절, 두 번 누르면 내용에 맞춤(너비 기억)
+   - 오른쪽 위 단추 = 파일 종류 · 찾을 곳(드라이브)
+   - 칸 제목(위치 · 크기 · 수정한 날짜)을 끌면 자리 바꾸기, 경계를 끌면 너비 조절, 경계를 두 번 누르면 내용에 맞춤(모두 기억)
    - 두 번 누르기/Enter = 열기 · Ctrl+Enter = 폴더 열기 · Ctrl+C = 경로 복사 · 오른쪽 클릭 = 메뉴
    - 윈도우: 줄을 끌어 탐색기·바탕 화면에 놓으면 탐색기에서 끈 것과 같음(옮기기/복사) · 실제 아이콘
    미리보기(브라우저)는 예시 목록으로 동작. */
@@ -20,13 +21,21 @@
   // 실제 아이콘을 못 받을 때(맥·미리보기·받기 전) 대신 그리는 색 네모
   const FAM = {};
   [["hwp", "hwp hwpx hwt hml hwtx"], ["xls", "xls xlsx xlsm xlsb csv cell nxl ods"], ["ppt", "ppt pptx pptm pps ppsx show odp"],
-    ["pdf", "pdf"], ["doc", "doc docx docm rtf odt"], ["txt", "txt md log ini json xml htm html"],
-    ["img", "jpg jpeg png gif bmp tif tiff webp heic ico svg psd"], ["zip", "zip 7z rar alz egg tar gz tgz iso cab"],
-    ["exe", "exe msi bat cmd com ps1 vbs scr app"], ["lnk", "lnk url"], ["media", "mp3 wav wma m4a aac flac ogg mp4 avi mkv mov wmv webm"]]
+    ["pdf", "pdf"], ["doc", "doc docx docm rtf odt"], ["img", "jpg jpeg png gif bmp tif tiff webp heic ico svg psd"],
+    ["zip", "zip 7z rar alz egg tar gz tgz iso cab"], ["media", "mp3 wav wma m4a aac flac ogg mp4 avi mkv mov wmv webm"]]
     .forEach(([f, xs]) => xs.split(" ").forEach((x) => { FAM[x] = f; }));
+  const FACE = { hwp: ["#2b8ce6", "한"], xls: ["#1f8f55", "X"], pdf: ["#d93a3a", "P"], doc: ["#2f5fc4", "W"], ppt: ["#d2562b", "P"],
+    img: ["#8a6fd8", "▲"], zip: ["#c79a2b", "Z"], media: ["#d2508a", "▶"], "": ["#a3a6b1", "≡"] };
+  Object.keys(FACE).forEach((f) => {
+    FACE[f] = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="${FACE[f][0]}"/>` +
+      `<text x="8" y="11.6" font-size="9.5" font-weight="700" text-anchor="middle" fill="#fff">${FACE[f][1]}</text></svg>`;
+  });
+  // 종류(filefind.py 의 CATS 와 같음)
+  const KINDS = [["", "전체"], ["folder", "폴더"], ["hwp", "한글"], ["xls", "엑셀"], ["pdf", "PDF"], ["doc", "워드"], ["ppt", "PPT"],
+    ["img", "이미지"], ["zip", "압축"], ["media", "영상·음악"], ["etc", "기타"]];
   const SELF_ICON = new Set(["exe", "lnk", "ico", "url", "msc", "cpl", "scr", "appref-ms"]);   // 파일마다 아이콘이 다른 것
   const COL_MIN = { c1: 120, c3: 72, c4: 112 };
-  const COL_NAME = { 1: "이름", 2: "크기", 3: "크기" };
+  const COL = { name: ["c1", "이름", ".n"], path: ["", "위치", ".p"], size: ["c3", "크기", ".s"], mtime: ["c4", "수정한 날짜", ".d"] };   // 너비 · 이름 · 줄 안의 칸
 
   // ---------- 상태 ----------
   let api = null, preview = false, wired = false, shown = false, started = false;
@@ -42,8 +51,9 @@
   const icons = new Map();        // 아이콘 spec → data URL | "" | null(받는 중)
   const iconWant = new Set();
   let iconT = null, pollT = null, searchT = null, paintQ = false;
-  let W = { c1: 360, c3: 84, c4: 140 };
-  let drag = null, resize = null;
+  let W = { c1: 384, c3: 78, c4: 128 };
+  let O = ["path", "mtime", "size"];   // 이름 다음 칸 순서
+  let drag = null, resize = null, move = null, moved = false, msgT = null;
 
   const ext = (n) => { const i = n.lastIndexOf("."); return i > 0 && i < n.length - 1 ? n.slice(i + 1).toLowerCase() : ""; };
   const full = (r) => r.fp || (r.p.endsWith(sep) ? r.p : r.p + sep) + r.n;   // fp = 드라이브(C:\ 등)
@@ -55,6 +65,13 @@
     return (s / 1073741824).toFixed(2) + " GB";
   }
   function fmtDate(m) {
+    if (!m) return "";
+    const d = new Date(m * 1000), n = new Date(), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (d.toDateString() === n.toDateString()) return "오늘 " + hm;
+    if (d.toDateString() === new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1).toDateString()) return "어제 " + hm;
+    return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
+  }
+  function fullDate(m) {
     if (!m) return "";
     const d = new Date(m * 1000);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -84,16 +101,21 @@
     });
     return out;
   }
-  function hl(name) {
-    if (!terms.length) return esc(name);
+  // 파일은 확장자(.hwpx)를 흐리게
+  function hl(name, file) {
+    const x = file ? ext(name) : "", cut = x ? name.length - x.length - 1 : name.length;
+    return paintTerms(name, 0, cut) + (x ? "<em>" + paintTerms(name, cut, name.length) + "</em>" : "");
+  }
+  function paintTerms(name, from, to) {
+    if (!terms.length) return esc(name.slice(from, to));
     const low = name.toLowerCase();
-    if (low.length !== name.length) return esc(name);
+    if (low.length !== name.length) return esc(name.slice(from, to));
     const on = new Uint8Array(name.length);
     terms.forEach((t) => { let i = low.indexOf(t); while (i >= 0) { on.fill(1, i, i + t.length); i = low.indexOf(t, i + t.length); } });
-    let out = "", i = 0;
-    while (i < name.length) {
+    let out = "", i = from;
+    while (i < to) {
       let j = i;
-      while (j < name.length && on[j] === on[i]) j++;
+      while (j < to && on[j] === on[i]) j++;
       out += on[i] ? "<mark>" + esc(name.slice(i, j)) + "</mark>" : esc(name.slice(i, j));
       i = j;
     }
@@ -111,9 +133,8 @@
     const sp = specOf(r);
     let u = icons.get(sp);
     if (u === undefined && isWin && !preview) { icons.set(sp, null); iconWant.add(sp); u = null; }
-    const x = ext(r.n), fam = r.d ? "dir" : FAM[x] || "";
-    const label = r.d ? FOLDER : esc((x || "?").slice(0, 3).toUpperCase());
-    return `<i class="ft ${fam}${u ? " has-img" : ""}" data-sp="${esc(sp)}">${label}${u ? `<img src="${u}" alt="">` : ""}</i>`;
+    const label = r.d ? FOLDER : FACE[FAM[ext(r.n)] || ""];
+    return `<i class="ft${u ? " has-img" : ""}" data-sp="${esc(sp)}">${label}${u ? `<img src="${u}" alt="">` : ""}</i>`;
   }
   function flushIcons() {
     iconT = null;
@@ -195,8 +216,7 @@
     const body = $("#fs-body");
     $("#fs-spacer").style.height = total * ROW + "px";
     if (top) body.scrollTop = 0;
-    $$("#fs-seg b").forEach((b) => { const n = counts[b.dataset.n]; b.textContent = gen >= 0 && n != null ? fmtN(n) : ""; });
-    $("#fs-cnt").innerHTML = gen < 0 ? "" : q.trim() ? `<b>${fmtN(total)}${more ? "+" : ""}</b>개 · ${(took / 1000).toFixed(2)}초` : `전체 <b>${fmtN(total)}</b>개`;
+    kind();
     $("#fs-x").hidden = !q;
     empty();
     paint();
@@ -218,9 +238,9 @@
       const cls = "fs-row" + (i % 2 ? " odd" : "") + (i === cur ? " cur" : "");
       if (!r) { html += `<div class="${cls}" style="top:${i * ROW}px"></div>`; continue; }
       html += `<div class="${cls}${sel.has(r.k) ? " sel" : ""}${r.a ? "" : " gone"}" data-i="${i}" data-k="${r.k}" style="top:${i * ROW}px">` +
-        `<span class="n">${iconHtml(r)}<span title="${esc(r.n)}">${hl(r.n)}</span></span>` +
-        `<span class="p" title="${esc(r.p)}">${esc(r.p)}</span>` +
-        `<span class="s">${fmtSize(r.s)}</span><span class="d">${fmtDate(r.m)}</span></div>`;
+        `<span class="n">${iconHtml(r)}<span title="${esc(r.n)}">${hl(r.n, !r.d)}</span></span>` +
+        `<span class="p" title="${esc(r.p)}">${r.p.split(sep).filter(Boolean).map(esc).join("<i>›</i>")}</span>` +
+        `<span class="s">${fmtSize(r.s)}</span><span class="d" title="${fullDate(r.m)}">${fmtDate(r.m)}</span></div>`;
     }
     if (html !== lastHtml) { lastHtml = html; box.innerHTML = html; }   // 그대로면 다시 그리지 않음
     if (iconWant.size && !iconT) iconT = setTimeout(flushIcons, 30);
@@ -267,14 +287,41 @@
     else t.textContent = "목록 준비 중…";
     $("#fs-rescan").hidden = st.state !== "ready" || !!st.rescanning;
     dot.classList.toggle("busy", busy || !!st.rescanning);
-    // 드라이브 고르기
-    const sel2 = $("#fs-drv");
-    const want = ["", ...(st.roots || [])];
-    const have = Array.from(sel2.options).map((o) => o.value);
-    if (want.join("|") !== have.join("|")) {
-      sel2.innerHTML = want.map((r) => `<option value="${esc(r)}">${r ? esc(isWin ? r.replace(/\\$/, "") + " 드라이브" : (/\/Applications$/.test(r) ? "응용 프로그램" : "홈 폴더")) : "모든 드라이브"}</option>`).join("");
-      sel2.value = root;
-    }
+    if (root && st.roots && !st.roots.includes(root)) { root = ""; run(false); }   // 고른 드라이브가 빠짐
+    kind();
+  }
+
+  // ---------- 종류 · 찾을 곳(오른쪽 위 단추) ----------
+  const driveName = (r) => (!r ? "모든 드라이브" : isWin ? r.replace(/\\$/, "") + " 드라이브" : /\/Applications$/.test(r) ? "응용 프로그램" : "홈 폴더");
+  const nOf = (c) => (gen >= 0 && counts[c || "all"] != null ? fmtN(counts[c || "all"]) + (!c && more ? "+" : "") : "");
+  function kind() {
+    $("#fs-kname").textContent = KINDS.find((k) => k[0] === cat)[1] + (root ? " · " + (isWin ? root.replace(/\\$/, "") : driveName(root)) : "");
+    $("#fs-kn").textContent = nOf(cat);
+    if (!$("#fs-menu").hidden) drawKinds();
+  }
+  function drawKinds() {
+    const m = $("#fs-menu"), at = m.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const item = (k, v, on, name, n) => `<button type="button" role="menuitemradio" aria-checked="${on}" data-k="${k}" data-v="${esc(v)}"${n === "0" ? ' class="zero"' : ""}>${esc(name)}${n ? `<span>${n}</span>` : ""}</button>`;
+    let html = KINDS.map(([c, name]) => item("cat", c, c === cat, name, nOf(c))).join("");
+    if ((st.roots || []).length > 1) html += "<hr><h5>찾을 곳</h5>" + ["", ...st.roots].map((r) => item("root", r, r === root, driveName(r), "")).join("");
+    if (m._html === html) return;
+    m.innerHTML = m._html = html;
+    if (at) { const b = Array.from(m.querySelectorAll("button")).find((x) => x.dataset.k === at.k && x.dataset.v === at.v); if (b) b.focus(); }
+  }
+  function openKinds(focus) {
+    const m = $("#fs-menu"), b = $("#fs-kind"), r = b.getBoundingClientRect();
+    closeMenu();
+    m.style.top = r.bottom + 6 + "px"; m.style.right = innerWidth - r.right + "px";
+    m.hidden = false; b.setAttribute("aria-expanded", "true");
+    drawKinds();
+    if (focus) m.querySelector('[aria-checked="true"]').focus();
+  }
+  function closeKinds(back) {
+    const m = $("#fs-menu");
+    if (m.hidden) return;
+    m.hidden = true; m._html = "";
+    $("#fs-kind").setAttribute("aria-expanded", "false");
+    if (back) $("#fs-kind").focus();
   }
 
   // ---------- 상태 따라가기(보이는 동안 1초마다) ----------
@@ -378,9 +425,11 @@
       try { document.execCommand("copy"); } catch (x) { /* 무시 */ }
       t.remove();
     }
-    const c = $("#fs-cnt"), old = c.innerHTML;
-    c.innerHTML = `<b>${what === "name" ? "이름" : "경로"}</b>를 복사했어요`;
-    setTimeout(() => { if (c.innerHTML.endsWith("복사했어요")) c.innerHTML = old; }, 1300);
+    const c = $("#fs-msg");
+    c.textContent = what === "name" ? "이름을 복사했어요" : "경로를 복사했어요";
+    c.hidden = false;
+    clearTimeout(msgT);
+    msgT = setTimeout(() => { c.hidden = true; }, 1300);
   }
 
   // ---------- 오른쪽 클릭 메뉴 ----------
@@ -400,30 +449,51 @@
   }
   const closeMenu = () => { $("#fs-ctx").hidden = true; };
 
-  // ---------- 칸 너비 ----------
+  // ---------- 칸 너비 · 자리 ----------
+  const head = (c) => $(`#fs-head [data-s="${c}"]`);
+  const tableW = () => $("#fs-table").clientWidth;
+  // 위치 칸이 남는 폭을 다 씀 → 위치보다 왼쪽 칸은 오른쪽 끝을, 오른쪽 칸은 왼쪽 끝을 끌어 너비를 바꿈
   function applyCols() {
-    const p = $("#panel-files");
-    p.style.setProperty("--c1", W.c1 + "px");
-    p.style.setProperty("--c3", W.c3 + "px");
-    p.style.setProperty("--c4", W.c4 + "px");
+    const p = $("#panel-files").style;
+    p.setProperty("--c1", W.c1 + "px"); p.setProperty("--c3", W.c3 + "px"); p.setProperty("--c4", W.c4 + "px");
+    p.setProperty("--cols", O.map((c) => (c === "path" ? "minmax(0, 1fr)" : `var(--${COL[c][0]})`)).join(" "));
+    p.setProperty("--op", O.indexOf("path") + 1); p.setProperty("--os", O.indexOf("size") + 1); p.setProperty("--od", O.indexOf("mtime") + 1);
   }
-  function saveCols() { try { localStorage.setItem("otalarm.fs.cols", JSON.stringify(W)); } catch (e) { /* 무시 */ } }
-  function fitCol(g) {
-    const sel2 = g === 1 ? "#fs-rows .n > span" : g === 2 ? "#fs-rows .s" : "#fs-rows .d";
+  function saveCols() { try { localStorage.setItem("otalarm.fs.cols", JSON.stringify(Object.assign({ o: O }, W))); } catch (e) { /* 무시 */ } }
+  function loadCols() {
+    try {
+      const c = JSON.parse(localStorage.getItem("otalarm.fs.cols") || "null");
+      if (!c) return;
+      ["c1", "c3", "c4"].forEach((k) => { if (+c[k]) W[k] = Math.max(COL_MIN[k], +c[k]); });
+      if (Array.isArray(c.o) && c.o.slice().sort().join() === "mtime,path,size") O = c.o;
+    } catch (e) { /* 무시 */ }
+  }
+  // 경계(칸 c 의 왼쪽 선)를 끌 때 너비가 바뀌는 칸과 방향
+  function gripOf(c) {
+    const i = O.indexOf(c);
+    return i <= O.indexOf("path") ? { c: i ? O[i - 1] : "name", dir: 1 } : { c, dir: -1 };
+  }
+  function setW(c, v) {
+    const k = COL[c][0], rest = ["c1", "c3", "c4"].reduce((a, x) => a + (x === k ? 0 : W[x]), 0);
+    const max = Math.min(tableW() - rest - 120, k === "c1" ? tableW() * 0.46 : 320);
+    W[k] = Math.round(Math.max(COL_MIN[k], Math.min(v, max)));
+    applyCols();
+  }
+  function fitCol(c) {
+    const t = gripOf(c).c;
     let mx = 0;
-    $$(sel2).forEach((el) => { mx = Math.max(mx, el.scrollWidth); });
+    // 잘린 글자까지 재려고 글자 폭을 직접 잼(칸이 글보다 넓을 때도 맞춰 줄어들게)
+    const rg = document.createRange();
+    $$(t === "name" ? "#fs-rows .n > span" : "#fs-rows " + COL[t][2]).forEach((el) => { rg.selectNodeContents(el); mx = Math.max(mx, rg.getBoundingClientRect().width); });
     if (!mx) return;
-    if (g === 1) W.c1 = Math.round(Math.max(COL_MIN.c1, Math.min(mx + 18 + 7 + 22, tableW() - W.c3 - W.c4 - 160, $("#fs-table").clientWidth * 0.46)));
-    else if (g === 2) W.c3 = Math.max(COL_MIN.c3, mx + 22);
-    else W.c4 = Math.max(COL_MIN.c4, mx + 22);
-    applyCols(); saveCols();
+    setW(t, Math.ceil(mx) + (t === "name" ? 17 + 9 + 22 : 22));
+    saveCols();
   }
-  const tableW = () => $("#fs-table").clientWidth - 24;
-  function startResize(e, g) {
+  function startResize(e, c) {
     e.preventDefault(); e.stopPropagation();
-    const grip = e.currentTarget;
+    const grip = e.currentTarget, g = gripOf(c);
     grip.classList.add("on");
-    resize = { g, x: e.clientX, w: Object.assign({}, W), grip };
+    resize = { c: g.c, dir: g.dir, x: e.clientX, w: head(g.c).offsetWidth, grip };
     document.body.classList.add("fs-resizing");
     const t = $("#fs-table").getBoundingClientRect();
     const gd = $("#fs-guide");
@@ -432,31 +502,83 @@
     moveResize(e);
   }
   function moveResize(e) {
-    const { g, x, w } = resize;
-    const dx = e.clientX - x;
-    if (g === 1) W.c1 = Math.round(Math.max(COL_MIN.c1, Math.min(w.c1 + dx, tableW() - W.c3 - W.c4 - 120, ($("#fs-table").clientWidth * 0.46))));
-    else if (g === 2) W.c3 = Math.round(Math.max(COL_MIN.c3, Math.min(w.c3 - dx, 320)));
-    else {
-      const c3 = Math.max(COL_MIN.c3, Math.min(w.c3 + dx, w.c3 + w.c4 - COL_MIN.c4));
-      W.c3 = Math.round(c3); W.c4 = Math.round(w.c3 + w.c4 - c3);
-    }
-    applyCols();
+    setW(resize.c, resize.w + (e.clientX - resize.x) * resize.dir);
     const r = resize.grip.getBoundingClientRect();
     const gx = r.left + r.width / 2;
-    $("#fs-guide").style.left = gx - 1 + "px";
+    $("#fs-guide").style.left = gx + "px";
     const tip = $("#fs-tip");
-    const v = g === 1 ? W.c1 : W.c3;
-    tip.textContent = `${COL_NAME[g]} 칸 ${v}px`;
+    tip.textContent = `${COL[resize.c][1]} 칸 ${head(resize.c).offsetWidth}px`;
     tip.hidden = false;
     const tb = $("#fs-table").getBoundingClientRect();
-    tip.style.left = gx + 8 + "px"; tip.style.top = tb.top + 38 + "px";
+    tip.style.left = Math.min(gx + 8, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = tb.top + 34 + "px";
   }
   function endResize() {
     resize.grip.classList.remove("on");
     resize = null;
+    moved = true; setTimeout(() => { moved = false; }, 0);   // 경계를 놓은 자리의 제목이 눌린 것으로 치지 않게
     document.body.classList.remove("fs-resizing");
     $("#fs-guide").hidden = true; $("#fs-tip").hidden = true;
     saveCols();
+  }
+  // 칸 제목을 끌어 자리 바꾸기: 손에 든 제목의 앞쪽 끝이 옆 칸 가운데를 넘으면 바로 비켜 줌
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim");
+  function reorder(o) {
+    const was = {};
+    O.forEach((c) => { was[c] = head(c).getBoundingClientRect().left; });
+    O = o;
+    applyCols();
+    if (still()) return;
+    O.forEach((c) => {
+      const el = head(c), dx = was[c] - el.offsetLeft - $("#fs-head").getBoundingClientRect().left;
+      const mine = move && move.c === c;
+      if (Math.abs(dx) < 1) return;
+      const kf = mine ? [{ opacity: 0 }, {}] : [{ transform: `translateX(${dx}px)` }, { transform: "none" }];
+      [el, ...$$("#fs-rows " + COL[c][2])].forEach((x) => {
+        x.getAnimations().forEach((a) => { if (a.id === "col") a.cancel(); });
+        x.animate(kf, { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)", id: "col" });
+      });
+    });
+  }
+  function moveCol(e) {
+    const m = move;
+    if (!m.chip) {
+      if (Math.abs(e.clientX - m.x) < 5) return;
+      const r = head(m.c).getBoundingClientRect(), chip = m.chip = document.createElement("div");
+      m.off = m.x - r.left; m.w = r.width; m.o = O.slice();
+      chip.className = "fs-chip" + (m.c === "size" ? " r" : "");
+      chip.textContent = COL[m.c][1];
+      chip.style.cssText = `top:${r.top}px;height:${r.height}px;width:${m.c === "path" ? 74 : r.width}px`;
+      if (m.c === "path") { m.w = 74; m.off = Math.min(m.off, 60); }   // 위치 칸은 넓어서 손에 드는 제목만 작게
+      document.body.append(chip);
+      document.body.classList.add("fs-moving");
+      $("#fs-table").classList.add("fs-moving-" + m.c);
+      head(m.c).classList.add("drag");
+    }
+    const tb = $("#fs-table").getBoundingClientRect(), lo = tb.left + head("name").offsetWidth;
+    const x = Math.max(lo, Math.min(e.clientX - m.off, tb.right - m.w));
+    m.chip.style.left = x + "px";
+    // 끄는 칸을 뺀 나머지를 차례로 놓았을 때의 가운데와 견줌(움직이는 중의 자리는 안 봄)
+    const rest = O.filter((c) => c !== m.c), mineW = head(m.c).offsetWidth, i0 = O.indexOf(m.c);
+    let left = lo, i = 0;
+    rest.forEach((c, k) => {
+      const w = head(c).offsetWidth, before = k < i0;               // before = 지금 끄는 칸의 왼쪽에 있음
+      const mid = left + (before ? 0 : mineW) + w / 2;
+      if (before ? x >= mid : x + m.w > mid) i = k + 1;
+      left += w;
+    });
+    if (i !== i0) { const o = rest.slice(); o.splice(i, 0, m.c); reorder(o); }
+  }
+  function endMove(cancel) {
+    const m = move;
+    if (m.chip) {
+      if (cancel) reorder(m.o); else saveCols();
+      m.chip.remove();
+      document.body.classList.remove("fs-moving");
+      $("#fs-table").classList.remove("fs-moving-" + m.c);
+      head(m.c).classList.remove("drag");
+      moved = true; setTimeout(() => { moved = false; }, 0);         // 끌어 놓은 것은 누른 것(정렬)이 아님
+    }
+    move = null;
   }
 
   // ---------- 조작 ----------
@@ -465,7 +587,7 @@
     wired = true;
     const body = $("#fs-body");
     body.insertAdjacentHTML("beforeend", '<div id="fs-rows"></div>');
-    try { const c = JSON.parse(localStorage.getItem("otalarm.fs.cols") || "null"); if (c && c.c1) W = { c1: Math.max(COL_MIN.c1, +c.c1 || 360), c3: Math.max(COL_MIN.c3, +c.c3 || 84), c4: Math.max(COL_MIN.c4, +c.c4 || 140) }; } catch (e) { /* 무시 */ }
+    loadCols();
     try { const s = JSON.parse(localStorage.getItem("otalarm.fs.sort2") || "null"); if (s && s.sort) { sort = s.sort; desc = !!s.desc; } } catch (e) { /* 무시 */ }
     applyCols(); markSort();
 
@@ -483,29 +605,44 @@
       else if (e.key === "Enter" && total) { e.preventDefault(); if (cur < 0) moveTo(0); if (e.ctrlKey) reveal(); else open(); }
     });
     $("#fs-x").addEventListener("click", () => { inp.value = ""; q = ""; run(false); inp.focus(); });
-    $("#fs-drv").addEventListener("change", (e) => { root = e.target.value; run(false); });
-    $("#fs-seg").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-c]");
+    const kb = $("#fs-kind"), km = $("#fs-menu");
+    kb.addEventListener("click", (e) => { if (km.hidden) openKinds(!e.detail); else closeKinds(); });   // detail 0 = 키보드로 누름
+    kb.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); openKinds(true); } });
+    km.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-k]");
       if (!b) return;
-      cat = b.dataset.c;
-      $$("#fs-seg button").forEach((x) => x.classList.toggle("on", x === b));
+      if (b.dataset.k === "cat") cat = b.dataset.v; else root = b.dataset.v;
+      closeKinds();
+      kind();
       run(false);
+      inp.focus();
+    });
+    km.addEventListener("keydown", (e) => {
+      const bs = Array.from(km.querySelectorAll("button")), i = bs.indexOf(document.activeElement);
+      const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: bs.length - 1 }[e.key];
+      if (to != null) { e.preventDefault(); bs[(to + bs.length) % bs.length].focus(); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); closeKinds(true); }
     });
     $("#fs-rescan").addEventListener("click", () => { call("ff_rescan"); setTimeout(poll, 300); });
 
-    // 칸 제목: 누르면 정렬, 경계를 끌면 너비
+    // 칸 제목: 누르면 정렬, 끌면 자리 바꾸기, 경계를 끌면 너비
     $$("#fs-head .fs-grip").forEach((g) => {
-      g.addEventListener("mousedown", (e) => { if (e.button === 0) startResize(e, +g.dataset.g); });
+      const c = g.parentNode.dataset.s;
+      g.addEventListener("mousedown", (e) => { if (e.button === 0) startResize(e, c); });
       g.addEventListener("click", (e) => e.stopPropagation());
-      g.addEventListener("dblclick", (e) => { e.stopPropagation(); fitCol(+g.dataset.g); });
+      g.addEventListener("dblclick", (e) => { e.stopPropagation(); fitCol(c); });
     });
-    $$("#fs-head > span").forEach((h) => h.addEventListener("click", () => {
-      const s = h.dataset.s;
-      if (sort === s) desc = !desc; else { sort = s; desc = s === "mtime" || s === "size"; }
-      try { localStorage.setItem("otalarm.fs.sort2", JSON.stringify({ sort, desc })); } catch (e) { /* 무시 */ }
-      markSort();
-      run(false);
-    }));
+    $$("#fs-head > span").forEach((h) => {
+      h.addEventListener("mousedown", (e) => { if (e.button === 0 && h.dataset.s !== "name") { e.preventDefault(); move = { c: h.dataset.s, x: e.clientX }; } });
+      h.addEventListener("click", () => {
+        if (moved) return;
+        const s = h.dataset.s;
+        if (sort === s) desc = !desc; else { sort = s; desc = s === "mtime" || s === "size"; }
+        try { localStorage.setItem("otalarm.fs.sort2", JSON.stringify({ sort, desc })); } catch (e) { /* 무시 */ }
+        markSort();
+        run(false);
+      });
+    });
 
     // 목록
     ["mousedown", "wheel", "keydown"].forEach((t) => body.addEventListener(t, () => { usedAt = Date.now(); }, { passive: true, capture: true }));
@@ -546,7 +683,8 @@
       else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { inp.focus(); }   // 글자를 치면 검색창으로
     });
     document.addEventListener("mousemove", (e) => {
-      if (resize) { moveResize(e); return; }
+      if (resize) { if (e.buttons & 1) moveResize(e); else endResize(); return; }
+      if (move) { if (e.buttons & 1) moveCol(e); else endMove(); return; }   // 창 밖에서 놓았으면 끝냄
       if (!drag) return;
       if (!(e.buttons & 1)) { drag = null; return; }
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
@@ -558,6 +696,7 @@
     });
     document.addEventListener("mouseup", (e) => {
       if (resize) { endResize(); return; }
+      if (move) { endMove(); return; }
       if (drag && drag.late) { const i = drag.i; drag = null; pick(i, e); return; }   // 고른 줄을 끌지 않고 눌렀다 뗌 → 그 줄만
       drag = null;
     });
@@ -573,9 +712,17 @@
       else if (a === "name") copy("name");
       else if (a === "shell") act("ff_menu");
     });
-    document.addEventListener("mousedown", (e) => { if (!e.target.closest("#fs-ctx")) closeMenu(); }, true);
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
-    window.addEventListener("blur", closeMenu);
+    document.addEventListener("mousedown", (e) => {
+      if (!e.target.closest("#fs-ctx")) closeMenu();
+      if (!e.target.closest("#fs-menu, #fs-kind")) closeKinds();
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (move && move.chip) endMove(true);
+      closeMenu(); closeKinds();
+    });
+    window.addEventListener("blur", () => { closeMenu(); closeKinds(); if (move) endMove(true); });
+    window.addEventListener("resize", () => closeKinds());
     window.addEventListener("resize", () => { if (shown) paint(); });
     window.addEventListener("focus", () => window.Files.resume());   // 알림을 놓쳐도 창을 쓰면 다시 따라감
   }
@@ -600,8 +747,7 @@
     ];
     for (let i = 0; i < 3000; i++) D.push([`D:\\자료\\${2020 + (i % 7)}`, `자료_${String(i).padStart(4, "0")}${i % 9 === 0 ? " 보고서" : ""}.${["hwp", "xlsx", "pdf", "txt", "jpg"][i % 5]}`, 0, (i * 7919) % 900000]);
     const all = D.map((d, k) => ({ k, p: d[0], n: d[1], d: !!d[2], s: d[2] ? -1 : d[3], m: now - k * 3700 - (k % 13) * 86400, a: true }));
-    const CAT = { doc: "hwp hwpx xlsx pptx pdf docx txt", img: "jpg png", zip: "zip", exe: "exe lnk", media: "m4a mp3 mp4" };
-    const catOf = (r) => { if (r.d) return "folder"; const x = ext(r.n); for (const c in CAT) { if (CAT[c].split(" ").includes(x)) return c; } return ""; };
+    const catOf = (r) => (r.d ? "folder" : FAM[ext(r.n)] || "etc");
     let last = [], g = 0;
     const status = () => ({ state: "ready", count: all.length, ver: 1, updated: now - 30, roots: ["C:\\", "D:\\"], scan: {} });
     return {
@@ -609,12 +755,13 @@
       ff_status: async () => status(),
       ff_search: async (qq, c, r, s, d) => {
         const ts = qq.toLowerCase().split(/\s+/).filter(Boolean);
-        const counts = { all: 0, folder: 0, doc: 0, img: 0, zip: 0, exe: 0, media: 0 };
+        const counts = { all: 0 };
+        KINDS.forEach(([c]) => { if (c) counts[c] = 0; });
         const hit = all.filter((x) => {
           const nm = x.n.toLowerCase(), fp = (x.p + "\\" + x.n).toLowerCase();
           if (r && !fp.startsWith(r.toLowerCase())) return false;
           if (!ts.every((t) => (/[\\/]/.test(t) ? fp.includes(t.replace(/\//g, "\\")) : nm.includes(t)))) return false;
-          const cc = catOf(x); counts.all++; if (cc) counts[cc]++;
+          const cc = catOf(x); counts.all++; counts[cc]++;
           return !c || cc === c;
         });
         const key = { name: (x) => x.n.toLowerCase(), path: (x) => x.p.toLowerCase(), size: (x) => x.s, mtime: (x) => x.m }[s] || ((x) => x.m);
@@ -656,20 +803,21 @@
     find(text) {
       q = text;
       $("#fs-q").value = text;
-      root = ""; $("#fs-drv").value = "";
-      cat = ""; $$("#fs-seg button").forEach((x) => x.classList.toggle("on", !x.dataset.c));
+      root = ""; cat = "";
+      kind();
       schedule(0);
     },
     hide() {
       shown = false;
       clearTimeout(pollT);
-      closeMenu();
+      closeMenu(); closeKinds();
+      if (move) endMove(true);
       // 다른 탭에 10초 넘게 있으면 목록을 메모리에서 내림. 금방 돌아오면 그대로
       clearTimeout(freeT);
       if (started) freeT = setTimeout(() => { stale = true; seq++; call("ff_release"); }, 10000);
     },
     // 창이 트레이로 내려감 / 다시 뜸(파이썬이 부름)
-    pause() { paused = true; stale = gen >= 0; clearTimeout(pollT); closeMenu(); },
+    pause() { paused = true; stale = gen >= 0; clearTimeout(pollT); closeMenu(); closeKinds(); if (move) endMove(true); },
     resume() {
       if (!paused) return;
       paused = false;

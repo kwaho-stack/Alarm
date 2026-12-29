@@ -48,8 +48,8 @@ class FileFindTest(unittest.TestCase):
         self.assertEqual(r["counts"]["img"], 1)
         # 띄어쓰기 = 모두 포함, 대소문자 무시
         self.assertEqual(self.names("보고서 jpg")[0], ["회의 보고서 사진.JPG"])
-        # 종류 고르기: 문서에 한글(hwpx) 포함
-        got, r = self.names("보고서", cat="doc")
+        # 종류 고르기: 한글 = hwp · hwpx
+        got, r = self.names("보고서", cat="hwp")
         self.assertIn("2026 업무보고서 최종.hwpx", got)
         self.assertNotIn("보고서 모음.zip", got)
         # 경로 글자(\\, /)는 전체 경로에서
@@ -76,8 +76,8 @@ class FileFindTest(unittest.TestCase):
         self.assertTrue(all(x["d"] for x in rows[:nd]) and not any(x["d"] for x in rows[nd:]))
         self.assertEqual([x["n"] for x in rows[nd:]], sorted((x["n"] for x in rows[nd:]), key=str.lower))
         self.assertEqual(r["counts"]["folder"], nd + 1)
-        r2 = self.ix.search("", cat="doc", sort="mtime", desc=True)
-        self.assertEqual(r2["total"], r["counts"]["doc"])
+        r2 = self.ix.search("", cat="hwp", sort="mtime", desc=True)
+        self.assertEqual(r2["total"], r["counts"]["hwp"])
         r3 = self.ix.search("", root=self.root + "-없는곳")
         self.assertEqual(r3["total"], 0)
         # 오래된 결과 번호로는 줄을 못 받음
@@ -435,12 +435,42 @@ class FileFindTest(unittest.TestCase):
         self.assertTrue(self.ix.sync())
         self.assertEqual(self.names("감시")[0], ["감시 확인.hwp"])
 
+    def test_etc(self):
+        touch(os.path.join(self.root, "업무", "보고서 메모.txt"))
+        self.ix.rescan(background=False)
+        r = self.ix.search("보고서", cat="etc")
+        self.assertEqual(r["total"], r["counts"]["etc"])
+        self.assertIn("보고서 메모.txt", [x["n"] for x in self.ix.rows(r["gen"], 0, 100)])
+        self.assertEqual(r["counts"]["all"], sum(v for c, v in r["counts"].items() if c != "all"))
+        a = self.ix.search("", cat="etc")
+        self.assertEqual(a["total"], a["counts"]["etc"])
+
+    def test_old_file_gets_new_cats(self):
+        """옛 판이 저장한 목록(종류 번호가 다름) → 다시 훑지 않고 읽으면서 종류만 새로 매김."""
+        self.ix.rescan(background=False)
+        want = bytes(self.ix.d.flags)
+        now, filefind.VERSION = filefind.VERSION, 3
+        try:
+            self.ix.d.flags = bytearray(x & 3 | 2 << 2 for x in want)     # 옛 번호(모두 '문서')
+            with open(self.ix.path, "wb") as f:
+                self.ix.d.dump(f)
+        finally:
+            filefind.VERSION = now
+        ix2 = filefind.Index(path=self.ix.path, roots=[self.root])
+        self.assertTrue(ix2._saved_ok())
+        with open(self.ix.path, "rb") as f:
+            self.assertEqual(bytes(filefind._Data.load(f).flags), want)
+
     def test_cat(self):
-        self.assertEqual(filefind.cat_of("a.HWP", False), "doc")
-        self.assertEqual(filefind.cat_of("a.cell", False), "doc")
+        self.assertEqual(filefind.cat_of("a.HWP", False), "hwp")
+        self.assertEqual(filefind.cat_of("a.cell", False), "xls")
+        self.assertEqual(filefind.cat_of("a.pdf", False), "pdf")
+        self.assertEqual(filefind.cat_of("a.docx", False), "doc")
+        self.assertEqual(filefind.cat_of("a.pptx", False), "ppt")
+        self.assertEqual(filefind.cat_of("a.exe", False), "etc")
         self.assertEqual(filefind.cat_of("a.mp4", False), "media")
         self.assertEqual(filefind.cat_of("a", True), "folder")
-        self.assertEqual(filefind.cat_of(".bashrc", False), "")
+        self.assertEqual(filefind.cat_of(".bashrc", False), "etc")
 
 
 if __name__ == "__main__":

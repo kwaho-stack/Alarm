@@ -447,26 +447,14 @@
           <input id="fs-q" type="text" placeholder="파일·폴더 이름으로 찾기" autocomplete="off" spellcheck="false" maxlength="300" />
           <button class="fs-x" id="fs-x" type="button" aria-label="지우기" title="지우기" hidden>✕</button>
         </label>
-        <span class="fs-drvw"><select class="fs-drv" id="fs-drv" aria-label="찾을 드라이브"><option value="">모든 드라이브</option></select></span>
-      </div>
-      <div class="fs-bar">
-        <div class="fs-seg" id="fs-seg" role="tablist" aria-label="종류">
-          <button type="button" data-c="" class="on">전체 <b data-n="all"></b></button>
-          <button type="button" data-c="folder">폴더 <b data-n="folder"></b></button>
-          <button type="button" data-c="doc">문서 <b data-n="doc"></b></button>
-          <button type="button" data-c="img">그림 <b data-n="img"></b></button>
-          <button type="button" data-c="zip">압축 <b data-n="zip"></b></button>
-          <button type="button" data-c="exe">실행 파일 <b data-n="exe"></b></button>
-          <button type="button" data-c="media">영상·음악 <b data-n="media"></b></button>
-        </div>
-        <span class="fs-cnt" id="fs-cnt"></span>
+        <button class="fs-kind" id="fs-kind" type="button" aria-haspopup="menu" aria-expanded="false" title="파일 종류 · 찾을 곳"><span id="fs-kname">전체</span><b id="fs-kn"></b></button>
       </div>
       <div class="fs-table" id="fs-table">
         <div class="fs-row fs-head" id="fs-head">
           <span data-s="name">이름</span>
-          <span data-s="path"><i class="fs-grip" data-g="1"></i>위치</span>
-          <span class="r" data-s="size"><i class="fs-grip" data-g="2"></i>크기</span>
-          <span class="r" data-s="mtime"><i class="fs-grip" data-g="3"></i>수정한 날짜</span>
+          <span data-s="path"><i class="fs-grip"></i>위치</span>
+          <span data-s="size"><i class="fs-grip"></i>크기</span>
+          <span data-s="mtime"><i class="fs-grip"></i>수정한 날짜</span>
         </div>
         <div class="fs-body" id="fs-body" tabindex="0"><div class="fs-spacer" id="fs-spacer"></div></div>
         <div class="fs-empty" id="fs-empty"></div>
@@ -474,12 +462,14 @@
       <div class="fs-foot">
         <span class="fs-dot" id="fs-dot"></span><span id="fs-stat">목록 준비 중…</span>
         <button class="fs-link" id="fs-rescan" type="button" title="드라이브를 처음부터 다시 훑어 목록을 맞춤" hidden>다시 훑기</button>
-        <span class="fs-keys"><kbd>Enter</kbd> 열기 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 폴더 열기 · <kbd>Ctrl</kbd>+<kbd>C</kbd> 경로 복사</span>
+<span class="fs-keys">Enter 열기 · Ctrl+Enter 폴더 열기 · Ctrl+C 경로 복사</span>
+        <span class="fs-msg" id="fs-msg" aria-live="polite" hidden></span>
       </div>
       <div class="fs-guide" id="fs-guide" hidden></div>
       <div class="fs-tip" id="fs-tip" hidden></div>
     </section>
     <div class="fs-ctx" id="fs-ctx" role="menu" hidden></div>
+    <div class="fs-menu" id="fs-menu" role="menu" aria-label="파일 종류 · 찾을 곳" hidden></div>
 
     <!-- 임시 파일 보관함: 웹·메일에서 바로 연 문서를 고쳐 저장하면 남겨 둔 사본(이 PC 안에만) -->
     <section class="kp" id="panel-keep" hidden>
