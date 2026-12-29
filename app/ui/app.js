@@ -855,7 +855,7 @@
     // 일정 층을 칸 격자와 같은 자리·크기로 맞추고, 위치는 격자 대비 %로(창 크기를 바꾸는 동안 칸과 함께 움직이게)
     const calEl = $(".cal");
     layer.style.setProperty("--d", -(performance.now() % 2800) + "ms");   // 다시 그려도 흐르는 색 막대가 흐르던 자리에서 이어지게
-    [layer, $("#cal-card"), $("#cal-flow")].forEach((el) => {
+    [layer, $("#cal-flow")].forEach((el) => {
       el.style.top = grid.offsetTop + "px";
       el.style.left = grid.offsetLeft + "px";
       el.style.right = (calEl.clientWidth - grid.offsetLeft - grid.offsetWidth) + "px";
@@ -1135,17 +1135,17 @@
     cells.forEach((c, i) => c.classList.toggle("is-range", on[i]));
     drawFlow(cells, on.includes(true) ? a : null, b);
   }
-  // 고른 칸들을 합친 하얀 카드와 흐르는 테두리(한 주에 상자 하나). 누른 칸(from)은 처음부터 꽉 차 있고, 다른 쪽 끝(at)만 커서가 있는 칸(to)으로 미끄러짐.
+  // 고른 칸들을 잇는 흐르는 띠: 여러 주에 걸쳐도 하나로 이어진 끈. 누른 칸(from)은 처음부터 꽉 차 있고, 다른 쪽 끝(at)만 커서가 있는 칸(to)으로 미끄러짐.
   // 자리는 날짜 번호(소수 = 칸 사이)로 세어, 줄을 넘을 때도 한 주를 다 지난 뒤 다음 주로 넘어감
   const flow = { from: null, to: 0, at: 0, day0: 0, rows: 0, raf: 0, t: 0 };
   const dayNo = (k) => { const a = k.split("-"); return Math.round(Date.UTC(+a[0], +a[1] - 1, +a[2]) / 864e5); };
   function drawFlow(cells, a, b) {
-    const boxes = [$("#cal-card"), $("#cal-flow")], on = a !== null;
-    boxes[1].classList.toggle("is-on", on);
+    const box = $("#cal-flow"), on = a !== null;
+    box.classList.toggle("is-on", on);
     if (!on) {
       cancelAnimationFrame(flow.raf);
       flow.raf = 0; flow.from = null;
-      boxes.forEach((box) => Array.from(box.children).forEach((el) => el.classList.remove("is-on")));
+      Array.from(box.children).forEach((el) => el.classList.remove("is-on"));
       return;
     }
     let from = dayNo(a), to = dayNo(b);
@@ -1154,13 +1154,12 @@
     flow.rows = cells.length / 7;
     if (flow.from !== from) flow.at = Math.max(from, Math.min(to, flow.day0));   // 새로 시작: 누른 칸부터(앞 달에서 시작했으면 달력 첫 칸부터)
     flow.from = from; flow.to = to;
+    while (box.children.length < flow.rows) box.appendChild(document.createElement("div"));
     const grid = $("#cal-grid"), GY = parseFloat(getComputedStyle(grid).rowGap) || 0, R = flow.rows;
-    boxes.forEach((box) => {
-      while (box.children.length < R) box.appendChild(document.createElement("div"));
-      Array.from(box.children).forEach((el, r) => {
-        el.style.top = `calc((100% - ${(R - 1) * GY}px) * ${r / R} + ${r * GY}px)`;
-        el.style.height = `calc((100% - ${(R - 1) * GY}px) / ${R})`;
-      });
+    Array.from(box.children).forEach((el, r) => {
+      el.style.top = `calc((100% - ${(R - 1) * GY}px) * ${r / R} + ${r * GY}px)`;
+      el.style.height = `calc((100% - ${(R - 1) * GY}px) / ${R})`;
+      el.style.setProperty("--o", -r * grid.clientWidth + "px");
     });
     if (document.documentElement.classList.contains("no-anim") || matchMedia("(prefers-reduced-motion: reduce)").matches) flow.at = to;
     cutFlow();
@@ -1174,20 +1173,20 @@
     cutFlow();
     flow.raf = flow.at === flow.to ? 0 : requestAnimationFrame(slideFlow);
   }
-  /** 카드·테두리를 지금 자리에 놓음(한 주에 상자 하나) */
+  /** 띠를 지금 자리만큼 줄마다 잘라 보여 줌 */
   function cutFlow() {
-    const grid = $("#cal-grid"), GX = parseFloat(getComputedStyle(grid).columnGap) || 0;
+    const GX = parseFloat(getComputedStyle($("#cal-grid")).columnGap) || 0;
     const x = (c) => `(100% - ${6 * GX}px) * ${(c / 7).toFixed(5)} + ${(c * GX).toFixed(2)}px`;   // 왼쪽에서 c번째 칸 자리(창 크기를 바꾸는 동안에도 칸과 함께 움직이게 %로)
     const lo = Math.min(flow.from, flow.at) - flow.day0, hi = Math.max(flow.from, flow.at) + 1 - flow.day0;
-    [$("#cal-card"), $("#cal-flow")].forEach((box) => Array.from(box.children).forEach((el, r) => {
-      const c0 = Math.max(0, lo - r * 7), c1 = Math.min(7, hi - r * 7);
+    Array.from($("#cal-flow").children).forEach((el, r) => {
+      const a = lo - r * 7, b = hi - r * 7, c0 = Math.max(0, a), c1 = Math.min(7, b);
       const show = r < flow.rows && c1 - c0 > 0.05;
       el.classList.toggle("is-on", show);
       if (!show) return;
-      el.style.left = `calc(${x(c0)})`;
-      el.style.right = `calc(${x(7 - c1)})`;
-      el.style.setProperty("--x", -(c0 * (grid.clientWidth + GX) / 7).toFixed(1) + "px");   // 테두리 무늬는 달력에 붙어 있게
-    }));
+      const rl = a >= 0 ? 11 : 0, rr = b <= 7 ? 11 : 0;   // 시작·끝만 둥글게(칸 10 + 위아래로 넓힌 1)
+      // 위아래는 1px 넓게 자름: 칸 높이가 소수일 때 clip-path 가 가장자리를 흐리게 만들어 턱이 비침(칸 높이대로 자르는 건 overflow)
+      el.style.clipPath = `inset(-1px calc(${x(7 - c1)}) -1px calc(${x(c0)}) round ${rl}px ${rr}px ${rr}px ${rl}px)`;
+    });
   }
   document.addEventListener("mousemove", (x) => {
     if (!range) return;
