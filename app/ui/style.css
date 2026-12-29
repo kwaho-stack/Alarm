@@ -899,7 +899,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal__flow > div.is-on { visibility: visible; }
 .cal__flow > div::before {
   content: ""; position: absolute; inset: -2px -560px -2px 0; animation: calFlow 2.8s linear infinite;   /* 위아래 2px 크게: 칸 높이가 소수일 때 가장자리에 턱이 비치지 않게 */
-  background: linear-gradient(90deg, #f8f6ff 0, #f3efff 18%, #ece5ff 36%, #edecff 50%, #eff4ff 66%, #f4f5ff 84%, #f8f6ff 100%) var(--o, 0) 0 / 560px 100% repeat-x;
+  background: linear-gradient(90deg, #f4f1ff 0, #ece6ff 18%, #e1d8ff 36%, #e3e1ff 50%, #e6edff 66%, #eeefff 84%, #f4f1ff 100%) var(--o, 0) 0 / 560px 100% repeat-x;
 }
 /* 흐르는 색 일정의 막대 */
 .cal__layer > .cal__ev.cal-c--super { background: none; isolation: isolate; }
