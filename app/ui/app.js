@@ -37,17 +37,18 @@
     try { const o = JSON.parse(localStorage.getItem("otalarm.dayOverride") || "null"); if (o && o.date === now.toDateString()) ov = o.holiday; } catch (e) { /* 무시 */ }
     const holiday = ov === null ? raw : ov;
     const hoursFor = (d) => ((d.getDay() === 0 || d.getDay() === 6) ? [...Array(24).keys()] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 18, 19, 20, 21, 22, 23]);
-    let next = null;
+    let next = null, random = false;
+    try { random = localStorage.getItem("otalarm.random") === "1"; } catch (e) { /* 무시 */ }
     for (let i = 0; i < 3 && !next; i++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
       for (const h of hoursFor(d)) {
         const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, minute);
-        if (at > now) { next = (i === 0 ? "오늘" : i === 1 ? "내일" : DAYS[at.getDay()] + "요일") + " " + pad(h) + ":" + pad(minute); break; }
+        if (at > now) { next = (i === 0 ? "오늘" : i === 1 ? "내일" : DAYS[at.getDay()] + "요일") + " " + (random ? h + "시 중 랜덤 (0분~55분)" : pad(h) + ":" + pad(minute)); break; }
       }
     }
     return {
       date: now.getFullYear() + "년 " + (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일",
-      holiday, reason: holiday && ov === null ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, next, last_done: previewDone,
+      holiday, reason: holiday && ov === null ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, random, next, last_done: previewDone,
       ot: previewOt(now),
       enabled: (() => { try { return localStorage.getItem("otalarm.enabled") !== "0"; } catch (e) { return true; } })(),
     };
@@ -75,6 +76,11 @@
     $("#next-text").textContent = !on ? "자동 알람이 꺼져 있습니다" : (st.next ? "다음 알람 · " + st.next : "");
     const inp = $("#minute");
     if (document.activeElement !== inp) inp.value = pad(minute);
+    const rnd = !!st.random;
+    $("#minute-rnd").checked = rnd;
+    $(".stepper").classList.toggle("is-rnd", rnd);
+    $$(".stepper__btn").forEach((b) => { b.disabled = rnd; });
+    inp.disabled = rnd;
   }
 
   async function refresh() {
@@ -249,6 +255,12 @@
       if (e.key === "Enter") inp.blur();
       else if (e.key === "ArrowUp") { e.preventDefault(); setMinute(minute + 1); }
       else if (e.key === "ArrowDown") { e.preventDefault(); setMinute(minute - 1); }
+    });
+
+    $("#minute-rnd").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      if (preview) { try { localStorage.setItem("otalarm.random", on ? "1" : "0"); } catch (x) { /* 무시 */ } render(previewStatus()); return; }
+      try { render(await api().set_random(on)); } catch (x) { refresh(); }
     });
 
     // 창이 가려지면 켜진 상자의 흐름을 멈춤

@@ -788,7 +788,8 @@ class App:
         info = scheduler.day_info(now)
         minute = self.store.get_minute()
         enabled = self.store.get_enabled()
-        nx = scheduler.next_slot(minute, now) if enabled else None
+        rnd = self.store.get_random()
+        nx = scheduler.next_slot(self.store.timing(), now, self.store.fired_snapshot()) if enabled else None
         nxt = None
         if nx:
             if nx.date() == now.date():
@@ -797,12 +798,13 @@ class App:
                 day = "내일"
             else:
                 day = DAYS_KO[nx.weekday()] + "요일"
-            nxt = f"{day} {nx:%H:%M}"
+            nxt = f"{day} {nx.hour}시 중 랜덤 (0분~{scheduler.RANDOM_LAST}분)" if rnd else f"{day} {nx:%H:%M}"
         return {
             "date": f"{now.year}년 {now.month}월 {now.day}일 {DAYS_KO[now.weekday()]}요일",
             "holiday": info["holiday"],
             "reason": info["reason"],
             "minute": minute,
+            "random": rnd,
             "enabled": enabled,
             "ot": scheduler.ot_capacity(now),
             "next": nxt,
@@ -992,6 +994,13 @@ class JsApi:
         if not self._app.usable:
             return {"locked": True}
         self._app.store.set_minute(minute)
+        return self._app.status()
+
+    def set_random(self, on):
+        """작동 시간(분) 랜덤 켜고 끄기."""
+        if not self._app.usable:
+            return {"locked": True}
+        self._app.scheduler.set_random(bool(on))
         return self._app.status()
 
     def toggle_day(self):

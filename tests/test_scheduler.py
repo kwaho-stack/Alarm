@@ -102,6 +102,70 @@ class T(unittest.TestCase):
             self.assertFalse(sc.Store(d).get_enabled())
             self.assertEqual(fired, [MON.replace(hour=19, minute=5)])
 
+    def test_random(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = sc.Store(d)
+            fired = []
+            s = sc.Scheduler(st, fired.append)
+            s.set_random(True, MON.replace(hour=12))
+            # 이틀(평일 → 평일)을 30초마다, 중간중간 껐다 켜며: 시간마다 정확히 1회, 0~55분
+            now, end = MON.replace(hour=12), MON + dt.timedelta(days=2, hours=12)
+            while now < end:
+                if now.minute % 20 == 0 and now.second == 0:
+                    s = sc.Scheduler(sc.Store(d), fired.append)
+                at = s.tick(now)
+                self.assertTrue(at is None or at == now)
+                now += dt.timedelta(seconds=30)
+            hours = [(MON + dt.timedelta(hours=h)) for h in range(12, 60)]
+            want = [h for h in hours if h.hour in sc.WEEKDAY_HOURS]
+            self.assertEqual([a.replace(minute=0) for a in fired], want)
+            self.assertTrue(all(0 <= a.minute <= 55 for a in fired))
+            self.assertGreater(len({a.minute for a in fired}), 10)
+            self.assertTrue(sc.Store(d).get_random())
+
+    def test_random_range(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = sc.Store(d)
+            st.set_random(True, MON)
+            got = {st.pick(MON + dt.timedelta(hours=h)) for h in range(3000)}
+            self.assertEqual(got, set(range(56)))
+
+    def test_random_once_an_hour(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = sc.Store(d)
+            fired = []
+            s = sc.Scheduler(st, fired.append)
+            self.assertIsNotNone(s.tick(MON.replace(hour=18, minute=5)))
+            # 이번 시간에 이미 작동했으면 랜덤을 켜도 이번 시간엔 또 작동하지 않음
+            for m in range(6, 60):
+                if m == 6:
+                    s.set_random(True, MON.replace(hour=18, minute=6))
+                self.assertIsNone(s.tick(MON.replace(hour=18, minute=m)))
+            self.assertEqual(sc.next_slot(st.timing(), MON.replace(hour=18, minute=6), st.fired_snapshot()).hour, 19)
+            # 잠자기로 앞 시각을 놓쳐도 가까운 두 시각이 잇달아 울리지 않음
+            pick = lambda at: 55 if at.hour == 20 else 0
+            self.assertEqual(sc.due_slot(pick, MON.replace(hour=21, minute=1), set()), MON.replace(hour=21))
+            self.assertIsNone(sc.due_slot(pick, MON.replace(hour=21, minute=1), {"2026-11-30 21:00"}))
+
+    def test_random_turn_on_off(self):
+        # 시간 중간에 켜도 이번 시간을 건너뛰지 않음
+        for m in (0, 20, 54):
+            with tempfile.TemporaryDirectory() as d:
+                st = sc.Store(d)
+                st.set_minute(58)
+                fired = []
+                s = sc.Scheduler(st, fired.append)
+                s.set_random(True, MON.replace(hour=18, minute=m))
+                for k in range(m, 60):
+                    s.tick(MON.replace(hour=18, minute=k))
+                self.assertEqual(len(fired), 1, m)
+                self.assertGreater(fired[0].minute, m - 1)
+                # 끄면 정해 둔 분으로, 이번 시간에 이미 작동했으면 또 울리지 않음
+                st.set_minute(5)
+                s.set_random(False, MON.replace(hour=18, minute=12))
+                self.assertIsNone(s.tick(MON.replace(hour=18, minute=12)))
+                self.assertEqual(s.tick(MON.replace(hour=19, minute=5)), MON.replace(hour=19, minute=5))
+
     def test_ot_capacity(self):
         # 2026-12: 둘째 금요일 11일, 넷째 금요일 25일
         self.assertEqual(sc.ot_capacity(dt.date(2026, 12, 1))["hours"], (31 - 2) * 4)

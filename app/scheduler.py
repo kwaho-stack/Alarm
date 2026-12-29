@@ -6,15 +6,18 @@
 - 평일: 저녁 6시~다음 날 아침 8시(0~8시, 18~23시) 매 시각 지정 분에 알람
 - 휴일(토·일·공휴일): 프로그램이 켜져 있으면 매 시각(0~23시) 지정 분에 알람
 - 알람 = 윈도우 알림 '초과근무 기록 할 시간입니다!' + 초과근무 페이지 열기
-- 사용자가 바꿀 수 있는 건 '작동 시간(분)'(기본 05분) 하나뿐
+- 사용자가 바꾸는 건 '작동 시간(분)'(기본 05분). '랜덤'을 켜면 매 시각 0~55분 중 한 번을 새로 뽑아 그 시간에 1회만 작동
 
 PC 가 잠자기였다가 깨어나도 지정 시각 후 GRACE_MIN 분 안이면 한 번 울린다.
 같은 시각은 한 번만(재시작해도 유지).
 """
 
 import datetime as _dt
+import hashlib
 import json
 import os
+import random
+import secrets
 import threading
 import time
 
@@ -26,6 +29,7 @@ TITLE = "초과근무 기록 알람"
 WEEKDAY_HOURS = tuple(range(0, 9)) + tuple(range(18, 24))   # 평일: 0~8시, 18~23시(저녁 6시~아침 8시)
 HOLIDAY_HOURS = tuple(range(0, 24))    # 휴일: 매 시각
 DEFAULT_MINUTE = 5
+RANDOM_LAST = 55                       # 랜덤: 0~55분
 GRACE_MIN = 10
 
 # 공무원은 노동절(근로자의 날)에 출근하므로 휴일로 보지 않는다.
@@ -500,17 +504,30 @@ def clamp_minute(v):
 
 
 def slots_on(day, minute):
+    """그날 작동할 시각들. minute: 분(숫자) 또는 랜덤이면 그 시간의 분을 돌려주는 함수(pick)."""
     hours = HOLIDAY_HOURS if day_info(day)["holiday"] else WEEKDAY_HOURS
     base = _dt.datetime(day.year, day.month, day.day)
-    return [base.replace(hour=h, minute=minute) for h in hours]
+    return [base.replace(hour=h, minute=minute(base.replace(hour=h)) if callable(minute) else minute) for h in hours]
 
 
 def slot_key(at):
     return at.strftime("%Y-%m-%d %H:%M")
 
 
+def hour_fired(at, fired):
+    """그 시간(18시, 19시 …)에 이미 작동했는지."""
+    return any(k[:13] == slot_key(at)[:13] for k in fired)
+
+
 def due_slot(minute, now, fired):
     """지금 울려야 할 시각(가장 최근 것) 또는 None."""
+    if callable(minute):
+        # 랜덤: 앞뒤 시각이 몇 분 차이일 수 있어(18:55 · 19:00) 가장 최근 것 하나만 보고, 한 시간에 1회만
+        past = [at for day in (now - _dt.timedelta(days=1), now) for at in slots_on(day, minute) if at <= now]
+        at = max(past) if past else None
+        if at is None or (now - at).total_seconds() >= GRACE_MIN * 60 or hour_fired(at, fired):
+            return None
+        return at
     due = None
     for day in (now - _dt.timedelta(days=1), now):
         for at in slots_on(day, minute):
@@ -541,11 +558,11 @@ def ot_capacity(today):
             "hours": usable * OT_HOURS_PER_DAY, "month": start.month, "last_day": last.day}
 
 
-def next_slot(minute, now):
+def next_slot(minute, now, fired=()):
     for i in range(3):
         day = now + _dt.timedelta(days=i)
         for at in slots_on(day, minute):
-            if at > now:
+            if at > now and not (callable(minute) and hour_fired(at, fired)):
                 return at
     return None
 
@@ -560,6 +577,13 @@ class Store:
         cfg = cfg if isinstance(cfg, dict) else {}
         self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE))
         self.enabled = bool(cfg.get("enabled", True))     # 자동 알람 켜짐/꺼짐
+        # 랜덤: 시간마다의 분은 seed 로 정해져 껐다 켜도 같음. fix = 켠 그 시간만 따로 정한 분 [시간, 분]
+        self.random = cfg.get("random") is True
+        self.random_seed = str(cfg.get("random_seed") or "")
+        fx = cfg.get("random_fix")
+        self.random_fix = [str(fx[0]), clamp_minute(fx[1])] if isinstance(fx, list) and len(fx) == 2 else None
+        if self.random and not self.random_seed:
+            self.random_seed = secrets.token_hex(8)
         self.update_auto = bool(cfg.get("update_auto", True))   # 시작할 때 새 버전 확인
         # 직접 바꾼 평일/휴일 — 오늘 것만 살림(지난 날 것은 자동으로 버려짐)
         ov = cfg.get("day_override")
@@ -598,6 +622,39 @@ class Store:
         self._save_config()
         return m
 
+    def pick(self, hour):
+        """랜덤일 때 그 시간(datetime)의 분."""
+        k = hour.strftime("%Y-%m-%d %H")
+        fx = self.random_fix
+        if fx and fx[0] == k:
+            return fx[1]
+        return int(hashlib.sha256(f"{self.random_seed}|{k}".encode()).hexdigest(), 16) % (RANDOM_LAST + 1)
+
+    def timing(self):
+        """작동할 분: 숫자, 랜덤이면 pick."""
+        with self.lock:
+            return self.pick if self.random else self.minute
+
+    def get_random(self):
+        with self.lock:
+            return self.random
+
+    def set_random(self, on, now=None):
+        now = now or _dt.datetime.now()
+        with self.lock:
+            on = bool(on)
+            if on and not self.random:
+                self.random_seed = self.random_seed or secrets.token_hex(8)
+                self.random_fix = None
+                # 이번 시간에 뽑힌 분이 이미 지났으면 남은 분에서 다시 뽑음(이번 시간을 건너뛰지 않게)
+                if self.pick(now) <= now.minute:
+                    left = random.randint(now.minute + 1, RANDOM_LAST) if now.minute < RANDOM_LAST else self.minute
+                    if left > now.minute:
+                        self.random_fix = [now.strftime("%Y-%m-%d %H"), left]
+            self.random = on
+        self._save_config()
+        return on
+
     def get_enabled(self):
         with self.lock:
             return self.enabled
@@ -634,7 +691,8 @@ class Store:
     def _save_config(self):
         with self.lock:
             data = {"minute": self.minute, "enabled": self.enabled, "update_auto": self.update_auto,
-                    "day_override": dict(self.day_override)}
+                    "day_override": dict(self.day_override),
+                    "random": self.random, "random_seed": self.random_seed, "random_fix": self.random_fix}
         self._write("config.json", data)
 
     def mark_fired(self, key, now):
@@ -674,7 +732,7 @@ class Scheduler:
         now = now or _dt.datetime.now()
         if not self.store.get_enabled():
             return None
-        at = due_slot(self.store.get_minute(), now, self.store.fired_snapshot())
+        at = due_slot(self.store.timing(), now, self.store.fired_snapshot())
         if at is None:
             return None
         self.store.mark_fired(slot_key(at), now)
@@ -688,10 +746,20 @@ class Scheduler:
         """켜고 끄기. 다시 켤 때 이미 지난(유예 시간 안의) 알람이 뒤늦게 울리지 않도록 처리."""
         if on and not self.store.get_enabled():
             now = now or _dt.datetime.now()
-            at = due_slot(self.store.get_minute(), now, self.store.fired_snapshot())
+            at = due_slot(self.store.timing(), now, self.store.fired_snapshot())
             if at is not None:
                 self.store.mark_fired(slot_key(at), now)
         return self.store.set_enabled(on)
+
+    def set_random(self, on, now=None):
+        """랜덤 켜고 끄기. 끌 때 이번 시간에 이미 작동했으면 정해 둔 분이 뒤늦게 또 울리지 않게."""
+        now = now or _dt.datetime.now()
+        if not on and self.store.get_random():
+            fired = self.store.fired_snapshot()
+            at = due_slot(self.store.get_minute(), now, fired)
+            if at is not None and hour_fired(at, fired):
+                self.store.mark_fired(slot_key(at), now)
+        return self.store.set_random(on, now)
 
     def start(self):
         if self._thread and self._thread.is_alive():
