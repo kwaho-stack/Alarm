@@ -1553,7 +1553,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .kp-day em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--ink-soft); }
 .kp-cd { position: relative; margin-bottom: 8px; border-radius: 13px; background: #fff; box-shadow: inset 0 0 0 1px #e2e2e9; overflow: hidden; }
 .kp-cd:not(.open):hover { background: #fafafc; }
-.kp-cd.open::after { content: ""; position: absolute; inset: 0; border-radius: 13px; box-shadow: inset 0 0 0 1.5px var(--accent); pointer-events: none; }
+.kp-cd.open { background: #f4f4f7; box-shadow: inset 0 0 0 1px #f4f4f7; }   /* 누른 파일: 회색 상자 안에 저장 기록만 하얀 칸 */
 .kp-r { display: grid; grid-template-columns: minmax(0, 1fr) 170px 100px 100px 18px; align-items: center; height: 50px; padding: 0 16px; font-size: 13.5px; cursor: pointer; outline: 0; user-select: none; }
 .kp-r:focus-visible { background: var(--accent-soft); }
 .kp-nm { min-width: 0; display: flex; align-items: center; gap: 12px; font-weight: 600; }
@@ -1566,16 +1566,18 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .kp-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kp-sub.r { text-align: right; }
 .kp-chev { width: 8px; height: 8px; border: solid #a4a4ae; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg) translate(-2px, -2px); justify-self: end; }
-.kp-cd.open .kp-chev { transform: rotate(-135deg) translate(-2px, -2px); border-color: var(--accent); }
+.kp-cd.open .kp-chev { transform: rotate(-135deg) translate(-2px, -2px); border-color: #6f6f7a; }
 /* 위 단추 · 저장 기록 · 맨 아래 줄이 같은 두 칸을 써서 세로로 가운데가 맞음 */
 .kp-act, .kp-two { display: grid; grid-template-columns: 96px 56px; gap: 6px; justify-content: end; }
 .kp-act { grid-column: 3 / 5; }
 .kp-b { height: 30px; padding: 0; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .kp-b:hover { background: #e9e9ee; }
+.kp-act .kp-b:not(.pri) { background: #fff; }
+.kp-act .kp-b:not(.pri):hover { background: #e9e9ee; }
 .kp-b.pri { background: var(--accent); color: #fff; }
 .kp-b.pri:hover { background: var(--accent-press); }
-.kp-vs { border-top: 1px solid #ececf2; background: #fafafc; padding: 4px 0; }
-.kp-v { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; column-gap: 18px; min-height: 34px; padding: 0 34px 0 52px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.kp-vs { margin: 0 6px 6px; border-radius: 10px; background: #fff; padding: 4px 0; }
+.kp-v { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; column-gap: 18px; min-height: 34px; padding: 0 28px 0 46px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .kp-v b { color: var(--ink); font-weight: 600; margin-right: 6px; }
 .kp-v > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kp-v .r { text-align: right; }

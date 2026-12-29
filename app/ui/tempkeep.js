@@ -204,7 +204,8 @@
       vs.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], SLIDE);
       cd.querySelector(".kp-chev").animate([{ transform: `rotate(${on ? 45 : 225}deg) translate(-2px, -2px)` }, { transform: `rotate(${on ? 225 : 45}deg) translate(-2px, -2px)` }], SLIDE);
       cd.querySelectorAll(".kp-act, .kp-sub.r").forEach((x) => x.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE));
-      if (on) cd.animate([{ opacity: 0 }, { opacity: 1 }], Object.assign({ pseudoElement: "::after" }, SLIDE));
+      const box = [{ backgroundColor: "#fff", boxShadow: "inset 0 0 0 1px #e2e2e9" }, { backgroundColor: "#f4f4f7", boxShadow: "inset 0 0 0 1px #f4f4f7" }];
+      cd.animate(on ? box : box.reverse(), SLIDE);
     });
     el.scrollTop = top;
   }
