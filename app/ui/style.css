@@ -904,9 +904,10 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 /* 흐르는 색 일정의 막대 */
 .cal__layer > .cal__ev.cal-c--super { background: none; isolation: isolate; }
 .cal__layer > .cal__ev.cal-c--super::after {
-  content: ""; position: absolute; z-index: -1; inset: 0 -560px 0 0; animation: calFlow 2.8s linear var(--d, 0s) infinite;
-  background: linear-gradient(90deg, #e6deff 0, #d8cbff 18%, #c6b4ff 36%, #c9c5ff 50%, #c9dbff 66%, #dbe0ff 84%, #e6deff 100%) var(--o, 0) 0 / 560px 100% repeat-x;
+  content: ""; position: absolute; z-index: -1; inset: 0 -260px 0 0; animation: calBar 2.8s linear var(--d, 0s) infinite;   /* 무늬 260px: 하루짜리 막대에서도 흐르는 게 보이게 */
+  background: linear-gradient(90deg, #e6deff 0, #d8cbff 18%, #c6b4ff 36%, #c9c5ff 50%, #c9dbff 66%, #dbe0ff 84%, #e6deff 100%) var(--o, 0) 0 / 260px 100% repeat-x;
 }
+@keyframes calBar { from { transform: translateX(-260px); } to { transform: none; } }
 @keyframes calFlow { from { transform: translateX(-560px); } to { transform: none; } }
 .cal__flow:not(.is-on) > div::before, :root.no-anim .cal__flow > div::before, :root.no-anim .cal__layer > .cal__ev.cal-c--super::after { animation: none; }
 :root.is-away .cal__layer > .cal__ev.cal-c--super::after { animation-play-state: paused; }
