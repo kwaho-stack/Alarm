@@ -479,7 +479,7 @@
     const rg = document.createRange();
     $$(t === "name" ? "#fs-rows .n > span" : "#fs-rows " + COL[t][2]).forEach((el) => { rg.selectNodeContents(el); mx = Math.max(mx, rg.getBoundingClientRect().width); });
     if (!mx) return;
-    setW(t, Math.ceil(mx) + (t === "name" ? 17 + 9 + 22 : 22));
+    setW(t, Math.ceil(mx) + (t === "name" ? 17 + 9 + 26 : 22));
     saveCols();
   }
   function startResize(e, c) {
