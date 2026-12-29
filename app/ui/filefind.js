@@ -66,13 +66,6 @@
   }
   function fmtDate(m) {
     if (!m) return "";
-    const d = new Date(m * 1000), n = new Date(), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    if (d.toDateString() === n.toDateString()) return "오늘 " + hm;
-    if (d.toDateString() === new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1).toDateString()) return "어제 " + hm;
-    return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
-  }
-  function fullDate(m) {
-    if (!m) return "";
     const d = new Date(m * 1000);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
@@ -239,8 +232,8 @@
       if (!r) { html += `<div class="${cls}" style="top:${i * ROW}px"></div>`; continue; }
       html += `<div class="${cls}${sel.has(r.k) ? " sel" : ""}${r.a ? "" : " gone"}" data-i="${i}" data-k="${r.k}" style="top:${i * ROW}px">` +
         `<span class="n">${iconHtml(r)}<span title="${esc(r.n)}">${hl(r.n, !r.d)}</span></span>` +
-        `<span class="p" title="${esc(r.p)}">${r.p.split(sep).filter(Boolean).map(esc).join("<i>›</i>")}</span>` +
-        `<span class="s">${fmtSize(r.s)}</span><span class="d" title="${fullDate(r.m)}">${fmtDate(r.m)}</span></div>`;
+        `<span class="p" title="${esc(r.p)}">${esc(r.p)}</span>` +
+        `<span class="s">${fmtSize(r.s)}</span><span class="d">${fmtDate(r.m)}</span></div>`;
     }
     if (html !== lastHtml) { lastHtml = html; box.innerHTML = html; }   // 그대로면 다시 그리지 않음
     if (iconWant.size && !iconT) iconT = setTimeout(flushIcons, 30);
@@ -545,7 +538,7 @@
       if (Math.abs(e.clientX - m.x) < 5) return;
       const r = head(m.c).getBoundingClientRect(), chip = m.chip = document.createElement("div");
       m.off = m.x - r.left; m.w = r.width; m.o = O.slice();
-      chip.className = "fs-chip" + (m.c === "size" ? " r" : "");
+      chip.className = "fs-chip" + (m.c === "path" ? "" : " r");
       chip.textContent = COL[m.c][1];
       chip.style.cssText = `top:${r.top}px;height:${r.height}px;width:${m.c === "path" ? 74 : r.width}px`;
       if (m.c === "path") { m.w = 74; m.off = Math.min(m.off, 60); }   // 위치 칸은 넓어서 손에 드는 제목만 작게

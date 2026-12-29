@@ -1500,7 +1500,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-head { flex: none; position: relative; height: 26px; font-size: 11.5px; font-weight: 500; color: var(--g2); border-bottom: 1px solid var(--line); user-select: none; }
 .fs-head > span { position: relative; height: 100%; display: flex; align-items: center; cursor: pointer; white-space: nowrap; }
 .fs-head > span:hover { color: var(--g1); }
-.fs-head > [data-s="size"] { justify-content: flex-end; }
+.fs-head > [data-s="size"], .fs-head > [data-s="mtime"] { justify-content: flex-end; }
 .fs-head > span.srt { color: var(--ik); font-weight: 600; }
 .fs-head > span.srt::after { content: ""; flex: none; width: 4px; height: 4px; margin: -3px 1px 0 7px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
 .fs-head > span.srt.asc::after { margin-top: 2px; transform: rotate(-135deg); }
@@ -1525,9 +1525,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-row .n em { font-style: normal; font-weight: 450; color: var(--g2); }
 .fs-row mark { background: none; color: inherit; font-weight: 800; }
 .fs-row .p, .fs-row .s, .fs-row .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 450; color: #86868b; }
-.fs-row .p i { margin: 0 5px; font-style: normal; color: #c7c7cc; }
-.fs-row .s { text-align: right; font-variant-numeric: tabular-nums; }
-.fs-row .d { font-variant-numeric: tabular-nums; }
+.fs-row .s, .fs-row .d { text-align: right; font-variant-numeric: tabular-nums; }
 .fs-row.gone .n, .fs-row.gone .p { text-decoration: line-through; opacity: .5; }
 /* 파일 아이콘: 실제 아이콘(윈도우). 못 받았을 때만 종류 색 네모에 글자 */
 .ft { flex: none; position: relative; width: 17px; height: 17px; font-style: normal; }
