@@ -101,7 +101,7 @@ def day_info(day, raw=False):
     return {"holiday": False, "reason": None}
 
 
-_EVENT_COLORS = ("", "green", "amber", "blue", "red", "pink", "teal", "prism", "super")   # super: 칸 전체에 색이 흐르는 슈퍼 일정
+_EVENT_COLORS = ("", "green", "amber", "blue", "red", "pink", "teal", "prism", "super")   # super: 막대에 색이 흐르는 일정
 _EVENT_REPEAT = ("", "weekly", "monthly", "yearly")
 _EVENT_BEFORE = (0, 5, 10, 30, 60)
 MAX_SPAN_DAYS = 366     # 기간 일정 최대 길이

@@ -539,7 +539,7 @@ button { font-family: inherit; cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default;
   border-radius: 10px;
 }
-/* 날마다 옅은 회색 둥근 칸(칸 사이 4px). 바탕은 고르는 카드 · 슈퍼 일정 색보다 밑에 깔림 */
+/* 날마다 옅은 회색 둥근 칸(칸 사이 4px). 바탕은 고르는 카드보다 밑에 깔림 */
 .cal__cell::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: #f7f7fa; transition: background 0.12s var(--ease); }
 .cal__cell.is-out::before { background: #fbfbfc; }
 .cal__cell:hover::before { background: #f0edff; }
@@ -566,7 +566,7 @@ button { font-family: inherit; cursor: pointer; }
 /* 프리즘: 여러 색을 섞은 무지개 */
 .cal-c--prism { --cb: linear-gradient(100deg, #fdd9dc 0%, #fce8c8 25%, #d3efdd 50%, #d6e2fd 75%, #e6dbfe 100%); --cf: #6650d8; }
 .calpop__color.cal-c--prism { background: conic-gradient(#ffb3bd, #ffd59e, #b9ecc6, #b5cfff, #d8c2ff, #ffb3bd); box-shadow: none; }
-/* 슈퍼 일정: 그 날들의 칸을 합쳐 흐르는 색으로 채우고, 제목은 흰 테두리 막대(안은 비침) */
+/* 흐르는 색(보라 · 하늘): 캘린더 막대에서만 색이 흐르고, 다른 곳은 멈춘 그라데이션 */
 .cal-c--super { --cb: linear-gradient(100deg, #e3daff, #dae5ff); --cf: #5b3fd4; }
 .calpop__color.cal-c--super { background: linear-gradient(135deg, #a98fff, #9db4ff 55%, #8fd0ff); box-shadow: none; }
 .calpop__color.cal-c--super.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #7857f5; }
@@ -894,7 +894,7 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .cal__ev.is-cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 /* 고르는 기간(칸을 끌거나, 끝나는 날을 고르며 커서를 올릴 때): 고른 칸을 합쳐 하얀 카드로(.cal__card) + 얇은 테두리에 색이 흐름(.cal__flow).
    한 주에 상자 하나이고 자리는 app.js cutFlow. 둘 다 칸 바탕 위 · 숫자 밑 */
-.cal__card, .cal__flow, .cal__sup { position: absolute; z-index: 0; pointer-events: none; }
+.cal__card, .cal__flow { position: absolute; z-index: 0; pointer-events: none; }
 .cal__card > div, .cal__flow > div { position: absolute; border-radius: 10px; visibility: hidden; }
 .cal__card > div.is-on, .cal__flow > div.is-on { visibility: visible; }
 .cal__card > div { background: #fff; box-shadow: 0 3px 10px rgba(90, 65, 180, 0.13); }
@@ -904,30 +904,23 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-/* 슈퍼 일정: 날짜 칸을 합쳐 채우는 색(app.js renderCal) */
-.cal__sup > div { position: absolute; overflow: hidden; }
-.cal__sup > div.is-out { opacity: 0.45; }
-.cal__flow > div::before, .cal__sup > div::before {
-  content: ""; position: absolute; inset: -2px -560px -2px 0; animation: calFlow 2.8s linear infinite;   /* 위아래 2px 크게: 칸 높이가 소수일 때 가장자리에 턱이 비치지 않게 */
+.cal__flow > div::before {
+  content: ""; position: absolute; inset: -2px -560px -2px 0; animation: calFlow 2.8s linear infinite;
+  background: linear-gradient(90deg, #9b82ff, #b3a0ff 20%, #93b0ff 40%, #8fcbff 60%, #93b0ff 80%, #9b82ff) var(--x, 0) 0 / 560px 100% repeat-x;
 }
-.cal__flow > div::before { background: linear-gradient(90deg, #9b82ff, #b3a0ff 20%, #93b0ff 40%, #8fcbff 60%, #93b0ff 80%, #9b82ff) var(--x, 0) 0 / 560px 100% repeat-x; }
-.cal__sup > div::before {
-  background: linear-gradient(90deg, #efeaff 0, #e3daff 18%, #d3c5ff 36%, #d6d3ff 50%, #dae5ff 66%, #e6e8ff 84%, #efeaff 100%) var(--o, 0) 0 / 560px 100% repeat-x;
-  animation-delay: var(--d, 0s);
+/* 흐르는 색 일정의 막대 */
+.cal__layer > .cal__ev.cal-c--super { background: none; isolation: isolate; }
+.cal__layer > .cal__ev.cal-c--super::after {
+  content: ""; position: absolute; z-index: -1; inset: 0 -560px 0 0; animation: calFlow 2.8s linear var(--d, 0s) infinite;
+  background: linear-gradient(90deg, #e6deff 0, #d8cbff 18%, #c6b4ff 36%, #c9c5ff 50%, #c9dbff 66%, #dbe0ff 84%, #e6deff 100%) var(--o, 0) 0 / 560px 100% repeat-x;
 }
 @keyframes calFlow { from { transform: translateX(-560px); } to { transform: none; } }
-.cal__flow:not(.is-on) > div::before, :root.no-anim .cal__flow > div::before, :root.no-anim .cal__sup > div::before { animation: none; }
-:root.is-away .cal__sup > div::before { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .cal__flow > div::before, .cal__sup > div::before { animation: none; } }
-.cal__grid { position: relative; }   /* z-index 를 주면 칸 바탕이 카드·색 밑으로 못 내려감 */
+.cal__flow:not(.is-on) > div::before, :root.no-anim .cal__flow > div::before, :root.no-anim .cal__layer > .cal__ev.cal-c--super::after { animation: none; }
+:root.is-away .cal__layer > .cal__ev.cal-c--super::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .cal__flow > div::before, .cal__layer > .cal__ev.cal-c--super::after { animation: none; } }
+.cal__grid { position: relative; }   /* z-index 를 주면 칸 바탕이 카드 밑으로 못 내려감 */
 .cal__cell.is-range { box-shadow: none; }
 .cal__flow.is-on ~ .cal__grid .cal__cell:not(.is-out):hover::before { background: #f7f7fa; }
-.cal__layer > .cal__ev.on-sup:not(.cal-c--super) { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }   /* 흐르는 색과 비슷한 일정도 보이게 */
-.cal__layer > .cal__ev.cal-c--super { background: none; font-weight: 700; box-shadow: inset 0 0 0 1.5px #fff; }
-/* 다음 주로 이어지는 쪽은 테두리를 열어 둠 */
-.cal__layer > .cal__ev.cal-c--super.is-cl { box-shadow: inset -1.5px 0 0 #fff, inset 0 1.5px 0 #fff, inset 0 -1.5px 0 #fff; }
-.cal__layer > .cal__ev.cal-c--super.is-cr { box-shadow: inset 1.5px 0 0 #fff, inset 0 1.5px 0 #fff, inset 0 -1.5px 0 #fff; }
-.cal__layer > .cal__ev.cal-c--super.is-cl.is-cr { box-shadow: inset 0 1.5px 0 #fff, inset 0 -1.5px 0 #fff; }
 /* Ctrl 누르고 끌기 = 복사: 끄는 꼬리표에 + 표시와 안내 */
 .cal__ghost { overflow: visible; }
 .cal__ghost-tag { display: none; }

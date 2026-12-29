@@ -854,10 +854,8 @@
     }
     // 일정 층을 칸 격자와 같은 자리·크기로 맞추고, 위치는 격자 대비 %로(창 크기를 바꾸는 동안 칸과 함께 움직이게)
     const calEl = $(".cal");
-    const sup = $("#cal-sup");   // 슈퍼 일정: 칸을 합쳐 흐르는 색으로 채우는 층
-    sup.textContent = "";
-    sup.style.setProperty("--d", -(performance.now() % 2800) + "ms");   // 다시 그려도 흐르던 자리에서 이어지게
-    [layer, $("#cal-card"), $("#cal-flow"), sup].forEach((el) => {
+    layer.style.setProperty("--d", -(performance.now() % 2800) + "ms");   // 다시 그려도 흐르는 색 막대가 흐르던 자리에서 이어지게
+    [layer, $("#cal-card"), $("#cal-flow")].forEach((el) => {
       el.style.top = grid.offsetTop + "px";
       el.style.left = grid.offsetLeft + "px";
       el.style.right = (calEl.clientWidth - grid.offsetLeft - grid.offsetWidth) + "px";
@@ -915,32 +913,6 @@
         h.textContent = dd.holName;
         put(h, r, c, c, 0, PAD, PAD);
       }
-      // 4-1) 슈퍼 일정: 그 날들의 칸을 합쳐 흐르는 색으로 채움(같은 날 겹치면 먼저 시작한 일정이 채움)
-      const filled = new Set();
-      segs.filter((s) => s.o.ev.color === "super").sort((a, b) => (a.o.start < b.o.start ? -1 : a.o.start > b.o.start ? 1 : 0)).forEach((s) => {
-        let from = 0, last = -2;   // 색이 시작된 칸 · 방금 채운 칸(달 경계에서 나뉘어도 색은 이어지게)
-        for (let c = s.c0; c <= s.c1; c++) {
-          if (filled.has(c)) continue;
-          const inM = days[r * 7 + c].inMonth, own = (k) => k <= s.c1 && !filled.has(k);
-          const joinL = last === c - 1;
-          let e = c;
-          while (own(e + 1) && days[r * 7 + e + 1].inMonth === inM) e++;
-          const joinR = own(e + 1);
-          if (!joinL) from = c;
-          const el = document.createElement("div");
-          if (!inM) el.className = "is-out";
-          const L = joinL || (c === s.c0 && days[r * 7 + c].key > s.o.start), R = joinR || (e === s.c1 && days[r * 7 + e].key < s.o.end);
-          el.style.left = `calc(${colX(c)} - ${joinL ? GX : 0}px)`;
-          el.style.width = `calc((100% - ${6 * GX}px) * ${(e - c + 1) / 7} + ${(e - c + (joinL ? 1 : 0)) * GX}px)`;
-          el.style.top = `calc((100% - ${(ROWS - 1) * GY}px) * ${r / ROWS} + ${r * GY}px)`;
-          el.style.height = `calc((100% - ${(ROWS - 1) * GY}px) / ${ROWS})`;
-          el.style.borderRadius = [L, R, R, L].map((x) => (x ? "0" : "10px")).join(" ");
-          if (joinL) el.style.setProperty("--o", -((c - from) * ((sup.clientWidth - 6 * GX) / 7 + GX) - GX) + "px");
-          for (let k = c; k <= e; k++) filled.add(k);
-          sup.appendChild(el);
-          c = last = e;
-        }
-      });
       // 5) 일정·막대: 보이는 칸이 이어진 만큼씩 그림(주가 바뀌거나 가려진 칸에서 끊김 → 그쪽 모서리는 각지게)
       segs.forEach((s) => {
         let c = s.c0;
@@ -997,8 +969,8 @@
             const x0 = at(c, pl), own = to(e, pr) - x0;
             el.style.backgroundSize = full / own * 100 + "% 100%";
             el.style.backgroundPosition = (x0 - f0) / (full - own) * 100 + "% 0";
+            el.style.setProperty("--o", (f0 - x0).toFixed(1) + "px");   // 흐르는 색 막대의 무늬도 이어지게
           }
-          for (let k = c; k <= e; k++) if (filled.has(k)) el.classList.add("on-sup");
           put(el, r, c, e, s.lane, pl, pr);
           c = e + 1;
         }
