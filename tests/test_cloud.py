@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
@@ -261,6 +262,19 @@ class CloudTest(unittest.TestCase):
         self.c.sync()
         self.assertFalse(self.fs.get("events", "p")["deleted"])
         self.assertEqual(self.fs.get("events", "n")["title"], "PC에서 추가")
+
+    def test_new_color_refetched_after_update(self):
+        # 옛 버전이 모르는 색(슈퍼 일정)을 보라로 받아 둔 PC: 새 버전에서 한 번 전부 받아 색을 되찾고, 그 뒤로는 조회 없음
+        self.fs.put("events", "s", {"base": "2026-12-04", "title": "여행", "color": "super"})
+        with mock.patch.object(scheduler, "_EVENT_COLORS", scheduler._EVENT_COLORS[:-1]):
+            self.c.sync(first=True)
+            self.assertEqual(scheduler.load_events()["2026-12-04"][0]["color"], "")
+        self.c.sync()
+        self.assertEqual(scheduler.load_events()["2026-12-04"][0]["color"], "super")
+        self.assertEqual(self.fs.get("events", "s")["color"], "super")
+        self.fs.queries.clear()
+        self.c.sync()
+        self.assertEqual(self.fs.queries, [])
 
     def test_doc_without_empty_fields(self):
         # 서버 문서에 빈 값(end·days 등)이 없을 수 있음 → PC 는 검증된 모양으로 받고, 다시 올리지 않음

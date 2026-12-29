@@ -34,6 +34,8 @@ data class LunarEv(
 )
 
 val COLORS = listOf("", "green", "amber", "blue", "red", "pink", "teal", "prism")
+/** 받아 두는 색: 고르는 색 + 데스크톱의 슈퍼 일정(휴대폰에서는 보라로 보이고, 고쳐도 색이 지워지지 않게). */
+val KNOWN_COLORS = COLORS + "super"
 val REPEATS = listOf("", "weekly", "monthly", "yearly")
 val BEFORES = listOf(0, 5, 10, 30, 60)
 const val MAX_SPAN_DAYS = 366
@@ -56,7 +58,7 @@ fun cleanEvent(base: LocalDate, e: Ev): Ev? {
     val repeat = if (end.isNotEmpty()) "" else e.repeat.takeIf { it in REPEATS } ?: ""
     val days = if (repeat == "weekly") e.days.filter { it in 0..6 }.distinct().sorted() else emptyList()
     return Ev(
-        id = id, title = title, color = e.color.takeIf { it in COLORS } ?: "", time = time, repeat = repeat,
+        id = id, title = title, color = e.color.takeIf { it in KNOWN_COLORS } ?: "", time = time, repeat = repeat,
         days = days, end = end, alarm = e.alarm && time.isNotEmpty(), before = if (e.before in BEFORES && time.isNotEmpty()) e.before else 0,
         gid = if (GID_RE.matches(e.gid)) e.gid else "",
         etime = cleanEtime(time, end, e.etime),

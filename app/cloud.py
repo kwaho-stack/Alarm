@@ -911,7 +911,10 @@ class Cloud:
                 meta = self._meta(uid, token)
                 cols = tuple(kinds) if self._need_full else tuple(c for c in kinds if meta.get(c, 0) != seen.get(c, 0))
             # 이 버전에서 새로 맞추기 시작한 모음은 처음 한 번 전부 받음
-            whole = [c for c in kinds if since and (c not in known or (c == "diary" and diary_new))]
+            # 색이 늘어난 버전으로 올라온 때도 일정은 한 번 전부(옛 버전은 모르는 색을 보라로 받아 두었음)
+            colors = len(scheduler._EVENT_COLORS)
+            whole = [c for c in kinds if since and (c not in known or (c == "diary" and diary_new)
+                                                    or (c == "events" and st.get("colors") != colors))]
             cols = tuple(c for c in cols if c in kinds and c not in whole)
             for c in cols:
                 remote[c] += self._query(uid, c, since, token)
@@ -996,7 +999,7 @@ class Cloud:
                         seen[c] = n        # 그사이 다른 기기가 안 고쳤음 → 다음 확인 때 다시 조회할 필요 없음
             if not newest and (meta is not None or st.get("last")):
                 newest = EPOCH             # 서버가 비어 있어도 '처음 맞춤'은 끝난 것으로
-            st.update({"last": newest, "synced": synced, "seen": seen, "kinds": kinds})
+            st.update({"last": newest, "synced": synced, "seen": seen, "kinds": kinds, "colors": colors})
             self._write("sync.json", st)
             if diary_new:
                 with self.lock:
