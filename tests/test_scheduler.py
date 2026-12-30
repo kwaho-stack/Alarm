@@ -75,6 +75,7 @@ class T(unittest.TestCase):
     def test_store(self):
         with tempfile.TemporaryDirectory() as d:
             st = sc.Store(d)
+            st.set_enabled(True)
             self.assertEqual(st.get_minute(), 5)
             self.assertEqual(st.set_minute(99), 59)
             self.assertEqual(sc.Store(d).get_minute(), 59)
@@ -87,9 +88,25 @@ class T(unittest.TestCase):
             self.assertIsNone(sc.Scheduler(sc.Store(d), fired.append).tick(now))
             self.assertEqual(len(fired), 1)
 
+    def test_first_run_is_off(self):
+        # 처음 설치: 꺼짐 → 다시 켜도(다른 파일이 생겨도) 꺼짐 그대로, 켜면 켜진 채로 남음
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(sc.Store(d).get_enabled())
+            open(os.path.join(d, "policy.json"), "w").close()
+            self.assertFalse(sc.Store(d).get_enabled())
+            sc.Store(d).set_enabled(True)
+            self.assertTrue(sc.Store(d).get_enabled())
+        # 전부터 쓰던 PC(켜짐 여부를 저장한 적 없음)는 쓰던 대로 켜짐
+        for name, body in (("state.json", '{"fired": []}'), ("config.json", '{"minute": 7}')):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(body)
+                self.assertTrue(sc.Store(d).get_enabled())
+
     def test_enable_toggle(self):
         with tempfile.TemporaryDirectory() as d:
             st = sc.Store(d)
+            st.set_enabled(True)
             fired = []
             s = sc.Scheduler(st, fired.append)
             s.set_enabled(False)
@@ -105,6 +122,7 @@ class T(unittest.TestCase):
     def test_random(self):
         with tempfile.TemporaryDirectory() as d:
             st = sc.Store(d)
+            st.set_enabled(True)
             fired = []
             s = sc.Scheduler(st, fired.append)
             s.set_random(True, MON.replace(hour=12))
@@ -126,6 +144,7 @@ class T(unittest.TestCase):
     def test_random_range(self):
         with tempfile.TemporaryDirectory() as d:
             st = sc.Store(d)
+            st.set_enabled(True)
             st.set_random(True, MON)
             got = {st.pick(MON + dt.timedelta(hours=h)) for h in range(3000)}
             self.assertEqual(got, set(range(56)))
@@ -133,6 +152,7 @@ class T(unittest.TestCase):
     def test_random_once_an_hour(self):
         with tempfile.TemporaryDirectory() as d:
             st = sc.Store(d)
+            st.set_enabled(True)
             fired = []
             s = sc.Scheduler(st, fired.append)
             self.assertIsNotNone(s.tick(MON.replace(hour=18, minute=5)))
@@ -152,6 +172,7 @@ class T(unittest.TestCase):
         for m in (0, 20, 54):
             with tempfile.TemporaryDirectory() as d:
                 st = sc.Store(d)
+                st.set_enabled(True)
                 st.set_minute(58)
                 fired = []
                 s = sc.Scheduler(st, fired.append)

@@ -575,10 +575,13 @@ class Store:
     def __init__(self, directory=None):
         self.dir = directory or data_dir()
         self.lock = threading.Lock()
+        first = self._first_run()
         cfg = self._read("config.json")
         cfg = cfg if isinstance(cfg, dict) else {}
         self.minute = clamp_minute(cfg.get("minute", DEFAULT_MINUTE))
-        self.enabled = bool(cfg.get("enabled", True))     # 자동 알람 켜짐/꺼짐
+        # 자동 알람 켜짐/꺼짐: 처음 설치한 PC 는 꺼짐, 그다음부터는 저장된 대로.
+        # 전부터 쓰던 PC 인데 저장된 값이 없으면(설정을 바꾼 적 없음) 쓰던 대로 켜짐
+        self.enabled = bool(cfg.get("enabled", not first))
         # 랜덤: 시간마다의 분은 seed 로 정해져 껐다 켜도 같음. fix = 켠 그 시간만 따로 정한 분 [시간, 분]
         self.random = cfg.get("random") is True
         self.random_seed = str(cfg.get("random_seed") or "")
@@ -595,6 +598,17 @@ class Store:
         _OVERRIDE.update(self.day_override)
         st = self._read("state.json")
         self.fired = set(st.get("fired", [])) if isinstance(st, dict) else set()
+        if first:
+            self._save_config()   # 꺼짐으로 적어 둠 — 다음에 켤 때 전부터 쓰던 PC 로 보지 않게
+
+    def _first_run(self):
+        """데이터 폴더에 저장된 것(*.json)이 하나도 없으면 처음 켠 것."""
+        try:
+            return not any(n.endswith(".json") for n in os.listdir(self.dir))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
 
     def _read(self, name):
         try:

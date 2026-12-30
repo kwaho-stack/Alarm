@@ -412,6 +412,8 @@ button { font-family: inherit; cursor: pointer; }
 .alarm .alarm__icon, .alarm .alarm__lead, .alarm .alarm__next, .alarm .alarm__row { transition: opacity 0.2s var(--ease); }
 .alarm.is-off .alarm__icon, .alarm.is-off .alarm__lead, .alarm.is-off .alarm__row { opacity: 0.4; }
 .alarm.is-off .alarm__next { color: var(--ink-soft); }
+.alarm.is-off { cursor: pointer; }   /* 흐린 부분을 누르면 켜짐(app.js) — 그 안의 − + · 랜덤은 켠 다음부터 */
+.alarm.is-off .alarm__set { pointer-events: none; }
 .alarm__next { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: var(--accent); }
 /* 버튼 (for-officer 와 동일) */
 .btn {

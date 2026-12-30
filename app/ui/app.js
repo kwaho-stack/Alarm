@@ -50,7 +50,7 @@
       date: now.getFullYear() + "년 " + (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일",
       holiday, reason: holiday && ov === null ? (now.getDay() === 6 ? "토요일" : "일요일") : null, minute, random, next, last_done: previewDone,
       ot: previewOt(now),
-      enabled: (() => { try { return localStorage.getItem("otalarm.enabled") !== "0"; } catch (e) { return true; } })(),
+      enabled: (() => { try { return localStorage.getItem("otalarm.enabled") === "1"; } catch (e) { return false; } })(),
     };
   }
 
@@ -234,6 +234,11 @@
         render(previewStatus()); return;
       }
       try { render(await api().set_enabled(on)); } catch (x) { /* 무시 */ }
+    });
+
+    // 꺼져 있을 때는 상자의 흐린 부분 어디를 눌러도 켜짐(토글 · 인사랑 열기 단추는 원래대로)
+    $(".alarm").addEventListener("click", (e) => {
+      if (e.currentTarget.classList.contains("is-off") && !e.target.closest(".alarm__switch, #open-page")) $("#alarm-on").click();
     });
 
     $("#open-page").addEventListener("click", async () => {
