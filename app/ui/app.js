@@ -1476,11 +1476,14 @@
     $("#calpop-memo").value = (cur && cur.memo) || "";
     $("#calpop-del").hidden = !cur;
     $("#calpop-save").textContent = cur ? "수정" : "저장";
-    const pe = $("#calpop");
+    const pe = $("#calpop"), fresh = pe.hidden;
     pe.classList.add("is-instant");
     pe.hidden = false;
     $("#calpop-dim").hidden = false;
     markSel();
+    // 새로 열 때 테두리는 창이 다 나타난 뒤에(창이 서서히 나타나는 동안 테두리가 비쳐 창 위에 얹힌 것처럼 보이지 않게)
+    const sel = fresh && $(".cal__cell.is-sel");
+    if (sel) sel.animate([{ boxShadow: "inset 0 0 0 2px transparent" }, {}], { duration: 160, delay: 180, easing: "ease", fill: "backwards" });
     syncMulti();
     syncWhen();
     requestAnimationFrame(() => requestAnimationFrame(() => pe.classList.remove("is-instant")));
