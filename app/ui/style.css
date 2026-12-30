@@ -1454,30 +1454,19 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
   display: flex; flex-direction: column; box-sizing: border-box;
   --ik: #1d1d1f; --g1: #6e6e73; --g2: #a1a1a6; --line: #ececf0;
   --c1: 384px; --c3: 78px; --c4: 128px; --cols: minmax(0, 1fr) var(--c4) var(--c3); }
-.fs-top { display: flex; align-items: center; gap: 10px; }
-.fs-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px 0 16px; border-radius: 14px; background: #fff;
-  box-shadow: inset 0 0 0 1px rgba(112, 115, 124, .22); transition: box-shadow .15s; cursor: text; }
-.fs-search:focus-within { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px rgba(139, 109, 255, .12); }
-.fs-search svg { width: 19px; height: 19px; fill: none; stroke: var(--ink-faint); stroke-width: 2.2; stroke-linecap: round; flex: none; }
-.fs-search:focus-within svg { stroke: var(--accent); }
-.fs-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); }
-.fs-search input::placeholder { font-weight: 500; font-size: 15px; color: var(--ink-faint); }
-.fs-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #ececf0; display: grid; place-items: center; color: var(--ink-soft); font-size: 12px; cursor: pointer; padding: 0; }
-.fs-x:hover { background: #e2e2e8; }
-/* 파일 찾기의 검색칸 · 종류 단추(임시 파일 보관함은 위의 것을 그대로 씀) */
-.fs-panel .fs-top { gap: 8px; }
-/* 왼쪽 검색(.sq)과 같은 모습: 평소 회색 테두리, 커서가 있으면 보라 → 하늘 테두리 + 옅은 빛 */
-.fs-panel .fs-search { position: relative; height: 32px; padding: 0 9px 0 14px; gap: 8px; border-radius: 16px; background: #dfdfe6; box-shadow: none; transition: box-shadow 0.22s var(--ease); }
-.fs-panel .fs-search::before, .fs-panel .fs-search::after { content: ""; position: absolute; }
-.fs-panel .fs-search::before { inset: 0; border-radius: 16px; background: linear-gradient(100deg, #8b6dff, #c9a7ff 55%, #9fd0ff); opacity: 0; transition: opacity 0.22s var(--ease); }
-.fs-panel .fs-search::after { inset: 1px; border-radius: 15px; background: #fff; }
-.fs-panel .fs-search:focus-within { box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.14); }
-.fs-panel .fs-search:focus-within::before { opacity: 1; }
-.fs-panel .fs-search > * { position: relative; z-index: 1; }
-.fs-panel .fs-search input { font-size: 13px; font-weight: 500; color: var(--ik); caret-color: var(--accent); }
-.fs-panel .fs-search input::placeholder { font-size: 13px; color: #a9a9b3; }
-.fs-panel .fs-x { width: 17px; height: 17px; font-size: 9px; background: #b9b9bf; color: #fff; }
-.fs-panel .fs-x:hover { background: #9d9da4; }
+/* 검색칸(파일 찾기 · 임시 파일 보관함): 왼쪽 검색(.sq)과 같은 모습 — 평소 회색 테두리, 커서가 있으면 보라 → 하늘 테두리 + 옅은 빛 */
+.fs-top { display: flex; align-items: center; gap: 8px; }
+.fs-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px 0 14px; border-radius: 16px; background: #dfdfe6; box-sizing: border-box; cursor: text; transition: box-shadow 0.22s var(--ease); }
+.fs-search::before, .fs-search::after { content: ""; position: absolute; }
+.fs-search::before { inset: 0; border-radius: 16px; background: linear-gradient(100deg, #8b6dff, #c9a7ff 55%, #9fd0ff); opacity: 0; transition: opacity 0.22s var(--ease); }
+.fs-search::after { inset: 1px; border-radius: 15px; background: #fff; }
+.fs-search:focus-within { box-shadow: 0 0 0 3px rgba(139, 109, 255, 0.14); }
+.fs-search:focus-within::before { opacity: 1; }
+.fs-search > * { position: relative; z-index: 1; }
+.fs-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); caret-color: var(--accent); }
+.fs-search input::placeholder { color: #a9a9b3; }
+.fs-x { flex: none; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; background: #b9b9bf; display: grid; place-items: center; color: #fff; font-size: 9px; cursor: pointer; }
+.fs-x:hover { background: #9d9da4; }
 .fs-kind { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 15px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #dfdfe6; font: inherit; font-size: 13px; font-weight: 600; color: var(--ik); white-space: nowrap; cursor: pointer; outline: 0; }
 .fs-kind b { font-size: 11.5px; font-weight: 500; color: var(--g1); font-variant-numeric: tabular-nums; }
 .fs-kind b:empty { display: none; }
@@ -1576,10 +1565,13 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 
 /* ===== 임시 파일 보관함 — 파일마다 상자, 누르면 저장 기록이 상자 안에 펼쳐짐 ===== */
 .is-mac .navitem--win { display: none; }
-.kp { position: relative; height: calc(100vh - 40px); min-height: 420px; padding: 17px var(--side) 0 calc(29px - var(--pull) + var(--side)); display: flex; flex-direction: column; box-sizing: border-box; }
+.kp { position: relative; height: calc(100vh - 40px); min-height: 420px; padding: 20px var(--side) 0 calc(29px - var(--pull) + var(--side)); display: flex; flex-direction: column; box-sizing: border-box; }
 .kp-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.kp-on { flex: none; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.kp-on { flex: none; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 6px 0 14px; border-radius: 16px; box-sizing: border-box; background: #fff; box-shadow: inset 0 0 0 1px #dfdfe6; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .kp-on .toggle { pointer-events: none; }
+.kp-on .toggle__track { width: 34px; height: 20px; }
+.kp-on .toggle__track::after { width: 16px; height: 16px; top: 2px; left: 2px; }
+.kp-on .toggle input:checked + .toggle__track::after { transform: translateX(14px); }
 .kp-on:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .kp-list { flex: 1; min-height: 0; overflow-y: auto; margin: 4px -8px 0; padding: 0 8px; }
 .kp-day { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 16px 4px 9px; font-size: 13px; font-weight: 700; }
