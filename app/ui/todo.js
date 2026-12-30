@@ -1,4 +1,5 @@
-/* 할 일 — 위 입력칸 + 한 줄 목록. 날짜별(지난 일 · 오늘 · 이번 주 …)로 묶어 보이고, 오른쪽 위 메뉴에서 목록(업무·개인 …)과 보기를 고름.
+/* 할 일 — 위 입력칸 + 네모 하나에 할 일 하나. 네모를 누르면 그 자리에서 커지며 들어가 세부 할 일 · 날짜 · 메모를 고치고, ‹(Esc)로 돌아옴.
+   오른쪽 위 메뉴에서 목록(업무·개인 …)과 순서를 고름.
    기간을 정한 할 일은 캘린더에 체크 상자 막대로 보임(app.js 가 Todo.occ 로 가져감).
    데스크톱은 %LOCALAPPDATA%\OTAlarm\todos.json, 미리보기(브라우저)는 브라우저 저장소. */
 (function () {
@@ -95,11 +96,13 @@
 
   // ---------- 상태 ----------
   let api = null, preview = true, loaded = false;
-  let D = { lists: [{ id: "work", name: "업무", color: "" }], items: [], cur: "work", view: "all", by: "date" };   // cur 넣을 목록 · view 보고 있는 목록(all 전체) · by 날짜별 date/추가한 순 added
-  let openId = null;      // 펼쳐서 고치는 중인 할 일
+  let D = { lists: [{ id: "work", name: "업무", color: "" }], items: [], cur: "work", view: "all", by: "date" };   // cur 넣을 목록 · view 보고 있는 목록(all 전체) · by 날짜순 date/추가한 순 added
+  let openId = null;      // 들어가 있는 할 일(없으면 네모 화면)
   let selId = null;       // 고른 할 일(키보드 Space·Del·Ctrl+→)
   let showDone = false;   // 완료한 일 펼침
-  let animId = null;   // 방금 펼친 할 일(흰 박스가 늘어나는 움직임 한 번)
+  let popId = null;       // 방금 넣은 할 일(네모가 톡 나타나는 움직임 한 번)
+  let kbd = false;        // 화살표로 고르는 중 — 고른 네모에 테두리
+  let shown = false;      // 할 일 탭이 보이는 중
   let draft = { start: "", end: "", cal: true };   // 입력칸 📅
   let delArm = null;      // 목록 삭제: 한 번 더 누르면
 
@@ -143,8 +146,6 @@
   // ---------- 그리기 ----------
   const ICO = {
     cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
-    sub: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
-    memo: '<svg viewBox="0 0 24 24"><path d="M6 7h12M6 12h12M6 17h7"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M9.5 3.5h5l-.8 6.2 3.3 3.3H7l3.3-3.3z"/><path d="M12 13v7.5"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
@@ -153,11 +154,11 @@
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
 
-  // 줄 오른쪽 날짜: 오늘 · 내일 · 1.2 (토) · 12.30 ~ 1.4 · 12.29 (화) · 1일 지남
+  // 네모 아래 날짜: 오늘 · 내일 · 1.2 (토) · 12.30 ~ 1.4 · 1일 지남
   function whenText(it) {
-    if (!it.end) return "";
+    if (!it.end) return "날짜 없음";
     const n = diff(today(), it.end);
-    if (!it.done && n < 0) return mdw(it.end) + " · " + -n + "일 지남";
+    if (!it.done && n < 0) return -n + "일 지남";
     if (it.start !== it.end) return md(it.start) + " ~ " + md(it.end);
     return n === 0 ? "오늘" : n === 1 ? "내일" : mdw(it.end);
   }
@@ -179,27 +180,24 @@
   const inView = (i) => D.view === "all" || i.list === D.view;
   const viewName = () => (D.view === "all" ? "전체" : listOf(D.view).name);
 
-  // 오른쪽 위 보기 단추 · 맨 아래 상태 줄
+  // 위 단추 · 맨 아래 상태 줄
   function renderHead() {
     const t0 = today(), mine = D.items.filter(inView);
     const left = mine.filter((i) => !i.done), done = mine.length - left.length;
     const due = left.filter((i) => i.end && i.end <= t0).length;
+    const it = openId && itemOf(openId);
+    $("#td-dock").hidden = $("#td-view").hidden = !!it;
+    $("#td-back").hidden = $("#td-subdock").hidden = !it;
     $("#td-vname").textContent = viewName();
     $("#td-vn").textContent = left.length;
-    $("#td-sub").textContent = "남은 " + left.length + "개" + (due ? " · 오늘까지 " + due + "개" : "");
+    $("#td-sub").textContent = !it ? "남은 " + left.length + "개" + (due ? " · 오늘까지 " + due + "개" : "")
+      : it.subs.length ? "세부 할 일 " + it.subs.length + "개 중 " + it.subs.filter((x) => x.done).length + "개 완료" : "세부 할 일 없음";
+    $("#td-keys").textContent = it ? "Enter 넣기 · Esc 돌아가기" : "Enter 넣기 · Space 완료 · Del 삭제";
     const b = $("#td-donebtn");
-    b.hidden = !done;
+    b.hidden = !!it || !done;
     b.textContent = "완료 " + done + "개 " + (showDone ? "숨기기" : "보기");
   }
 
-  // 묶음: 끝나는 날 기준(한 주는 월~일)
-  const GROUPS = ["고정", "지난 일", "오늘", "이번 주", "다음 주부터", "날짜 없음"];
-  function groupOf(it) {
-    if (it.pin) return 0;
-    if (!it.end) return 5;
-    const t0 = today();
-    return it.end < t0 ? 1 : it.end === t0 ? 2 : it.end <= addDays(monday(t0), 6) ? 3 : 4;
-  }
   function sorted(items) {
     const pinned = items.filter((x) => x.pin).sort((x, y) => x.pin - y.pin);   // 고정: 누른 순서대로 맨 위
     const a = items.filter((x) => !x.pin);
@@ -208,44 +206,34 @@
     return pinned.concat(a);
   }
 
-  function rowHtml(it) {
-    const t0 = today();
-    const cls = it.done || !it.end ? "" : it.end < t0 ? " is-late" : it.end === t0 ? " is-today" : "";
-    return '<button class="td-ck" type="button" aria-label="완료"></button>' +
-      '<div class="td-tx"><span class="td-t">' + esc(it.title) + "</span>" +
+  // ---------- 네모 ----------
+  const cc = (it) => { const c = colorOf(it); return " cal-c" + (c ? " cal-c--" + c : ""); };
+  const lateCls = (it) => (it.done || !it.end ? "" : it.end < today() ? " is-late" : it.end === today() ? " is-today" : "");
+  // 네모 겉: 제목 + 남은 세부 할 일 수 · 남은 세부 할 일(들어가는 만큼) · 날짜와 완료 동그라미
+  function cardHtml(it) {
+    const left = it.subs.filter((x) => !x.done);
+    return '<div class="td-hd"><h3>' + esc(it.title) + "</h3>" + (it.subs.length && !it.done ? "<b>" + left.length + "</b>" : "") + "</div>" +
+      (it.done || !it.subs.length ? '<div class="td-ss"></div>'
+        : left.length ? '<div class="td-ss">' + left.map((x) => '<div class="td-s"><button type="button" class="td-ck" data-s="' + esc(x.id) + '" aria-label="완료"></button><span>' + esc(x.t) + "</span></div>").join("") + "</div>"
+          : '<div class="td-ss is-none">세부 할 일을 모두 끝냈어요</div>') +
+      '<div class="td-ft"><span class="td-d' + lateCls(it) + '">' + esc(whenText(it)) + '</span><small></small>' +
       (it.pin ? '<span class="td-pinmk" title="고정">' + ICO.pin + "</span>" : "") +
       (it.star ? '<span class="td-star" title="중요">★</span>' : "") +
-      (it.subs.length ? '<span class="td-mi" title="세부 할 일">' + ICO.sub + it.subs.filter((s) => s.done).length + "/" + it.subs.length + "</span>" : "") +
-      (it.memo.trim() ? '<span class="td-mi" title="메모 있음">' + ICO.memo + "</span>" : "") +
-      '<div class="td-acts">' +
-      '<button type="button" data-a="pin" title="' + (it.pin ? "고정 풀기" : "맨 위에 고정") + '"' + (it.pin ? ' class="is-pin"' : "") + ">" + ICO.pin + "</button>" +
-      '<button type="button" data-a="star" title="중요' + (it.star ? " 해제" : "") + '"' + (it.star ? ' class="is-on"' : "") + ">" + ICO.star + "</button>" +
-      '<button type="button" data-a="del" title="삭제 (Del)">' + ICO.trash + "</button></div></div>" +
-      '<span class="td-l"><i></i><span>' + esc(listOf(it.list).name) + "</span></span>" +
-      '<span class="td-d' + cls + '">' + esc(whenText(it)) + "</span>";
+      '<button type="button" class="td-ck td-ck--b" aria-label="할 일 완료" title="' + (it.done ? "완료 풀기" : "완료") + '"></button></div>';
   }
 
   function renderItems(keepScroll) {
+    if (openId) { renderFull(); return; }
     const sc = $("#td-scroll"), box = $("#td-items");
     const prevTop = sc.scrollTop;
+    $("#td-full").hidden = true; $("#td-full").textContent = "";
+    sc.classList.remove("is-under");
     box.textContent = "";
-    box.classList.toggle("is-one", D.view !== "all");   // 목록 하나만 볼 때는 목록 이름 칸을 뺌
+    box.classList.toggle("is-kbd", kbd);
     const mine = D.items.filter(inView);
     const done = mine.filter((i) => i.done).sort((a, b) => b.doneAt - a.doneAt);
     const todo = sorted(mine.filter((i) => !i.done));
-    const head = (name, n, late) => {
-      const h = document.createElement("div");
-      h.className = "td-gh" + (late ? " is-late" : "");
-      h.innerHTML = name + "<b>" + n + "</b>";
-      box.appendChild(h);
-    };
-    if (D.by === "date") GROUPS.forEach((name, g) => {
-      const xs = todo.filter((it) => groupOf(it) === g);
-      if (!xs.length) return;
-      head(name, xs.length, g === 1);
-      xs.forEach((it) => box.appendChild(row(it)));
-    });
-    else todo.forEach((it) => box.appendChild(row(it)));
+    todo.forEach((it) => box.appendChild(card(it)));
     if (!todo.length) {
       const e = document.createElement("div");
       e.className = "td-empty";
@@ -253,68 +241,111 @@
       box.appendChild(e);
     }
     if (done.length && showDone) {
-      head("완료", done.length);
-      done.forEach((it) => box.appendChild(row(it)));
+      const h = document.createElement("div");
+      h.className = "td-gh";
+      h.innerHTML = "완료<b>" + done.length + "</b>";
+      box.appendChild(h);
+      done.forEach((it) => box.appendChild(card(it)));
     }
+    popId = null;
+    fitCards();
     sc.scrollTop = keepScroll === "top" ? 0 : prevTop;
   }
+  // 네모에 다 못 들어간 세부 할 일은 '+2개'로(넘친 줄은 옆 칸으로 밀려 안 보임)
+  function fitCards() {
+    const boxes = Array.from(document.querySelectorAll("#td-items .td-ss"));
+    const n = boxes.map((b) => Array.from(b.children).filter((r) => r.offsetLeft > b.children[0].offsetLeft).length);
+    boxes.forEach((b, i) => { b.parentNode.querySelector(".td-ft small").textContent = n[i] ? "+" + n[i] + "개" : ""; });
+  }
 
-  function row(it) {
+  function card(it) {
     const el = document.createElement("div");
-    const c = colorOf(it);
-    el.className = "td-it cal-c" + (c ? " cal-c--" + c : "") + (it.done ? " is-done" : "") + (it.pin ? " is-pin" : "") +
-      (it.id === openId ? " is-open" : "") + (it.id === selId ? " is-sel" : "");
+    el.className = "td-it" + cc(it) + (it.done ? " is-done" : "") + (it.pin ? " is-pin" : "") + (it.id === selId ? " is-sel" : "") + (it.id === popId ? " is-pop" : "");
     el.dataset.id = it.id;
-    el.innerHTML = rowHtml(it);
-    if (it.id === openId) {   // 펼치면 제목을 바로 고침
-      const t = el.querySelector(".td-t");
-      const inp = document.createElement("input");
-      inp.className = "td-t td-t--in";
-      inp.type = "text"; inp.maxLength = 80; inp.value = it.title; inp.spellcheck = false;
-      inp.addEventListener("input", () => { const v = inp.value.trim(); if (v) { it.title = v; save(); } });
-      inp.addEventListener("blur", () => { if (!inp.value.trim()) inp.value = it.title; });
-      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); closeEditor(); } });
-      t.replaceWith(inp);
-    }
-    el.querySelector(".td-ck").addEventListener("click", (e) => { e.stopPropagation(); toggleDone(it); });
-    el.querySelectorAll(".td-acts button").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act(it, b.dataset.a); }));
+    el.innerHTML = cardHtml(it);
+    el.querySelector(".td-ck--b").addEventListener("click", () => toggleDone(it));
+    el.querySelectorAll(".td-s .td-ck").forEach((b) => b.addEventListener("click", () => {
+      const x = it.subs.find((y) => y.id === b.dataset.s);
+      if (!x || x.done) return;
+      x.done = true;
+      b.parentNode.classList.add("is-done");
+      save(); later();
+    }));
     el.addEventListener("mousedown", (e) => startDrag(e, el, it));
-    if (it.id !== openId) return el;
-    // 펼친 할 일: 줄 + 고치는 칸을 흰 박스 하나로(처음 펼칠 때만 아래로 늘어나는 움직임)
-    const box = document.createElement("div");
-    box.className = "td-box" + (animId === it.id ? " is-anim" : "");
-    const grow = document.createElement("div");
-    grow.className = "td-grow";
-    const inner = document.createElement("div");
-    inner.className = "td-grow__in";
-    inner.appendChild(editor(it));
-    grow.appendChild(inner);
-    box.append(el, grow);
-    animId = null;
-    return box;
+    return el;
   }
-  // 펼치기/접기 — 접을 때도 박스가 줄어든 다음 다시 그림
-  let openTok = 0;
-  function setOpen(id) {
-    const tok = ++openTok;
-    const box = document.querySelector(".td-box");
-    if (box && !box.classList.contains("is-closing") && openId && id !== openId) {
-      box.classList.remove("is-anim");
-      box.classList.add("is-closing");
-      let done = false;
-      const fin = () => { if (done || tok !== openTok) return; done = true; openId = id; animId = id; renderItems(true); scrollOpen(); };
-      const g = box.querySelector(".td-grow");
-      g.addEventListener("animationend", (e) => { if (e.target === g) fin(); });
-      setTimeout(fin, 260);
-      return;
-    }
-    openId = id; animId = id;
-    renderItems(true);
-    scrollOpen();
+  // 체크 표시를 잠깐 보여 준 다음 다시 그림
+  let laterT = null;
+  function later() {
+    clearTimeout(laterT);
+    renderHead();
+    laterT = setTimeout(() => { if (!openId && !drag) renderItems(true); }, still() ? 0 : 320);
   }
-  function scrollOpen() {
-    const b = document.querySelector(".td-box");
-    if (b) setTimeout(() => b.scrollIntoView({ block: "nearest", behavior: "smooth" }), 230);
+
+  // ---------- 네모 속으로 들어가기 · 나오기 ----------
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-anim");
+  const cardEl = (id) => document.querySelector('.td-it[data-id="' + id + '"]');
+  let zoom = null;   // 커지거나 줄어드는 중인 움직임
+  // 네모 ↔ 화면 가득: 겉(td-ghost)은 흐려지고 속은 또렷해지면서 크기가 바뀜
+  function zoomFull(el, it, out, done) {
+    const full = $("#td-full"), sc = $("#td-scroll");
+    const a = el.getBoundingClientRect(), b = full.getBoundingClientRect(), p = full.parentNode.getBoundingClientRect();
+    const box = (r) => ({ left: r.left - p.left + "px", top: r.top - p.top + "px", width: r.width + "px", height: r.height + "px" });
+    const inner = full.firstElementChild;
+    const ghost = document.createElement("div");
+    ghost.className = "td-ghost";
+    ghost.style.cssText = "width:" + a.width + "px;height:" + a.height + "px";
+    ghost.innerHTML = cardHtml(it);
+    ghost.querySelector(".td-ft small").textContent = el.querySelector(".td-ft small").textContent;
+    full.appendChild(ghost);
+    inner.style.width = b.width + "px"; inner.style.height = b.height + "px";
+    const opt = { duration: out ? 240 : 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" };
+    const dir = (frames) => (out ? frames.slice().reverse().map((k) => ("offset" in k ? Object.assign({}, k, { offset: 1 - k.offset }) : k)) : frames);
+    const fade = Object.assign({}, opt, { easing: "linear" });
+    const anims = [
+      full.animate(dir([box(a), box(b)]), opt),
+      inner.animate(dir([{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 1 }]), fade),   // 겉 글자가 사라진 다음 속 글자가 나와 겹치지 않음
+      ghost.animate(dir([{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 0, offset: 1 }]), fade),
+      sc.animate(dir([{ opacity: 1 }, { opacity: 0 }]), opt),
+    ];
+    el.style.visibility = "hidden";
+    const end = () => {
+      if (zoom !== end) return;
+      zoom = null;
+      anims.forEach((x) => x.cancel());
+      ghost.remove(); inner.style.width = inner.style.height = ""; el.style.visibility = "";
+      done();
+    };
+    zoom = end;
+    anims[0].onfinish = end;
+    setTimeout(end, opt.duration + 120);
+  }
+  function openCard(it) {
+    if (zoom) zoom();
+    clearTimeout(laterT);
+    const el = cardEl(it.id);
+    openId = selId = it.id; kbd = false;
+    renderHead(); renderFull();
+    $("#td-subin").value = "";
+    $("#td-subin").focus({ preventScroll: true });
+    const under = () => $("#td-scroll").classList.toggle("is-under", !!openId);
+    if (el && !still()) zoomFull(el, it, false, under); else under();
+  }
+  function closeCard() {
+    if (zoom) zoom();
+    const it = itemOf(openId), full = $("#td-full");
+    if (!it) { openId = null; renderHead(); renderItems(true); return; }
+    // 네모 화면을 밑에 먼저 그려 두고, 위에 덮인 화면이 그 네모 자리로 줄어듦
+    const keep = full.firstElementChild;
+    openId = null;
+    if (document.activeElement && document.activeElement.closest("#panel-todo")) document.activeElement.blur();
+    renderHead(); renderItems(true);
+    const el = cardEl(it.id);
+    if (!el || !keep || still()) return;
+    el.scrollIntoView({ block: "nearest" });
+    full.className = "td-full" + cc(it);
+    full.appendChild(keep); full.hidden = false;
+    zoomFull(el, it, true, () => { full.hidden = true; full.textContent = ""; });
   }
 
   function render(scrollTop) {
@@ -330,8 +361,10 @@
   function toggleDone(it) {
     it.done = !it.done;
     it.doneAt = it.done ? Date.now() : 0;
-    if (it.done && openId === it.id) openId = null;
-    save(); renderHead(); renderItems(true);
+    save();
+    if (openId) { if (it.done) closeCard(); else { renderHead(); renderItems(true); } return; }
+    const el = cardEl(it.id);
+    if (it.done && el) { el.classList.add("is-done"); later(); } else { renderHead(); renderItems(true); }
   }
   function act(it, a) {
     const t0 = today();
@@ -354,99 +387,98 @@
     save(); renderHead(); renderItems(true);
   }
 
-  // 펼친 칸: 세부 할 일 + 메모 + 칩 한 줄(기간 · 캘린더 · 목록 · 고정 · 중요 · 삭제) — 입력칸 테두리 없이 글처럼
-  function editor(it) {
-    const ed = document.createElement("div");
-    const c = colorOf(it);
-    const l = listOf(it.list);
-    ed.className = "td-ed cal-c" + (c ? " cal-c--" + c : "");
-    ed.innerHTML =
-      '<div class="td-ed__subs">' +
-      it.subs.map((x) => '<div class="td-ed__sub' + (x.done ? " is-done" : "") + '" data-s="' + x.id + '"><button type="button" class="td-ck td-ck--s" aria-label="완료"></button><span>' + esc(x.t) + '</span><button type="button" class="td-ed__sx" title="지우기">' + ICO.x + "</button></div>").join("") +
-      '<label class="td-ed__subadd"><b>+</b><input class="td-ed__subin" type="text" maxlength="80" placeholder="세부 할 일" /></label></div>' +
-      '<textarea class="td-ed__memo" rows="1" maxlength="1000" placeholder="메모 추가…">' + esc(it.memo) + "</textarea>" +
+  // 들어간 화면: 제목 · 칩 한 줄(기간 · 캘린더 · 목록 · 고정 · 중요 · 삭제) · 세부 할 일 · 메모
+  function renderFull() {
+    const it = itemOf(openId), full = $("#td-full");
+    if (!it) { openId = null; renderHead(); renderItems(true); return; }
+    const old = full.querySelector(".td-page"), top = old && full.dataset.id === it.id ? old.scrollTop : 0;
+    const l = listOf(it.list), left = it.subs.filter((x) => !x.done);
+    full.dataset.id = it.id;
+    full.className = "td-full" + cc(it) + (it.done ? " is-done" : "");
+    full.hidden = false;
+    full.innerHTML = '<div class="td-page">' +
+      '<div class="td-hd"><button type="button" class="td-ck td-ck--b" aria-label="할 일 완료" title="' + (it.done ? "완료 풀기" : "할 일 완료") + '"></button>' +
+      '<input class="td-title" type="text" maxlength="80" spellcheck="false" aria-label="할 일 제목" value="' + esc(it.title) + '" />' + (it.subs.length ? "<b>" + left.length + "</b>" : "") + "</div>" +
       '<div class="td-chips">' +
-      '<button type="button" class="td-chip td-chip--date' + (it.start ? "" : " is-empty") + '">' + ICO.cal + '<span>' + (it.start ? esc(it.start === it.end ? mdw(it.end) + " 까지" : mdw(it.start) + " ~ " + mdw(it.end)) : "기간 정하기") + "</span></button>" +
+      '<button type="button" class="td-chip td-chip--date' + (it.start ? "" : " is-empty") + '">' + ICO.cal + "<span>" + (it.start ? esc(it.start === it.end ? mdw(it.end) + " 까지" : mdw(it.start) + " ~ " + mdw(it.end)) : "기간 정하기") + "</span></button>" +
       (it.start ? '<button type="button" class="td-chip td-chip--cal' + (it.cal ? " is-on" : "") + '" role="switch" aria-checked="' + it.cal + '">캘린더 표시<i></i></button>' : "") +
-      '<button type="button" class="td-chip td-chip--list cal-c' + (l.color ? " cal-c--" + l.color : "") + '"><i></i>' + esc(l.name) + ICO.down + "</button>" +
+      '<button type="button" class="td-chip td-chip--list"><i></i>' + esc(l.name) + ICO.down + "</button>" +
       '<span class="td-chips__sp"></span>' +
-      '<button type="button" class="td-ibtn td-ibtn--pin' + (it.pin ? " is-on" : "") + '" title="' + (it.pin ? "고정 풀기" : "맨 위에 고정") + '">' + ICO.pin + "</button>" +
+      '<button type="button" class="td-ibtn td-ibtn--pin' + (it.pin ? " is-on" : "") + '" title="' + (it.pin ? "고정 풀기" : "맨 앞에 고정") + '">' + ICO.pin + "</button>" +
       '<button type="button" class="td-ibtn td-ibtn--star' + (it.star ? " is-on" : "") + '" title="중요">' + ICO.star + "</button>" +
-      '<button type="button" class="td-ibtn td-ibtn--del" title="삭제">' + ICO.trash + "<span>한 번 더 누르면 삭제</span></button>" +
-      "</div>";
-    const q = (sel) => ed.querySelector(sel);
+      '<button type="button" class="td-ibtn td-ibtn--del" title="삭제">' + ICO.trash + "<span>한 번 더 누르면 삭제</span></button></div>" +
+      '<div class="td-cd">' + (it.subs.length ? left.concat(it.subs.filter((x) => x.done)).map((x) =>
+        '<div class="td-s' + (x.done ? " is-done" : "") + '" data-s="' + esc(x.id) + '"><button type="button" class="td-ck" aria-label="완료"></button>' +
+        '<input type="text" maxlength="80" spellcheck="false" aria-label="세부 할 일" value="' + esc(x.t) + '" /><button type="button" class="td-sx" title="지우기" aria-label="지우기">' + ICO.x + "</button></div>").join("")
+        : '<p>위 입력칸에 세부 할 일을 적고 Enter</p>') + "</div>" +
+      '<textarea class="td-cd td-memo" rows="2" maxlength="1000" placeholder="메모 추가…" aria-label="메모">' + esc(it.memo) + "</textarea></div>";
+    const inn = full.firstElementChild, q = (sel) => inn.querySelector(sel);
+    const again = () => { save(); renderHead(); renderFull(); };
+    // 글 고치기: 쓰는 대로 저장, 비우고 나가면 원래 글로
+    const edit = (inp, get, set) => {
+      inp.addEventListener("input", () => { const v = inp.value.trim(); if (v) { set(v); save(); } });
+      inp.addEventListener("blur", () => { if (!inp.value.trim()) inp.value = get(); });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#td-subin").focus(); } });
+    };
+    q(".td-ck--b").addEventListener("click", () => toggleDone(it));
+    edit(q(".td-title"), () => it.title, (v) => { it.title = v; });
     q(".td-chip--date").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(it, e.currentTarget); });
     const cal = q(".td-chip--cal");
-    if (cal) cal.addEventListener("click", () => { it.cal = !it.cal; save(); renderItems(true); });
+    if (cal) cal.addEventListener("click", () => { it.cal = !it.cal; again(); });
     q(".td-chip--list").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } listPick(it, e.currentTarget); });
-    q(".td-ibtn--star").addEventListener("click", () => { it.star = !it.star; save(); renderItems(true); });
-    q(".td-ibtn--pin").addEventListener("click", () => { act(it, "pin"); });
+    q(".td-ibtn--star").addEventListener("click", () => { it.star = !it.star; again(); });
+    q(".td-ibtn--pin").addEventListener("click", () => act(it, "pin"));
     const del = q(".td-ibtn--del");
     del.addEventListener("click", () => { if (!del.classList.contains("is-armed")) { del.classList.add("is-armed"); return; } remove(it); });
-    ed.querySelectorAll(".td-ed__sub").forEach((r) => {
+    inn.querySelectorAll(".td-s").forEach((r) => {
       const x = it.subs.find((y) => y.id === r.dataset.s);
-      r.querySelector(".td-ck").addEventListener("click", () => { x.done = !x.done; save(); renderItems(true); });
-      r.querySelector(".td-ed__sx").addEventListener("click", () => { it.subs = it.subs.filter((y) => y !== x); save(); renderItems(true); });
+      r.querySelector(".td-ck").addEventListener("click", () => { x.done = !x.done; again(); });
+      r.querySelector(".td-sx").addEventListener("click", () => { it.subs = it.subs.filter((y) => y !== x); again(); });
+      edit(r.querySelector("input"), () => x.t, (v) => { x.t = v; });
     });
-    const sin = q(".td-ed__subin");
-    sin.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
-      e.preventDefault();
-      const v = sin.value.trim();
-      if (!v || it.subs.length >= 30) return;
-      it.subs.push({ id: newId(), t: v.slice(0, 80), done: false });
-      save(); renderItems(true);
-      const n = document.querySelector(".td-ed__subin"); if (n) n.focus();
-    });
-    const memo = q(".td-ed__memo");
+    const memo = q(".td-memo");
     const fit = () => { memo.style.height = "auto"; memo.style.height = memo.scrollHeight + "px"; };
     memo.addEventListener("input", () => { it.memo = memo.value; save(); fit(); });
-    requestAnimationFrame(fit);
-    ed.addEventListener("mousedown", (e) => e.stopPropagation());
-    return ed;
+    fit();
+    inn.scrollTop = top;
   }
-  function closeEditor() { setOpen(null); }
+  function addSub() {
+    const inp = $("#td-subin"), it = itemOf(openId), v = inp.value.trim();
+    if (!it || !v) return;
+    if (it.subs.length >= 30) { $("#td-sub").textContent = "세부 할 일은 30개까지 넣을 수 있어요"; return; }
+    it.subs.push({ id: newId(), t: v.slice(0, 80), done: false });
+    inp.value = "";
+    save(); renderHead(); renderFull();
+    const rows = document.querySelectorAll("#td-full .td-s:not(.is-done)");
+    if (rows.length) rows[rows.length - 1].scrollIntoView({ block: "nearest" });
+  }
 
-  // ---------- 끌어서 순서 바꾸기(추가한 순일 때) · 누르면 펼치기 ----------
+  // ---------- 끌어서 순서 바꾸기(추가한 순일 때) · 누르면 들어가기 ----------
   let drag = null;
   function startDrag(e, el, it) {
     if (e.button !== 0 || e.target.closest("button, input, textarea, select")) return;
-    drag = { el, it, y0: e.clientY, on: false };
+    kbd = false;
+    $("#td-items").classList.remove("is-kbd");
+    drag = { el, it, x0: e.clientX, y0: e.clientY, on: false };
   }
   document.addEventListener("mousemove", (e) => {
     if (!drag) return;
     if (!drag.on) {
-      if (Math.abs(e.clientY - drag.y0) < 5 || drag.it.done || drag.it.pin || D.by !== "added") return;
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5 || drag.it.done || drag.it.pin || D.by !== "added") return;
       drag.on = true;
-      if (openId) {   // 펼친 박스를 풀고 줄만 남김
-        openId = null;
-        const bx = document.querySelector(".td-box");
-        if (bx) { const r = bx.querySelector(".td-it"); r.classList.remove("is-open"); bx.replaceWith(r); }
-      }
       drag.el.classList.add("is-drag");
       document.body.classList.add("is-tddrag");
     }
-    const rows = Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done):not(.is-pin)"));
-    for (const r of rows) {
-      if (r === drag.el) continue;
-      const b = r.getBoundingClientRect();
-      if (e.clientY > b.top && e.clientY < b.bottom) {
-        const after = e.clientY > b.top + b.height / 2;
-        if (after && r.nextSibling !== drag.el) r.after(drag.el);
-        else if (!after && r.previousSibling !== drag.el) r.before(drag.el);
-        break;
-      }
-    }
+    // 올라선 네모의 자리로 옮김(나머지는 한 칸씩 밀림)
+    const cards = Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done):not(.is-pin)"));
+    const over = cards.find((r) => { const b = r.getBoundingClientRect(); return r !== drag.el && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; });
+    if (over) { if (cards.indexOf(over) > cards.indexOf(drag.el)) over.after(drag.el); else over.before(drag.el); }
   });
   document.addEventListener("mouseup", () => {
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (!d.on) {   // 그냥 누름 → 펼치기/접기
-      selId = d.it.id;
-      setOpen(openId === d.it.id ? null : d.it.id);
-      return;
-    }
+    if (!d.on) { openCard(d.it); return; }
     document.body.classList.remove("is-tddrag");
     // 보이는 줄의 새 순서를 전체 순서에 끼워 넣음(안 보이는 다른 목록의 자리는 그대로)
     const seq = Array.from(document.querySelectorAll("#td-items .td-it:not(.is-done):not(.is-pin)")).map((r) => itemOf(r.dataset.id)).filter(Boolean);
@@ -490,9 +522,9 @@
     if (D.view !== "all") D.view = tl.id;
     draft = { start: "", end: "", cal: true };
     inp.value = "";
-    selId = it.id; openId = null;
+    selId = popId = it.id; kbd = false;
     save(); render(true);
-    const r = document.querySelector('.td-it[data-id="' + it.id + '"]');   // 날짜 묶음 속 어디에 들어갔는지 보이게
+    const r = cardEl(it.id);   // 날짜순으로 어디에 들어갔는지 보이게
     if (r) r.scrollIntoView({ block: "nearest" });
   }
 
@@ -520,11 +552,11 @@
       D.lists.map((l) => '<div class="td-menu__row">' + pickItem(l, l.id === D.view, left(l.id)) +
         '<button type="button" class="td-menu__more" data-id="' + l.id + '" title="이름 · 색 바꾸기, 삭제" aria-label="' + esc(l.name) + ' 목록 고치기">' + ICO.more + "</button></div>").join("") +
       '<button type="button" class="td-menu__item is-plain is-new"><span>+ 새 목록</span></button><hr>' +
-      plain("by", "date", "날짜별로 묶기", D.by === "date") + plain("by", "added", "추가한 순", D.by === "added");
+      plain("by", "date", "날짜순", D.by === "date") + plain("by", "added", "추가한 순", D.by === "added");
     m.querySelectorAll(".td-menu__item[data-id]").forEach((b) => b.addEventListener("click", () => {
       D.view = b.dataset.id;
       if (D.view !== "all") D.cur = D.view;
-      openId = null; selId = null; showDone = false;
+      selId = null; showDone = false;
       closeMenu(); save(); render(true);
     }));
     m.querySelectorAll(".td-menu__item[data-by]").forEach((b) => b.addEventListener("click", () => { D.by = b.dataset.by; closeMenu(); save(); render(true); }));
@@ -589,7 +621,7 @@
     m.querySelectorAll(".td-menu__item").forEach((b) => b.addEventListener("click", () => {
       closeMenu();
       if (b.dataset.id === it.list) return;
-      it.list = b.dataset.id; openId = null; save(); renderItems(true);
+      it.list = b.dataset.id; save(); renderHead(); renderItems(true);
     }));
     placeMenu(anchor);
   }
@@ -644,26 +676,31 @@
       const sc = $("#td-scroll"), h = Array.from(sc.querySelectorAll(".td-gh")).pop();
       if (showDone && h) sc.scrollTop += h.getBoundingClientRect().top - sc.getBoundingClientRect().top;
     });
+    $("#td-back").addEventListener("click", closeCard);
+    $("#td-subin").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addSub(); } });
+    new ResizeObserver(() => { if (visible() && !openId && !zoom) fitCards(); }).observe($("#td-scroll"));
     $("#td-menu").addEventListener("mousedown", (e) => e.stopPropagation());
     document.addEventListener("mousedown", (e) => {
       if (!$("#td-menu").hidden && !e.target.closest("#td-menu, #td-to, #td-dcal, #td-view, .td-chip")) closeMenu();
-      // 펼친 박스 바깥을 누르면 접힘(다른 줄을 누르면 그 줄이 알아서 펼침)
-      if (openId && visible() && !e.target.closest(".td-box, .td-it, #td-menu")) closeEditor();
     });
-    // 키보드: Ctrl+N 새 할 일 · Space 완료 · Del 삭제 · Ctrl+→ 하루 미루기 · ↑↓ 고르기 · Esc 닫기
+    // 키보드: Ctrl+N 새 할 일 · Space 완료 · Del 삭제 · Ctrl+→ 하루 미루기 · 화살표 고르기 · Enter 들어가기 · Esc 나오기
     document.addEventListener("keydown", (e) => {
       if (!visible()) return;
-      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) { e.preventDefault(); inp.focus(); return; }
-      if (e.key === "Escape") { if (!$("#td-menu").hidden) { closeMenu(); return; } if (openId) { closeEditor(); return; } }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) { e.preventDefault(); (openId ? $("#td-subin") : inp).focus(); return; }
+      if (e.key === "Escape") { if (!$("#td-menu").hidden) { closeMenu(); return; } if (openId && !e.isComposing && !e.defaultPrevented) { closeCard(); return; } }
+      if (openId) return;
       if (e.target.closest && e.target.closest("input, textarea, select, button")) return;
       const it = selId && itemOf(selId);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (/^Arrow/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const rows = Array.from(document.querySelectorAll("#td-items .td-it"));
         if (!rows.length) return;
         e.preventDefault();
-        let i = rows.findIndex((r) => r.dataset.id === selId);
-        i = i < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
-        selId = rows[i].dataset.id;
+        const at = rows.findIndex((r) => r.dataset.id === selId);
+        const cols = Math.max(1, rows.filter((r) => r.offsetTop === rows[0].offsetTop).length);
+        const to = at < 0 || !kbd ? Math.max(0, at) : at + { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+        const i = to < 0 ? at : to >= rows.length ? (e.key === "ArrowDown" ? rows.length - 1 : at) : to;
+        selId = rows[i].dataset.id; kbd = true;
+        $("#td-items").classList.add("is-kbd");
         rows.forEach((r) => r.classList.toggle("is-sel", r.dataset.id === selId));
         rows[i].scrollIntoView({ block: "nearest" });
         return;
@@ -672,7 +709,7 @@
       if (e.key === " ") { e.preventDefault(); toggleDone(it); }
       else if (e.key === "Delete") { e.preventDefault(); remove(it); }
       else if ((e.ctrlKey || e.metaKey) && e.key === "ArrowRight") { e.preventDefault(); act(it, "later"); }
-      else if (e.key === "Enter") { e.preventDefault(); setOpen(openId === it.id ? null : it.id); }
+      else if (e.key === "Enter") { e.preventDefault(); openCard(it); }
     });
     // 날짜가 바뀌면(자정) 남은 날 표시 다시
     let day = today();
@@ -689,8 +726,14 @@
       render(true);
       if (Todo.onChange) Todo.onChange();
     },
-    show() { if (loaded) render(true); },
-    hide() { closeMenu(); },
+    // 들어가 있던 할 일은 다른 탭에 다녀와도 그대로, 보고 있을 때 '할 일'을 또 누르면 네모 화면으로
+    show() {
+      if (!loaded) return;
+      if (shown && openId) { closeCard(); return; }
+      shown = true;
+      render();
+    },
+    hide() { shown = false; closeMenu(); },
     // 캘린더 그날(key)에 보이는 할 일(캘린더 표시를 켠 것) — app.js occ() 와 같은 모양
     occ(key) {
       const out = [];
@@ -700,17 +743,18 @@
       });
       return out;
     },
-    // 캘린더에서 할 일 막대를 누르면: 그 목록을 열고 그 할 일을 펼침
+    // 캘린더에서 할 일 막대를 누르거나 검색에서 고르면: 그 할 일 속으로 바로 들어감
     openItem(id) {
       const it = itemOf(id);
       if (!it) return;
-      openTok++;                        // 접히던 박스가 있으면 그 마무리가 방금 연 것을 닫지 않게
+      if (zoom) zoom();
       if (D.view !== "all") D.view = it.list;
-      openId = it.id; selId = it.id; animId = it.id;
       if (it.done) showDone = true;
+      openId = null; render();   // 나올 때 돌아갈 네모 화면
+      openId = selId = it.id; kbd = false;
       render();
-      const r = document.querySelector('.td-it[data-id="' + id + '"]');
-      if (r) r.scrollIntoView({ block: "center" });
+      $("#td-subin").value = "";
+      $("#td-scroll").classList.add("is-under");
     },
     // 검색(search.js): 남은 일 먼저(마감 빠른 순), 완료한 일은 뒤에
     all() {
