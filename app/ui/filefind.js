@@ -34,7 +34,7 @@
   const KINDS = [["", "전체"], ["folder", "폴더"], ["hwp", "한글"], ["xls", "엑셀"], ["pdf", "PDF"], ["doc", "워드"], ["ppt", "PPT"],
     ["img", "이미지"], ["zip", "압축"], ["media", "영상·음악"], ["etc", "기타"]];
   const SELF_ICON = new Set(["exe", "lnk", "ico", "url", "msc", "cpl", "scr", "appref-ms"]);   // 파일마다 아이콘이 다른 것
-  const COL_MIN = { c1: 120, c3: 72, c4: 112 };
+  const COL_MIN = { name: 40, path: 26, size: 26, mtime: 26 };   // 더 줄일 수 없는 너비(… 만 보일 만큼)
   const COL = { name: ["c1", "이름", ".n"], path: ["", "위치", ".p"], size: ["c3", "크기", ".s"], mtime: ["c4", "수정한 날짜", ".d"] };   // 너비 · 이름 · 줄 안의 칸
 
   // ---------- 상태 ----------
@@ -444,49 +444,60 @@
 
   // ---------- 칸 너비 · 자리 ----------
   const head = (c) => $(`#fs-head [data-s="${c}"]`);
-  const tableW = () => $("#fs-table").clientWidth;
-  // 위치 칸이 남는 폭을 다 씀 → 위치보다 왼쪽 칸은 오른쪽 끝을, 오른쪽 칸은 왼쪽 끝을 끌어 너비를 바꿈
-  function applyCols() {
+  // 지금 창에서 실제로 보일 너비: 남는 폭은 위치 칸이 갖고, 모자라면 위치 → 이름 → 날짜 → 크기 순으로 줄임(W 는 그대로 둠)
+  function widths() {
+    const w = { name: W.c1, path: 0, size: W.c3, mtime: W.c4 };
+    let left = $("#fs-body").clientWidth - w.name - w.size - w.mtime;
+    if (left < COL_MIN.path) {
+      let need = COL_MIN.path - left;
+      left = COL_MIN.path;
+      ["name", "mtime", "size"].forEach((c) => { const cut = Math.min(need, Math.max(0, w[c] - COL_MIN[c])); w[c] -= cut; need -= cut; });
+    }
+    w.path = left;
+    return w;
+  }
+  function applyCols(w) {
+    if (!w && !$("#fs-body").clientWidth) return;      // 아직 안 보임(보일 때 다시)
+    w = w || widths();
     const p = $("#panel-files").style;
-    p.setProperty("--c1", W.c1 + "px"); p.setProperty("--c3", W.c3 + "px"); p.setProperty("--c4", W.c4 + "px");
-    p.setProperty("--cols", O.map((c) => (c === "path" ? "minmax(0, 1fr)" : `var(--${COL[c][0]})`)).join(" "));
+    p.setProperty("--cols", ["name", ...O].map((c) => w[c] + "px").join(" "));
     p.setProperty("--op", O.indexOf("path") + 1); p.setProperty("--os", O.indexOf("size") + 1); p.setProperty("--od", O.indexOf("mtime") + 1);
   }
+  function setCols(w) { W = { c1: w.name, c3: w.size, c4: w.mtime }; applyCols(w); }
   function saveCols() { try { localStorage.setItem("otalarm.fs.cols", JSON.stringify(Object.assign({ o: O }, W))); } catch (e) { /* 무시 */ } }
   function loadCols() {
     try {
       const c = JSON.parse(localStorage.getItem("otalarm.fs.cols") || "null");
       if (!c) return;
-      ["c1", "c3", "c4"].forEach((k) => { if (+c[k]) W[k] = Math.max(COL_MIN[k], +c[k]); });
+      Object.keys(COL).forEach((n) => { const k = COL[n][0]; if (k && +c[k]) W[k] = Math.max(COL_MIN[n], Math.round(+c[k])); });
       if (Array.isArray(c.o) && c.o.slice().sort().join() === "mtime,path,size") O = c.o;
     } catch (e) { /* 무시 */ }
   }
-  // 경계(칸 c 의 왼쪽 선)를 끌 때 너비가 바뀌는 칸과 방향
-  function gripOf(c) {
-    const i = O.indexOf(c);
-    return i <= O.indexOf("path") ? { c: i ? O[i - 1] : "name", dir: 1 } : { c, dir: -1 };
+  // 칸 c 의 왼쪽 경계를 dx 만큼 옮긴 너비들: 경계 양옆이 폭을 주고받고, 한 칸이 다 줄면 그 옆 칸까지 이어서 밀림
+  function shift(w0, c, dx) {
+    const all = ["name", ...O], i = all.indexOf(c), w = Object.assign({}, w0);
+    const give = dx > 0 ? all.slice(i) : all.slice(0, i).reverse(), take = dx > 0 ? all[i - 1] : c;
+    let d = Math.abs(Math.round(dx));
+    give.forEach((x) => { const cut = Math.min(d, Math.max(0, w[x] - COL_MIN[x])); w[x] -= cut; w[take] += cut; d -= cut; });
+    return w;
   }
-  function setW(c, v) {
-    const k = COL[c][0], rest = ["c1", "c3", "c4"].reduce((a, x) => a + (x === k ? 0 : W[x]), 0);
-    const max = Math.min(tableW() - rest - 120, k === "c1" ? tableW() * 0.46 : 320);
-    W[k] = Math.round(Math.max(COL_MIN[k], Math.min(v, max)));
-    applyCols();
-  }
+  // 경계를 두 번 누르면 그 왼쪽 칸을 내용에 맞춤
   function fitCol(c) {
-    const t = gripOf(c).c;
+    const all = ["name", ...O], t = all[all.indexOf(c) - 1];
     let mx = 0;
     // 잘린 글자까지 재려고 글자 폭을 직접 잼(칸이 글보다 넓을 때도 맞춰 줄어들게)
     const rg = document.createRange();
     $$(t === "name" ? "#fs-rows .n > span" : "#fs-rows " + COL[t][2]).forEach((el) => { rg.selectNodeContents(el); mx = Math.max(mx, rg.getBoundingClientRect().width); });
     if (!mx) return;
-    setW(t, Math.ceil(mx) + (t === "name" ? 17 + 8 + 16 : 22));
+    const w = widths();
+    setCols(shift(w, c, Math.max(COL_MIN[t], Math.ceil(mx) + (t === "name" ? 17 + 8 + 16 : 22)) - w[t]));
     saveCols();
   }
   function startResize(e, c) {
     e.preventDefault(); e.stopPropagation();
-    const grip = e.currentTarget, g = gripOf(c);
+    const grip = e.currentTarget;
     grip.classList.add("on");
-    resize = { c: g.c, dir: g.dir, x: e.clientX, w: head(g.c).offsetWidth, grip };
+    resize = { c, x: e.clientX, w: widths(), grip };
     document.body.classList.add("fs-resizing");
     const t = $("#fs-table").getBoundingClientRect();
     const gd = $("#fs-guide");
@@ -495,15 +506,14 @@
     moveResize(e);
   }
   function moveResize(e) {
-    setW(resize.c, resize.w + (e.clientX - resize.x) * resize.dir);
+    setCols(shift(resize.w, resize.c, e.clientX - resize.x));
     const r = resize.grip.getBoundingClientRect();
-    const gx = r.left + r.width / 2;
+    const gx = r.left + r.width / 2, all = ["name", ...O], left = all[all.indexOf(resize.c) - 1];
     $("#fs-guide").style.left = gx + "px";
     const tip = $("#fs-tip");
-    tip.textContent = `${COL[resize.c][1]} 칸 ${head(resize.c).offsetWidth}px`;
+    tip.textContent = `${COL[left][1]} 칸 ${head(left).offsetWidth}px`;
     tip.hidden = false;
-    const tb = $("#fs-table").getBoundingClientRect();
-    tip.style.left = Math.min(gx + 8, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = tb.top + 34 + "px";
+    tip.style.left = Math.min(gx + 8, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = $("#fs-table").getBoundingClientRect().top + 34 + "px";
   }
   function endResize() {
     resize.grip.classList.remove("on");
@@ -583,6 +593,7 @@
     loadCols();
     try { const s = JSON.parse(localStorage.getItem("otalarm.fs.sort2") || "null"); if (s && s.sort) { sort = s.sort; desc = !!s.desc; } } catch (e) { /* 무시 */ }
     applyCols(); markSort();
+    new ResizeObserver(() => { if (!resize) applyCols(); }).observe($("#fs-body"));
 
     const inp = $("#fs-q");
     inp.addEventListener("input", () => {

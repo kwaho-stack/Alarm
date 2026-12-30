@@ -1452,8 +1452,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 /* ===== 파일 찾기(파일관리) — 무채색. 검색칸 · 종류 단추 · 결과 목록(줄 29px, 칸 제목을 끌면 자리 · 경계를 끌면 너비) ===== */
 .fs-panel { position: relative; padding: 20px var(--side) 0 calc(29px - var(--pull) + var(--side)); height: calc(100vh - 40px); min-height: 420px;
   display: flex; flex-direction: column; box-sizing: border-box;
-  --ik: #1d1d1f; --g1: #6e6e73; --g2: #a1a1a6; --line: #ececf0;
-  --c1: 384px; --c3: 78px; --c4: 128px; --cols: minmax(0, 1fr) var(--c4) var(--c3); }
+  --ik: #1d1d1f; --g1: #6e6e73; --g2: #a1a1a6; --line: #ececf0; }
 /* 검색칸(파일 찾기 · 임시 파일 보관함): 왼쪽 검색(.sq)과 같은 모습 — 평소 회색 테두리, 커서가 있으면 보라 → 하늘 테두리 + 옅은 빛 */
 .fs-top { display: flex; align-items: center; gap: 8px; }
 .fs-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px 0 14px; border-radius: 16px; background: #dfdfe6; box-sizing: border-box; cursor: text; transition: box-shadow 0.22s var(--ease); }
@@ -1486,7 +1485,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-menu hr { border: 0; border-top: 1px solid #ececf0; margin: 5px 8px; }
 .fs-menu h5 { margin: 5px 0 2px 27px; font-size: 11px; font-weight: 500; color: #a1a1a6; }
 .fs-table { position: relative; flex: 1; min-height: 0; margin: 12px 0 0; display: flex; flex-direction: column; overflow: hidden; }
-.fs-row { display: grid; grid-template-columns: min(var(--c1), 46%) var(--cols); align-items: center; height: 29px; font-size: 13px; color: var(--ik); box-sizing: border-box; }
+.fs-row { display: grid; grid-template-columns: var(--cols, 384px 1fr 128px 78px); align-items: center; height: 29px; font-size: 13px; color: var(--ik); box-sizing: border-box; }
 .fs-row > span { padding: 0 10px; box-sizing: border-box; min-width: 0; }
 .fs-row > span:first-child { padding-left: 4px; }   /* 줄 바탕(회색)은 검색칸과 나란히, 아이콘은 그 왼쪽 끝 가까이 */
 /* 칸 순서는 filefind.js 가 --op(위치) · --os(크기) · --od(날짜)와 --cols 로 바꿈 */
@@ -1495,6 +1494,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-row > .d, .fs-head > [data-s="mtime"] { order: var(--od, 2); }
 .fs-head { flex: none; position: relative; height: 26px; font-size: 11.5px; font-weight: 500; color: var(--g2); border-bottom: 1px solid var(--line); user-select: none; }
 .fs-head > span { position: relative; height: 100%; display: flex; align-items: center; cursor: pointer; white-space: nowrap; }
+.fs-head > span > b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; }
 .fs-head > span:hover { color: var(--g1); }
 .fs-head > [data-s="size"], .fs-head > [data-s="mtime"] { justify-content: flex-end; }
 .fs-head > span.srt { color: var(--ik); font-weight: 600; }
@@ -1510,7 +1510,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-chip.r { justify-content: flex-end; }
 .fs-moving, .fs-moving * { cursor: grabbing !important; }
 .fs-moving-path .fs-body .p, .fs-moving-size .fs-body .s, .fs-moving-mtime .fs-body .d { opacity: .45; }
-.fs-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: 0; }
+.fs-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; outline: 0; }
 .fs-spacer { width: 1px; }
 .fs-body .fs-row { position: absolute; left: 0; right: 0; border-radius: 8px; cursor: default; user-select: none; }
 .fs-body .fs-row:hover { background: #f8f8f9; }
