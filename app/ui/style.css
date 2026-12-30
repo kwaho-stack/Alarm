@@ -1488,7 +1488,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-table { position: relative; flex: 1; min-height: 0; margin: 12px 0 0; display: flex; flex-direction: column; overflow: hidden; }
 .fs-row { display: grid; grid-template-columns: min(var(--c1), 46%) var(--cols); align-items: center; height: 29px; font-size: 13px; color: var(--ik); box-sizing: border-box; }
 .fs-row > span { padding: 0 10px; box-sizing: border-box; min-width: 0; }
-.fs-row > span:first-child { padding-left: 14px; }   /* 줄 바탕은 검색칸과, 아이콘은 검색 글자와 세로로 나란히 */
+.fs-row > span:first-child { padding-left: 4px; }   /* 줄 바탕(회색)은 검색칸과 나란히, 아이콘은 그 왼쪽 끝 가까이 */
 /* 칸 순서는 filefind.js 가 --op(위치) · --os(크기) · --od(날짜)와 --cols 로 바꿈 */
 .fs-row > .p, .fs-head > [data-s="path"] { order: var(--op, 1); }
 .fs-row > .s, .fs-head > [data-s="size"] { order: var(--os, 3); }
@@ -1516,7 +1516,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fs-body .fs-row:hover { background: #f8f8f9; }
 .fs-body .fs-row.sel { background: #f0f0f3; }
 .fs-body:focus .fs-row.cur { box-shadow: inset 0 0 0 1px #d2d2d7; }
-.fs-row .n { display: flex; align-items: center; gap: 9px; font-weight: 550; }
+.fs-row .n { display: flex; align-items: center; gap: 8px; font-weight: 550; }
 .fs-row .n > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-row .n em { font-style: normal; font-weight: 450; color: var(--g2); }
 .fs-row mark { background: none; color: inherit; font-weight: 800; }
