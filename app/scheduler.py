@@ -460,8 +460,10 @@ def clean_todos(data):
                       "color": color if color in _EVENT_COLORS else "",
                       "memo": str(it.get("memo") or "")[:1000], "subs": subs, "order": order})
     cur = str(data.get("cur") or "")
-    sort = data.get("sort") if data.get("sort") in ("added", "due") else "added"
-    return {"lists": lists, "items": items, "cur": cur if cur in ids else lists[0]["id"], "sort": sort}
+    view = str(data.get("view") or "")   # 보고 있는 목록(all 전체)
+    by = "added" if data.get("by") == "added" else "date"   # 날짜별로 묶기 / 추가한 순
+    return {"lists": lists, "items": items, "cur": cur if cur in ids else lists[0]["id"],
+            "view": view if view in ids else "all", "by": by}
 
 
 def load_todos():

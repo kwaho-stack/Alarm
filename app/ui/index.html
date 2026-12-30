@@ -373,22 +373,19 @@
     </section>
 
     <!-- 키 비활성화 (for-officer 그대로) -->
-    <!-- 할 일: 목록 탭(업무·개인 …) · 할 일은 위 입력칸에서 넣으면 바로 아래 맨 위에 생김 · 기간을 정하면 캘린더에도 막대로 -->
+    <!-- 할 일: 위 입력칸(파일 찾기 검색칸과 같은 모양) + 볼 목록 고르기 · 아래는 날짜별로 묶은 한 줄 목록 · 기간을 정하면 캘린더에도 막대로 -->
     <section class="td-panel" id="panel-todo" hidden>
-      <div class="td-head">
-        <div class="td-lists" id="td-lists" role="tablist" aria-label="할 일 목록"></div>
-        <span class="td-sub" id="td-sub"></span>
-        <button class="td-tbtn" id="td-sort" type="button" title="정렬 바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></svg><span>추가한 순</span></button>
-      </div>
-      <div class="td-dock" id="td-dock">
-        <span class="td-dock__plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
-        <input class="td-dock__in" id="td-in" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="할 일 입력 · 예: 보고서 제출 금요일까지, 12/15~12/20" />
-        <span class="td-dock__when" id="td-when" hidden></span>
-        <button class="td-dock__to" id="td-to" type="button" title="넣을 목록"><i></i><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>
-        <button class="td-dock__cal" id="td-dcal" type="button" title="기간 정하기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg></button>
-        <kbd>Enter</kbd>
+      <div class="fs-top">
+        <label class="fs-search td-dock">
+          <input id="td-in" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="할 일 입력 · 예: 보고서 제출 금요일까지, 12/15~12/20" aria-label="할 일 입력" />
+          <span class="td-when" id="td-when" hidden></span>
+          <button class="td-to" id="td-to" type="button" title="넣을 목록"><i></i><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>
+          <button class="td-dcal" id="td-dcal" type="button" title="기간 정하기" aria-label="기간 정하기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg></button>
+        </label>
+        <button class="fs-kind td-view" id="td-view" type="button" aria-haspopup="menu" aria-expanded="false" title="볼 목록 · 보기 방식"><span id="td-vname">전체</span><b id="td-vn"></b></button>
       </div>
       <div class="td-scroll" id="td-scroll"><div class="td-items" id="td-items"></div></div>
+      <div class="td-foot"><i></i><span id="td-sub"></span><button type="button" id="td-donebtn" hidden></button><em>Enter 넣기 · Space 완료 · Del 삭제</em></div>
       <div class="td-menu" id="td-menu" hidden></div>
     </section>
 

@@ -15,7 +15,7 @@ class TodosTest(unittest.TestCase):
         self.assertEqual(out["lists"], [{"id": "work", "name": "업무", "color": ""}])
         self.assertEqual(out["items"], [])
         self.assertEqual(out["cur"], "work")
-        self.assertEqual(out["sort"], "added")
+        self.assertEqual((out["view"], out["by"]), ("all", "date"))
 
     def test_clean_items(self):
         out = scheduler.clean_todos({
@@ -28,7 +28,7 @@ class TodosTest(unittest.TestCase):
                 {"id": "3", "list": "b", "title": "날짜 이상", "start": "2026-13-40", "cal": True},
                 {"id": "", "title": "아이디 없음"}, {"id": "4", "title": ""}, "x",
             ],
-            "cur": "b", "sort": "due",
+            "cur": "b", "view": "b", "by": "added", "sort": "due",
         })
         self.assertEqual([l["id"] for l in out["lists"]], ["a", "b"])
         self.assertEqual(out["lists"][0], {"id": "a", "name": "업무", "color": "blue"})
@@ -40,7 +40,9 @@ class TodosTest(unittest.TestCase):
         self.assertEqual((it1["pin"], it2["pin"]), (5, 0))
         self.assertEqual((it2["list"], it2["start"], it2["end"]), ("a", "2026-12-11", "2026-12-11"))
         self.assertEqual((it3["start"], it3["end"], it3["cal"]), ("", "", False))
-        self.assertEqual((out["cur"], out["sort"]), ("b", "due"))
+        self.assertEqual((out["cur"], out["view"], out["by"]), ("b", "b", "added"))
+        self.assertNotIn("sort", out)   # 예전 정렬 값은 버림
+        self.assertEqual(scheduler.clean_todos({"view": "없는 목록", "by": "x"})["view"], "all")
 
     def test_roundtrip(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(scheduler, "data_dir", return_value=d):
