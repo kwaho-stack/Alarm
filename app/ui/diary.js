@@ -1,4 +1,4 @@
-/* 하루 돌보기(다이어리) — 하루에 두 장(마음 기록 · 하루를 돌아보며). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
+/* 하루 돌보기(다이어리) — 하루에 두 장(마음 기록 · 하루 일기). 글은 쓰는 대로 저장(diary.py), 로그인하면 계정과 맞춤.
    비밀번호를 걸면 잠긴 동안에는 파이썬이 내용을 아예 넘기지 않는다. */
 (function () {
   "use strict";
@@ -85,7 +85,7 @@
         '<button class="dy-nv" id="dy-next" type="button" title="하루 뒤" aria-label="하루 뒤">' + IC.next + "</button>" +
         '<button class="dy-td" id="dy-today" type="button">오늘</button>' +
         '<span class="dy-sp"></span>' +
-        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">하루를 돌아보며</button></div>' +
+        '<div class="dy-seg" role="tablist"><button type="button" role="tab" data-p="1">마음 기록</button><button type="button" role="tab" data-p="2">하루 일기</button></div>' +
         '<button class="dy-lk" id="dy-lk" type="button" aria-label="하루 돌보기 비밀번호"></button>' +
       "</div>" +
       '<div class="dy-cal" id="dy-cal" hidden></div><div class="dy-menu" id="dy-menu" role="menu" hidden></div>' +
