@@ -197,7 +197,7 @@
     };
     ride = requestAnimationFrame(tick);
   }
-  /** 오른쪽 끝 작은 네모: 어디쯤인지(맨 위 0 ~ 맨 아래 1) */
+  /** 오른쪽 끝 막대: 어디쯤인지(맨 위 0 ~ 맨 아래 1) */
   function paintAt() {
     const fl = $("#dy-flow"), max = fl.scrollHeight - fl.clientHeight;
     $("#dy-at").style.setProperty("--p", max > 1 ? Math.min(1, fl.scrollTop / max) : 0);
