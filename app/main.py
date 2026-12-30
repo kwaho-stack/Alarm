@@ -1795,6 +1795,38 @@ def selftest(out_path):
     return 0 if ok else 1
 
 
+def ui_url():
+    """창에 띄울 화면 주소. 맥은 버전을 붙임 — 업데이트 뒤에 웹킷이 저장해 둔 옛 화면을 다시 쓰지 않게."""
+    index = str(ROOT / "ui" / "index.html")
+    if not IS_MAC:
+        return index      # 윈도우는 켤 때마다 화면 파일이 새로 풀려 옛 화면이 남지 않음
+    try:
+        fresh_ui(updater.current_version())
+    except Exception:
+        return index
+    return index + "?v=" + updater.current_version()
+
+
+def fresh_ui(version):
+    """pywebview 의 화면 파일 서버(bottle): index.html 이 부르는 css · js 주소에도 버전을 붙이고, 저장하지 말라는 표시를 넣음.
+    (pywebview 도 표시를 넣지만 bottle.static_file 이 돌려주는 응답에서 빠짐)"""
+    import re
+    from webview.http import bottle
+    send = bottle.static_file
+
+    def static_file(filename, root, **kw):
+        r = send(filename, root=root, **kw)
+        if r.status_code == 200 and filename == "index.html":
+            if hasattr(r.body, "close"):
+                r.body.close()
+            html = (Path(root) / filename).read_text(encoding="utf-8")
+            html = re.sub(r'((?:src|href)="[\w./-]+\.(?:js|css))"', r'\1?v=%s"' % version, html)
+            r = bottle.HTTPResponse(html.encode("utf-8"), **{"Content-Type": "text/html; charset=UTF-8"})
+        r.set_header("Cache-Control", "no-store")
+        return r
+    bottle.static_file = static_file
+
+
 def main():
     # 키 비활성화 전용 백그라운드 프로세스(화면 없음) — 화면 프로세스가 띄움
     if "--keylock-worker" in sys.argv:
@@ -1829,7 +1861,7 @@ def main():
 
     window = webview.create_window(
         APP_TITLE,
-        str(ROOT / "ui" / "index.html"),
+        ui_url(),
         js_api=JsApi(app),
         width=WIN_W,
         height=WIN_H,
