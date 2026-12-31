@@ -11,6 +11,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - "app/**"
+      - "tests/**"
       - "otalarm_mac.spec"
       - ".github/workflows/build-mac.yml"
   workflow_dispatch: {}
