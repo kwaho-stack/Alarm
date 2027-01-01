@@ -10,6 +10,7 @@
   const DAYS = "일월화수목금토";
   const COLORS = ["", "green", "amber", "blue", "red", "pink", "teal"];
   const COLOR_NAME = { "": "보라", green: "초록", amber: "주황", blue: "파랑", red: "연한 빨강", pink: "분홍", teal: "청록" };
+  const SUB_MAX = 30;      // 할 일 하나의 세부 할 일 수(app/scheduler.py clean_todos 와 같음)
   const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ESC_MAP[c]);
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -150,6 +151,7 @@
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
     down: '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
@@ -186,8 +188,7 @@
     const left = mine.filter((i) => !i.done), done = mine.length - left.length;
     const due = left.filter((i) => i.end && i.end <= t0).length;
     const it = openId && itemOf(openId);
-    $("#td-dock").hidden = $("#td-view").hidden = !!it;
-    $("#td-back").hidden = $("#td-subdock").hidden = !it;
+    $("#panel-todo").classList.toggle("is-in", !!it);   // 들어가 있으면 위 입력칸 자리까지 덮음
     $("#td-vname").textContent = viewName();
     $("#td-vn").textContent = left.length;
     $("#td-sub").textContent = !it ? "남은 " + left.length + "개" + (due ? " · 오늘까지 " + due + "개" : "")
@@ -326,8 +327,8 @@
     const el = cardEl(it.id);
     openId = selId = it.id; kbd = false;
     renderHead(); renderFull();
-    $("#td-subin").value = "";
-    $("#td-subin").focus({ preventScroll: true });
+    const inp = $("#td-subin");
+    if (inp) inp.focus({ preventScroll: true });
     const under = () => $("#td-scroll").classList.toggle("is-under", !!openId);
     if (el && !still()) zoomFull(el, it, false, under); else under();
   }
@@ -391,34 +392,45 @@
   function renderFull() {
     const it = itemOf(openId), full = $("#td-full");
     if (!it) { openId = null; renderHead(); renderItems(true); return; }
-    const old = full.querySelector(".td-page"), top = old && full.dataset.id === it.id ? old.scrollTop : 0;
+    const old = full.querySelector(".td-page"), same = old && full.dataset.id === it.id, top = same ? old.scrollTop : 0;
+    const was = same && $("#td-subin"), typed = was ? was.value : "", typing = was && document.activeElement === was;   // 적다 만 글은 다시 그려도 그대로
     const l = listOf(it.list), left = it.subs.filter((x) => !x.done);
+    const line = (x) => '<div class="td-s' + (x.done ? " is-done" : "") + '" data-s="' + esc(x.id) + '"><button type="button" class="td-ck" aria-label="완료"></button>' +
+      '<input type="text" maxlength="80" spellcheck="false" aria-label="세부 할 일" value="' + esc(x.t) + '" /><button type="button" class="td-sx" title="지우기" aria-label="지우기">' + ICO.x + "</button></div>";
     full.dataset.id = it.id;
     full.className = "td-full" + cc(it) + (it.done ? " is-done" : "");
     full.hidden = false;
     full.innerHTML = '<div class="td-page">' +
+      '<div class="td-bar"><button type="button" class="td-back" title="돌아가기 (Esc)" aria-label="돌아가기">' + ICO.back + "</button>" +
+      '<span class="td-chips__sp"></span>' +
+      '<button type="button" class="td-ibtn td-ibtn--pin' + (it.pin ? " is-on" : "") + '" title="' + (it.pin ? "고정 풀기" : "맨 앞에 고정") + '">' + ICO.pin + "</button>" +
+      '<button type="button" class="td-ibtn td-ibtn--star' + (it.star ? " is-on" : "") + '" title="중요">' + ICO.star + "</button>" +
+      '<button type="button" class="td-ibtn td-ibtn--del" title="삭제">' + ICO.trash + "<span>한 번 더 누르면 삭제</span></button></div>" +
       '<div class="td-hd"><button type="button" class="td-ck td-ck--b" aria-label="할 일 완료" title="' + (it.done ? "완료 풀기" : "할 일 완료") + '"></button>' +
       '<input class="td-title" type="text" maxlength="80" spellcheck="false" aria-label="할 일 제목" value="' + esc(it.title) + '" />' + (it.subs.length ? "<b>" + left.length + "</b>" : "") + "</div>" +
       '<div class="td-chips">' +
       '<button type="button" class="td-chip td-chip--date' + (it.start ? "" : " is-empty") + '">' + ICO.cal + "<span>" + (it.start ? esc(it.start === it.end ? mdw(it.end) + " 까지" : mdw(it.start) + " ~ " + mdw(it.end)) : "기간 정하기") + "</span></button>" +
       (it.start ? '<button type="button" class="td-chip td-chip--cal' + (it.cal ? " is-on" : "") + '" role="switch" aria-checked="' + it.cal + '">캘린더 표시<i></i></button>' : "") +
-      '<button type="button" class="td-chip td-chip--list"><i></i>' + esc(l.name) + ICO.down + "</button>" +
-      '<span class="td-chips__sp"></span>' +
-      '<button type="button" class="td-ibtn td-ibtn--pin' + (it.pin ? " is-on" : "") + '" title="' + (it.pin ? "고정 풀기" : "맨 앞에 고정") + '">' + ICO.pin + "</button>" +
-      '<button type="button" class="td-ibtn td-ibtn--star' + (it.star ? " is-on" : "") + '" title="중요">' + ICO.star + "</button>" +
-      '<button type="button" class="td-ibtn td-ibtn--del" title="삭제">' + ICO.trash + "<span>한 번 더 누르면 삭제</span></button></div>" +
-      '<div class="td-cd">' + (it.subs.length ? left.concat(it.subs.filter((x) => x.done)).map((x) =>
-        '<div class="td-s' + (x.done ? " is-done" : "") + '" data-s="' + esc(x.id) + '"><button type="button" class="td-ck" aria-label="완료"></button>' +
-        '<input type="text" maxlength="80" spellcheck="false" aria-label="세부 할 일" value="' + esc(x.t) + '" /><button type="button" class="td-sx" title="지우기" aria-label="지우기">' + ICO.x + "</button></div>").join("")
-        : '<p>위 입력칸에 세부 할 일을 적고 Enter</p>') + "</div>" +
+      '<button type="button" class="td-chip td-chip--list"><i></i>' + esc(l.name) + ICO.down + "</button></div>" +
+      '<div class="td-cd">' + left.map(line).join("") +
+      (it.subs.length < SUB_MAX ? '<label class="td-s td-add"><i></i><input id="td-subin" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="세부 할 일 추가" aria-label="세부 할 일 추가" /><em>Enter</em></label>'
+        : "<p>세부 할 일은 " + SUB_MAX + "개까지 넣을 수 있어요</p>") +
+      it.subs.filter((x) => x.done).map(line).join("") + "</div>" +
       '<textarea class="td-cd td-memo" rows="2" maxlength="1000" placeholder="메모 추가…" aria-label="메모">' + esc(it.memo) + "</textarea></div>";
     const inn = full.firstElementChild, q = (sel) => inn.querySelector(sel);
     const again = () => { save(); renderHead(); renderFull(); };
+    const add = q("#td-subin");
+    if (add) {
+      add.value = typed;
+      add.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addSub(); } });
+      if (typing) add.focus({ preventScroll: true });
+    }
+    q(".td-back").addEventListener("click", closeCard);
     // 글 고치기: 쓰는 대로 저장, 비우고 나가면 원래 글로
     const edit = (inp, get, set) => {
       inp.addEventListener("input", () => { const v = inp.value.trim(); if (v) { set(v); save(); } });
       inp.addEventListener("blur", () => { if (!inp.value.trim()) inp.value = get(); });
-      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#td-subin").focus(); } });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (add) add.focus(); else inp.blur(); } });
     };
     q(".td-ck--b").addEventListener("click", () => toggleDone(it));
     edit(q(".td-title"), () => it.title, (v) => { it.title = v; });
@@ -430,7 +442,7 @@
     q(".td-ibtn--pin").addEventListener("click", () => act(it, "pin"));
     const del = q(".td-ibtn--del");
     del.addEventListener("click", () => { if (!del.classList.contains("is-armed")) { del.classList.add("is-armed"); return; } remove(it); });
-    inn.querySelectorAll(".td-s").forEach((r) => {
+    inn.querySelectorAll(".td-s[data-s]").forEach((r) => {
       const x = it.subs.find((y) => y.id === r.dataset.s);
       r.querySelector(".td-ck").addEventListener("click", () => { x.done = !x.done; again(); });
       r.querySelector(".td-sx").addEventListener("click", () => { it.subs = it.subs.filter((y) => y !== x); again(); });
@@ -442,15 +454,15 @@
     fit();
     inn.scrollTop = top;
   }
+  // 적은 자리에 그대로 들어가고, 입력 줄은 바로 아래로 내려가 이어 씀
   function addSub() {
     const inp = $("#td-subin"), it = itemOf(openId), v = inp.value.trim();
-    if (!it || !v) return;
-    if (it.subs.length >= 30) { $("#td-sub").textContent = "세부 할 일은 30개까지 넣을 수 있어요"; return; }
+    if (!it || !v || it.subs.length >= SUB_MAX) return;
     it.subs.push({ id: newId(), t: v.slice(0, 80), done: false });
     inp.value = "";
     save(); renderHead(); renderFull();
-    const rows = document.querySelectorAll("#td-full .td-s:not(.is-done)");
-    if (rows.length) rows[rows.length - 1].scrollIntoView({ block: "nearest" });
+    const next = $("#td-subin");
+    if (next) next.parentNode.scrollIntoView({ block: "nearest" });
   }
 
   // ---------- 끌어서 순서 바꾸기(추가한 순일 때) · 누르면 들어가기 ----------
@@ -676,8 +688,6 @@
       const sc = $("#td-scroll"), h = Array.from(sc.querySelectorAll(".td-gh")).pop();
       if (showDone && h) sc.scrollTop += h.getBoundingClientRect().top - sc.getBoundingClientRect().top;
     });
-    $("#td-back").addEventListener("click", closeCard);
-    $("#td-subin").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addSub(); } });
     new ResizeObserver(() => { if (visible() && !openId && !zoom) fitCards(); }).observe($("#td-scroll"));
     $("#td-menu").addEventListener("mousedown", (e) => e.stopPropagation());
     document.addEventListener("mousedown", (e) => {
@@ -686,7 +696,7 @@
     // 키보드: Ctrl+N 새 할 일 · Space 완료 · Del 삭제 · Ctrl+→ 하루 미루기 · 화살표 고르기 · Enter 들어가기 · Esc 나오기
     document.addEventListener("keydown", (e) => {
       if (!visible()) return;
-      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) { e.preventDefault(); (openId ? $("#td-subin") : inp).focus(); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) { e.preventDefault(); const to = openId ? $("#td-subin") : inp; if (to) to.focus(); return; }
       if (e.key === "Escape") { if (!$("#td-menu").hidden) { closeMenu(); return; } if (openId && !e.isComposing && !e.defaultPrevented) { closeCard(); return; } }
       if (openId) return;
       if (e.target.closest && e.target.closest("input, textarea, select, button")) return;
@@ -753,7 +763,6 @@
       openId = null; render();   // 나올 때 돌아갈 네모 화면
       openId = selId = it.id; kbd = false;
       render();
-      $("#td-subin").value = "";
       $("#td-scroll").classList.add("is-under");
     },
     // 검색(search.js): 남은 일 먼저(마감 빠른 순), 완료한 일은 뒤에
