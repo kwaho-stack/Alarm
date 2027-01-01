@@ -45,6 +45,9 @@ class TodosTest(unittest.TestCase):
         self.assertEqual(scheduler.clean_todos({"view": "없는 목록", "by": "x"})["view"], "all")
         self.assertFalse(scheduler.clean_todos({})["hide"])          # 완료한 일은 기본으로 보임
         self.assertTrue(scheduler.clean_todos({"hide": True})["hide"])
+        two = {"lists": [{"id": "a", "name": "가"}, {"id": "b", "name": "나"}]}
+        self.assertEqual(scheduler.clean_todos({**two, "fold": ["b", "없음", 3]})["fold"], ["b"])   # 접어 둔 목록
+        self.assertEqual(scheduler.clean_todos({**two, "fold": "b"})["fold"], [])
 
     def test_roundtrip(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(scheduler, "data_dir", return_value=d):
