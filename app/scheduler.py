@@ -403,7 +403,7 @@ def _day(v):
 def clean_todos(data):
     """할 일 검증: {lists:[{id,name(20자),color}] 최대 30, items:[{id,list,title(80자),done,doneAt,star,pin,
     start,end(YYYY-MM-DD),cal,color,memo(1000자),subs:[{id,t(80자),done}] 최대 30,order}] 최대 2000,
-    cur, sort}. 목록이 하나도 없으면 '업무' 하나."""
+    cur, view, by, hide(완료한 일 가리기)}. 목록이 하나도 없으면 '업무' 하나."""
     if not isinstance(data, dict):
         data = {}
     lists, ids = [], set()
@@ -463,7 +463,7 @@ def clean_todos(data):
     view = str(data.get("view") or "")   # 보고 있는 목록(all 전체)
     by = "added" if data.get("by") == "added" else "date"   # 날짜별로 묶기 / 추가한 순
     return {"lists": lists, "items": items, "cur": cur if cur in ids else lists[0]["id"],
-            "view": view if view in ids else "all", "by": by}
+            "view": view if view in ids else "all", "by": by, "hide": bool(data.get("hide"))}
 
 
 def load_todos():

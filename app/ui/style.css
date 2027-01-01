@@ -1031,17 +1031,19 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .td-back:hover { background: #ececf0; }
 .td-back svg { width: 16px; height: 16px; margin-left: -1px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* 할 일 네모 — 창 너비에 따라 한 줄에 최대 4개 */
+/* 할 일 네모 — 기본 창에서 한 줄에 5개, 창이 넓어지면 개수가 늚 */
 .td-stage { position: relative; flex: 1; min-height: 0; margin-top: 10px; display: flex; flex-direction: column; }
 .td-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 .td-scroll.is-under { visibility: hidden; }   /* 들어가 있는 동안 밑의 네모는 안 보이고 눌리지도 않음 */
-.td-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(165px, (100% - 36px) / 4), 1fr)); gap: 12px; padding-bottom: 12px; }
-.td-gh { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 6px; padding: 0 4px; font-size: 12px; font-weight: 600; color: #6e6e73; }
+.td-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; padding-bottom: 12px; }
+.td-gh { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; height: 28px; margin-top: 4px; padding: 0 4px; font-size: 12px; font-weight: 600; color: #6e6e73; }
 .td-gh b { font-weight: 500; color: #a1a1a6; font-variant-numeric: tabular-nums; }
+.td-gh button { margin-left: 4px; padding: 3px 8px; border: 0; border-radius: 7px; background: none; font: inherit; color: #8e8e93; }
+.td-gh button:hover { background: #f0f0f3; color: #1d1d1f; }
 .td-empty { grid-column: 1 / -1; margin: 60px 0 44px; text-align: center; font-size: 13px; line-height: 1.8; color: #a1a1a6; }
 .td-empty b { font-size: 14px; font-weight: 600; color: #6e6e73; }
-.td-it { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 22px; background: #f5f5f7; cursor: pointer; user-select: none; transition: background 0.15s var(--ease); }
-.td-it, .td-ghost { padding: 15px 15px 13px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+.td-it { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 20px; background: #f5f5f7; cursor: pointer; user-select: none; transition: background 0.15s var(--ease); }
+.td-it, .td-ghost { padding: 13px 13px 11px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
 .td-it:hover { background: #efeff2; }
 .is-kbd .td-it.is-sel { box-shadow: inset 0 0 0 1.5px #b9b9c0; }
 .td-it.is-pop { animation: tdPop 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -1049,11 +1051,11 @@ body.is-caldrag, body.is-caldrag * { cursor: grabbing !important; }
 .td-it.is-drag { background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 12px 28px rgba(0, 0, 0, .16); z-index: 3; }
 body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .td-hd { flex: none; display: flex; align-items: flex-start; gap: 8px; }
-.td-hd h3 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.34; letter-spacing: -0.02em; color: var(--cf); word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.td-hd b { flex: none; font-size: 21px; font-weight: 700; line-height: 1.1; color: #1d1d1f; font-variant-numeric: tabular-nums; }
-.td-ss { flex: 1; min-height: 0; margin-top: 8px; display: flex; flex-flow: column wrap; align-content: flex-start; overflow: hidden; }
+.td-hd h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; line-height: 1.34; letter-spacing: -0.02em; color: var(--cf); word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.td-hd b { flex: none; font-size: 19px; font-weight: 700; line-height: 1.1; color: #1d1d1f; font-variant-numeric: tabular-nums; }
+.td-ss { flex: 1; min-height: 0; margin-top: 5px; display: flex; flex-flow: column wrap; align-content: flex-start; overflow: hidden; }
 .td-ss.is-none { font-size: 13.5px; color: #a1a1a6; }
-.td-ss .td-s { width: 100%; height: 29px; display: flex; align-items: center; gap: 9px; box-sizing: border-box; font-size: 14px; font-weight: 500; color: #1d1d1f; }
+.td-ss .td-s { width: 100%; height: 26px; display: flex; align-items: center; gap: 7px; box-sizing: border-box; font-size: 13.5px; font-weight: 500; color: #1d1d1f; }
 .td-ss .td-s span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-ft { flex: none; display: flex; align-items: center; gap: 7px; height: 28px; margin-bottom: -3px; white-space: nowrap; }
 .td-ft small { font-size: 12.5px; color: #a1a1a6; }
@@ -1069,7 +1071,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .td-ck::before { content: ""; position: absolute; inset: -6px; }   /* 누르는 자리는 넉넉하게 */
 .td-ck::after { content: ""; width: 6.5px; height: 3.5px; margin-top: -2px; border: solid #fff; border-width: 0 0 1.7px 1.7px; transform: rotate(-45deg); }
 .td-ck:hover { border-color: var(--cf); background: var(--cb); }
-.td-ck--b { width: 22px; height: 22px; border: 1.6px solid color-mix(in srgb, var(--cf) 75%, #fff); }
+.td-ck--b { width: 20px; height: 20px; border: 1.6px solid color-mix(in srgb, var(--cf) 75%, #fff); }
 .td-ck--b::after { width: 9px; height: 5px; margin-top: -3px; border-width: 0 0 2px 2px; }
 .td-ft .td-ck--b { margin-left: auto; }
 .td-s.is-done .td-ck, .is-done .td-ck--b { background: var(--cf); border-color: var(--cf); }
@@ -1132,8 +1134,6 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 /* 맨 아래 상태 줄 */
 .td-foot { flex: none; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; font-size: 11.5px; color: #a1a1a6; white-space: nowrap; }
 .td-foot i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #34c759; }
-.td-foot button { border: 0; background: none; padding: 0 4px; font: inherit; font-weight: 500; color: #6e6e73; }
-.td-foot button:hover { text-decoration: underline; }
 .td-foot em { margin-left: auto; font-style: normal; font-size: 11px; color: #c0c0c6; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 860px) {
   .td-foot em { display: none; }

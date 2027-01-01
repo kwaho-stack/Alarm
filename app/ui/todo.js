@@ -100,7 +100,6 @@
   let D = { lists: [{ id: "work", name: "업무", color: "" }], items: [], cur: "work", view: "all", by: "date" };   // cur 넣을 목록 · view 보고 있는 목록(all 전체) · by 날짜순 date/추가한 순 added
   let openId = null;      // 들어가 있는 할 일(없으면 네모 화면)
   let selId = null;       // 고른 할 일(키보드 Space·Del·Ctrl+→)
-  let showDone = false;   // 완료한 일 펼침
   let popId = null;       // 방금 넣은 할 일(네모가 톡 나타나는 움직임 한 번)
   let kbd = false;        // 화살표로 고르는 중 — 고른 네모에 테두리
   let shown = false;      // 할 일 탭이 보이는 중
@@ -118,7 +117,7 @@
       subs: Array.isArray(i.subs) ? i.subs.filter((s) => s && s.t).map((s) => ({ id: s.id || newId(), t: String(s.t), done: !!s.done })) : [],
       order: +i.order || 0,
     }));
-    return { lists, items, cur: ids.includes(r.cur) ? r.cur : lists[0].id, view: ids.includes(r.view) ? r.view : "all", by: r.by === "added" ? "added" : "date" };
+    return { lists, items, cur: ids.includes(r.cur) ? r.cur : lists[0].id, view: ids.includes(r.view) ? r.view : "all", by: r.by === "added" ? "added" : "date", hide: !!r.hide };   // hide: 완료한 일 가리기
   }
   async function load() {
     if (loaded) return;
@@ -195,9 +194,6 @@
     $("#td-sub").textContent = !it ? "남은 " + left.length + "개" + (due ? " · 오늘까지 " + due + "개" : "")
       : it.subs.length ? "세부 할 일 " + it.subs.length + "개 중 " + it.subs.filter((x) => x.done).length + "개 완료" : "세부 할 일 없음";
     $("#td-keys").textContent = it ? "Enter 넣기 · Esc 돌아가기" : "Enter 넣기 · Space 완료 · Del 삭제";
-    const b = $("#td-donebtn");
-    b.hidden = !!it || !done;
-    b.textContent = "완료 " + done + "개 " + (showDone ? "숨기기" : "보기");
   }
 
   function sorted(items) {
@@ -217,7 +213,7 @@
     return '<div class="td-hd"><h3>' + esc(it.title) + "</h3>" + (it.subs.length && !it.done ? "<b>" + left.length + "</b>" : "") + "</div>" +
       (it.done || !it.subs.length ? '<div class="td-ss"></div>'
         : left.length ? '<div class="td-ss">' + left.map((x) => '<div class="td-s"><button type="button" class="td-ck" data-s="' + esc(x.id) + '" aria-label="완료"></button><span>' + esc(x.t) + "</span></div>").join("") + "</div>"
-          : '<div class="td-ss is-none">세부 할 일을 모두 끝냈어요</div>') +
+          : '<div class="td-ss is-none">모두 끝냈어요</div>') +
       '<div class="td-ft"><span class="td-d' + lateCls(it) + '">' + esc(whenText(it)) + '</span><small></small>' +
       (it.pin ? '<span class="td-pinmk" title="고정">' + ICO.pin + "</span>" : "") +
       (it.star ? '<span class="td-star" title="중요">★</span>' : "") +
@@ -242,12 +238,13 @@
       e.innerHTML = "<b>" + (D.view === "all" ? "" : esc(viewName()) + "에 ") + "남은 할 일이 없어요</b><br>위 입력칸에 할 일을 적고 Enter";
       box.appendChild(e);
     }
-    if (done.length && showDone) {
+    if (done.length) {   // 완료한 일은 남은 일 아래에 늘 보이고, '가리기'를 누르면 줄만 남음
       const h = document.createElement("div");
       h.className = "td-gh";
-      h.innerHTML = "완료<b>" + done.length + "</b>";
+      h.innerHTML = "완료<b>" + done.length + '</b><button type="button" id="td-donebtn" aria-expanded="' + !D.hide + '">' + (D.hide ? "보기" : "가리기") + "</button>";
+      h.querySelector("button").addEventListener("click", () => { D.hide = !D.hide; save(); renderItems(true); });
       box.appendChild(h);
-      done.forEach((it) => box.appendChild(card(it)));
+      if (!D.hide) done.forEach((it) => box.appendChild(card(it)));
     }
     popId = null;
     fitCards();
@@ -569,7 +566,7 @@
     m.querySelectorAll(".td-menu__item[data-id]").forEach((b) => b.addEventListener("click", () => {
       D.view = b.dataset.id;
       if (D.view !== "all") D.cur = D.view;
-      selId = null; showDone = false;
+      selId = null;
       closeMenu(); save(); render(true);
     }));
     m.querySelectorAll(".td-menu__item[data-by]").forEach((b) => b.addEventListener("click", () => { D.by = b.dataset.by; closeMenu(); save(); render(true); }));
@@ -595,7 +592,7 @@
       if (isNew) {
         if (D.lists.length >= 30) return;
         const nl = { id: newId(), name, color };
-        D.lists.push(nl); D.cur = D.view = nl.id; openId = null; showDone = false;
+        D.lists.push(nl); D.cur = D.view = nl.id; openId = null;
       } else { l.name = name; l.color = color; }
       closeMenu(); save(); render(true);
     };
@@ -727,12 +724,6 @@
     $("#td-to").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } toMenu(); });
     $("#td-dcal").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } dateMenu(null); });
     $("#td-view").addEventListener("click", (e) => { e.stopPropagation(); if (!$("#td-menu").hidden) { closeMenu(); return; } viewMenu(); });
-    $("#td-donebtn").addEventListener("click", () => {
-      showDone = !showDone;
-      renderHead(); renderItems(true);
-      const sc = $("#td-scroll"), h = Array.from(sc.querySelectorAll(".td-gh")).pop();
-      if (showDone && h) sc.scrollTop += h.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-    });
     new ResizeObserver(() => { if (visible() && !openId && !zoom) fitCards(); }).observe($("#td-scroll"));
     $("#td-menu").addEventListener("mousedown", (e) => e.stopPropagation());
     document.addEventListener("mousedown", (e) => {
@@ -804,7 +795,7 @@
       if (!it) return;
       if (zoom) zoom();
       if (D.view !== "all") D.view = it.list;
-      if (it.done) showDone = true;
+      if (it.done) D.hide = false;
       openId = null; render();   // 나올 때 돌아갈 네모 화면
       openId = selId = it.id; kbd = false;
       render();
