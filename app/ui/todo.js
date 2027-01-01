@@ -152,6 +152,7 @@
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>',
     down: '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
@@ -637,38 +638,82 @@
     }));
     placeMenu(anchor);
   }
-  // 기간 정하기 — 입력칸(draft) · 펼친 할 일(it) 둘 다
+  // 날짜 정하기 — 누르면 바로 달력. 한 번 누르면 그날까지, 끌면 기간. 입력칸(draft) · 들어간 할 일(it) 둘 다
   function dateMenu(it, anchor) {
-    const m = $("#td-menu");
-    const t0 = today();
-    const tg = it || draft;
-    const done = () => {
-      closeMenu();
-      if (it) { if (!it.start) it.cal = false; save(); renderHead(); renderItems(true); }
-      else { renderDock(); $("#td-in").focus(); }
-    };
-    m.innerHTML = '<div class="td-menu__hd">기간 정하기</div>' +
-      '<div class="td-menu__quick"><button type="button" data-q="0">오늘</button><button type="button" data-q="1">내일</button><button type="button" data-q="fri">이번 주 금요일</button><button type="button" data-q="next">다음 주 월요일</button></div>' +
-      '<div class="td-menu__dates"><input type="date" data-k="start" value="' + (tg.start || "") + '" /><span>~</span><input type="date" data-k="end" value="' + (tg.end || "") + '" /></div>' +
-      '<label class="td-menu__chk"><input type="checkbox"' + (tg.cal ? " checked" : "") + " />기간이면 캘린더에 표시</label>" +
-      '<div class="td-menu__foot"><button type="button" class="td-menu__del td-menu__clear">지우기</button><button type="button" class="td-menu__ok">확인</button></div>';
-    const sI = m.querySelector('[data-k="start"]'), eI = m.querySelector('[data-k="end"]');
-    m.querySelectorAll(".td-menu__quick button").forEach((b) => b.addEventListener("click", () => {
-      const q = b.dataset.q;
-      let k = q === "fri" ? weekday("이번주", "금", t0) : q === "next" ? weekday("다음주", "월", t0) : addDays(t0, +q);
-      if (k < t0) k = weekday("다음주", "금", t0);   // 주말엔 다음 주 금요일
-      tg.start = tg.end = k;
-      done();
-    }));
-    sI.addEventListener("change", () => { if (sI.value && (!eI.value || eI.value < sI.value)) eI.value = sI.value; });
-    eI.addEventListener("change", () => { if (eI.value && (!sI.value || sI.value > eI.value)) sI.value = eI.value; });
-    m.querySelector(".td-menu__ok").addEventListener("click", () => {
-      tg.start = sI.value || eI.value || ""; tg.end = eI.value || sI.value || "";
-      tg.cal = m.querySelector(".td-menu__chk input").checked;
-      done();
+    const m = $("#td-menu"), t0 = today(), tg = it || draft;
+    let s = tg.start, e = tg.end, from = "", flip = 0;
+    const d0 = k2d(s || t0);
+    let y = d0.getFullYear(), mo = d0.getMonth();
+    m.innerHTML = '<div class="td-cal"><div class="td-cal__hd"><b></b><button type="button" data-go="-1" title="이전 달" aria-label="이전 달">' + ICO.back + '</button><button type="button" data-go="1" title="다음 달" aria-label="다음 달">' + ICO.next + "</button></div>" +
+      '<div class="td-cal__g td-cal__w">' + Array.from(DAYS, (x) => "<i>" + x + "</i>").join("") + '</div><div class="td-cal__g td-cal__d"></div>' +
+      '<div class="td-cal__ft">끌면 기간으로 정해져요' + (s ? '<button type="button">날짜 지우기</button>' : "") + "</div></div>";
+    const box = m.firstElementChild, grid = box.querySelector(".td-cal__d");
+    const live = () => box.isConnected;
+    const paint = () => grid.querySelectorAll("button").forEach((b) => {
+      const k = b.dataset.k, on = !!s && k >= s && k <= e;
+      b.classList.toggle("is-end", on && (k === s || k === e));
+      b.classList.toggle("is-in", on && s !== e);
+      b.classList.toggle("is-s", on && k === s);
+      b.classList.toggle("is-e", on && k === e);
     });
-    m.querySelector(".td-menu__clear").addEventListener("click", () => { tg.start = tg.end = ""; done(); });
-    placeMenu(anchor || $("#td-dcal"));
+    const draw = () => {
+      box.querySelector("b").textContent = y + "년 " + (mo + 1) + "월";
+      const first = new Date(y, mo, 1), k0 = addDays(d2k(first), -first.getDay());
+      grid.innerHTML = Array.from({ length: 42 }, (_, i) => {
+        const k = addDays(k0, i), d = k2d(k);
+        return '<button type="button" data-k="' + k + '" class="' + (i % 7 === 0 ? "is-sun" : i % 7 === 6 ? "is-sat" : "") + (d.getMonth() === mo ? "" : " is-out") + (k === t0 ? " is-today" : "") + '"><u>' + d.getDate() + "</u></button>";
+      }).join("");
+      paint();
+      const at = y + "-" + mo;
+      if (window.calHolidays) window.calHolidays(y, mo).then((h) => {
+        if (!live() || at !== y + "-" + mo) return;
+        grid.querySelectorAll("button:not(.is-out)").forEach((b) => { const n = h[+b.dataset.k.slice(8)]; if (n) { b.classList.add("is-sun"); b.title = n; } });
+      });
+    };
+    const go = (n) => { const d = new Date(y, mo + n, 1); y = d.getFullYear(); mo = d.getMonth(); draw(); };
+    const done = () => {
+      const had = !!tg.start;
+      tg.start = s; tg.end = e;
+      closeMenu();
+      if (!it) { renderDock(); $("#td-in").focus(); return; }
+      if (!s) it.cal = false; else if (!had) it.cal = s !== e;   // 처음 정할 때는 새로 넣을 때와 같이
+      save(); renderHead(); renderItems(true);
+    };
+    const pick = (a, b) => { s = a < b ? a : b; e = a < b ? b : a; paint(); };
+    const stop = () => { clearInterval(flip); flip = 0; };
+    const move = (ev) => {
+      if (!live()) { up(); return; }
+      const t = ev.target.closest ? ev.target : document.body, d = t.closest(".td-cal__d button"), g = t.closest("[data-go]");
+      if (d && box.contains(d)) pick(from, d.dataset.k);
+      // 끄는 채로 ‹ › 에 대고 있으면 달이 넘어가 여러 달에 걸쳐 고름
+      if (!g) stop(); else if (!flip) { go(+g.dataset.go); flip = setInterval(() => { if (live()) go(+g.dataset.go); else stop(); }, 700); }
+    };
+    const up = () => {
+      stop();
+      document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+      if (live() && from) done();
+    };
+    grid.addEventListener("mousedown", (ev) => {
+      const d = ev.target.closest("button");
+      if (!d || ev.button) return;
+      ev.preventDefault();
+      from = d.dataset.k; pick(from, from);
+      document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+    });
+    grid.addEventListener("click", (ev) => { const d = ev.target.closest("button"); if (d && !ev.detail) { pick(d.dataset.k, d.dataset.k); done(); } });   // 키보드 Enter · Space
+    grid.addEventListener("keydown", (ev) => {
+      const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key], d = ev.target.closest("button");
+      if (!n || !d) return;
+      ev.preventDefault();
+      const k = addDays(d.dataset.k, n), t = k2d(k);
+      if (t.getMonth() !== mo || t.getFullYear() !== y) { y = t.getFullYear(); mo = t.getMonth(); draw(); }
+      grid.querySelector('[data-k="' + k + '"]').focus();
+    });
+    box.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(+b.dataset.go)));
+    const clr = box.querySelector(".td-cal__ft button");
+    if (clr) clr.addEventListener("click", () => { s = e = ""; done(); });
+    draw();
+    placeMenu(anchor || $("#td-dcal"), !anchor);
   }
 
   // ---------- 조작 연결 ----------

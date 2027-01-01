@@ -663,6 +663,7 @@
     calHol[key] = r;
     return r;
   }
+  window.calHolidays = loadHol;   // 할 일의 날짜 달력도 같은 공휴일을 씀
 
   // 일정 불러오기·저장: 데스크톱은 %LOCALAPPDATA%\OTAlarm\events.json, 미리보기는 브라우저 저장소
   async function loadEvents() {

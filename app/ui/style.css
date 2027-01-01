@@ -1146,10 +1146,9 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .td-menu:has(.td-menu__foot) { padding: 11px; gap: 8px; }
 .td-menu > * { flex: none; }
 .td-menu hr { width: calc(100% - 16px); border: 0; border-top: 1px solid #ececf0; margin: 5px 8px; }
-.td-menu input[type="text"], .td-menu input[type="date"] {
+.td-menu input[type="text"] {
   font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink); border: 1px solid transparent; border-radius: 9px; background: #fff; outline: none;
   box-shadow: inset 0 0 0 1px rgba(112, 115, 124, 0.18); }
-.td-menu input[type="date"] { margin: 0 -1px; }
 .td-menu__colors { display: flex; gap: 7px; }
 .td-ed__color { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--cb); box-shadow: inset 0 0 0 1.5px var(--cf); }
 .td-ed__color.is-on { outline: 2px solid var(--cf); outline-offset: 2px; }
@@ -1161,8 +1160,6 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .td-menu__ok { background: var(--accent); color: #fff; }
 .td-menu__del { margin-right: auto; background: none; color: #d64550; }
 .td-menu__del:hover, .td-menu__del.is-armed { background: #fbe0e4; }
-.td-menu__clear { color: var(--ink-soft); }
-.td-menu__clear:hover { background: var(--surface-2); }
 .td-menu__item { position: relative; width: 100%; height: 29px; padding: 0 10px 0 27px; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; font-weight: 500; color: #1d1d1f; text-align: left; white-space: nowrap; }
 .td-menu__item i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cf); }
 .td-menu__item span { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
@@ -1178,13 +1175,35 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .td-menu__more:hover { background: #e0e0e5; }
 .td-menu__row:hover .td-menu__more, .td-menu__more:focus-visible { opacity: 1; }
 .td-menu__row:hover b, .td-menu__row:has(.td-menu__more:focus-visible) b { visibility: hidden; }
-.td-menu__quick { display: flex; flex-wrap: wrap; gap: 5px; }
-.td-menu__quick button { height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.td-menu__quick button:hover { background: var(--fill-strong); }
-.td-menu__dates { display: flex; align-items: center; gap: 6px; color: var(--ink-faint); }
-.td-menu__dates input { height: 32px; padding: 0 8px; }
-.td-menu__chk { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
-.td-menu__chk input { accent-color: var(--accent); }
+/* 날짜 달력: 누르면 그날까지, 끌면 기간 */
+.td-menu:has(.td-cal) { padding: 12px 12px 8px; overflow: visible; }
+.td-cal { width: 244px; user-select: none; }
+.td-cal button { padding: 0; border: 0; background: none; font: inherit; }
+.td-cal__hd { display: flex; align-items: center; height: 30px; margin-bottom: 4px; padding: 0 2px 0 8px; }
+.td-cal__hd b { flex: 1; font-size: 14.5px; font-weight: 700; letter-spacing: -0.02em; color: #1d1d1f; }
+.td-cal__hd button { width: 28px; height: 28px; border-radius: 8px; color: #1d1d1f; display: grid; place-items: center; }
+.td-cal__hd button:hover { background: #f0f0f3; }
+.td-cal__hd svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.td-cal__g { display: grid; grid-template-columns: repeat(7, 1fr); }
+.td-cal__w i { height: 24px; line-height: 24px; text-align: center; font-style: normal; font-size: 11px; font-weight: 600; color: #a1a1a6; }
+.td-cal__d button { position: relative; height: 34px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #1d1d1f; font-variant-numeric: tabular-nums; outline: 0; }
+.td-cal__d u { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; text-decoration: none; }
+.td-cal__d .is-sat { color: #4f7ff0; }
+.td-cal__d .is-sun { color: #e0566e; }
+.td-cal__d .is-out { opacity: 0.32; }
+.td-cal__d .is-today u { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
+.td-cal__d button:hover u { background: #f0f0f3; }
+.td-cal__d button:focus-visible u { box-shadow: inset 0 0 0 2px var(--accent); }
+.td-cal__d .is-in::before { content: ""; position: absolute; inset: 2px 0; background: #efeaff; }
+.td-cal__d .is-in:hover u { background: none; }
+.td-cal__d .is-in:nth-child(7n + 1)::before { border-radius: 15px 0 0 15px; }
+.td-cal__d .is-in:nth-child(7n)::before { border-radius: 0 15px 15px 0; }
+.td-cal__d .is-s.is-in::before { left: 50%; border-radius: 0; }
+.td-cal__d .is-e.is-in::before { right: 50%; border-radius: 0; }
+.td-cal__d .is-end.is-end u { background: var(--accent); color: #fff; box-shadow: none; }
+.td-cal__ft { display: flex; align-items: center; height: 30px; margin-top: 4px; padding: 0 2px 0 8px; font-size: 11.5px; color: #a1a1a6; }
+.td-cal__ft button { margin-left: auto; padding: 4px 6px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #6e6e73; }
+.td-cal__ft button:hover { background: #f0f0f3; }
 @media (prefers-reduced-motion: reduce) { .td-menu { animation: none; } }
 :root.no-anim .td-menu { animation: none; }
 
@@ -1878,7 +1897,7 @@ body.is-tddrag, body.is-tddrag * { cursor: grabbing !important; }
 .fcard--title:has(.dlg__title:focus)::after, .fcard--memo:has(.dlg__memo:focus)::after, .lunnum:focus-within::after, .mm-search:focus-within::after, .kp-on:focus-within::after, .dy-steps .dy-cd:focus-within::after { opacity: 1; }
 .fcard--title:has(.dlg__title:focus), .fcard--memo:has(.dlg__memo:focus), .lunnum:focus-within, .mm-search:focus-within, .kp-on:focus-within, .dy-steps .dy-cd:focus-within { box-shadow: var(--ring-glow); }
 /* 입력칸 자체: 1px 투명 테두리 자리에 그라데이션 */
-.dlg__box:focus, .calpop__input:focus, .calpop__time:focus, .td-menu input[type="text"]:focus, .td-menu input[type="date"]:focus {
+.dlg__box:focus, .calpop__input:focus, .calpop__time:focus, .td-menu input[type="text"]:focus {
   border-color: transparent; background: linear-gradient(#fff, #fff) padding-box, var(--ring) border-box; box-shadow: var(--ring-glow);
 }
 /* 잘못 적은 칸은 커서가 있어도 빨강 */
